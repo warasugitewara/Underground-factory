@@ -128,6 +128,18 @@ describe("Game actions", () => {
     expect(changes).toHaveLength(1);
   });
 
+  it("emits 'click' exactly once with the same ClickResult object it returns", () => {
+    const game = make();
+    const clicks = record(game, "click");
+    const r1 = game.click();
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]).toBe(r1); // 同一オブジェクト（描画側が同一性で重複を除く）
+    const r2 = game.click();
+    expect(clicks).toHaveLength(2);
+    expect(clicks[1]).toBe(r2);
+    expect(r2).not.toBe(r1);
+  });
+
   it("rates() is cached until state changes", () => {
     const game = make((s) => {
       s.money = 1_000;
