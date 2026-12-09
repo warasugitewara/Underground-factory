@@ -240,6 +240,7 @@
 .hud-save {
   padding: 0 6px 0 10px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
@@ -248,8 +249,10 @@
   border-bottom: 1px solid var(--line);
 }
 .hud-save .status {
-  flex: 1;
-  min-width: 0;
+  /* 状態の文が読める幅を残す：足りなければ操作のボタンが次の行に回る */
+  flex: 1 1 9em;
+  min-width: 9em;
+  line-height: 28px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -267,6 +270,7 @@
   display: flex;
   gap: 2px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 .hud-save.other-tab {
   flex-direction: column;
@@ -807,6 +811,9 @@
   }
   .hud-shop:not(.open) .hud-save .actions {
     display: none;
+  }
+  .hud-shop:not(.open) .hud-save .status {
+    line-height: 24px;
   }
   .hud-shop:not(.open) .hud-save .status.failed {
     white-space: nowrap;
