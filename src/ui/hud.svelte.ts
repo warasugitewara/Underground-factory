@@ -25,6 +25,7 @@ import type { SaveStatus } from "../save/autosave";
 import { exportFileName, importText, toShareText } from "../save/transfer";
 import { slotIsAhead } from "../save/storage";
 import { encode } from "../save/serialize";
+import { achievementPct } from "./achievement-list";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
 const LOCKED_PREVIEW = 3;
@@ -648,7 +649,7 @@ class Hud implements HudModel {
     if (!cur) {
       this.push({
         id: this.nextToast++,
-        text: t("ui.achievementGot", { name }),
+        text: t("ui.achievementGot", { name, pct: achievementPct(1) }),
         until: now + TOAST_MS,
         kind: "achievement",
         names: [name],
@@ -660,7 +661,7 @@ class Hud implements HudModel {
     const merged: Toast = {
       ...cur,
       names,
-      text: t("ui.achievementsGot", { n: names.length }),
+      text: t("ui.achievementsGot", { n: names.length, pct: achievementPct(names.length) }),
       detail:
         names.slice(0, TOAST_NAMES).join("・") +
         (rest > 0 ? ` ${t("ui.toast.more", { n: rest })}` : ""),

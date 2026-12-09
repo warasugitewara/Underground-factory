@@ -280,11 +280,16 @@ describe("createHud toast bursts", () => {
       const ids = g.content.achievements.slice(0, 3).map((a) => a.id);
       const names = g.content.achievements.slice(0, 3).map((a) => t(a.nameKey));
       emit(g, "achievement", ids[0]);
-      expect(hud.toasts.map((x) => x.text)).toEqual([t("ui.achievementGot", { name: names[0]! })]);
+      expect(hud.toasts.map((x) => x.text)).toEqual([
+        t("ui.achievementGot", { name: names[0]!, pct: 1 }),
+      ]);
+      // 特典（生産 +1%）も添える
+      expect(hud.toasts[0]!.text).toBe(`実績「${names[0]}」を達成！ 生産 +1%`);
       emit(g, "achievement", ids[1]);
       emit(g, "achievement", ids[2]);
       expect(hud.toasts).toHaveLength(1);
-      expect(hud.toasts[0]!.text).toBe(t("ui.achievementsGot", { n: 3 }));
+      expect(hud.toasts[0]!.text).toBe(t("ui.achievementsGot", { n: 3, pct: 3 }));
+      expect(hud.toasts[0]!.text).toBe("実績を3つ達成！ 生産 +3%");
       expect(hud.toasts[0]!.detail).toBe(
         `${names[0]}・${names[1]} ${t("ui.toast.more", { n: 1 })}`,
       );

@@ -70,11 +70,24 @@ export interface PointUpgradeDef {
   unlock?: Unlock;
   effects: Effect[];
 }
+/** 実績の進み具合の単位（一覧の「12/50台」の「台」など。文言は ui.ach.progress.<unit>）。 */
+export type AchievementUnit =
+  | "money"
+  | "depth"
+  | "machines"
+  | "clicks"
+  | "blueprints"
+  | "times"
+  | "items"
+  | "ore"
+  | "playMs";
 export interface AchievementDef {
   id: string;
   nameKey: string;
   descKey: string;
   check: (s: GameState) => boolean;
+  /** 数で測れる実績の目標（check は value(s) >= need と同じ）。一覧に進み具合を出す。 */
+  goal?: { value: (s: GameState) => number; need: number; unit: AchievementUnit };
 }
 export interface Content {
   layers: LayerDef[];

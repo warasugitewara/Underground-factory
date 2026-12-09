@@ -1,202 +1,70 @@
-import type { AchievementDef } from "./types";
+import type { GameState } from "../core/types";
+import type { AchievementDef, AchievementUnit } from "./types";
 
+/** 「value が need 以上」で取れる実績。goal があるので、一覧に進み具合を出せる。 */
+function reach(
+  id: string,
+  value: (s: GameState) => number,
+  need: number,
+  unit: AchievementUnit,
+): AchievementDef {
+  return {
+    id,
+    nameKey: `ach.${id}.name`,
+    descKey: `ach.${id}.desc`,
+    check: (s) => value(s) >= need,
+    goal: { value, need, unit },
+  };
+}
+
+/** 数で測れない（1度きりの）実績。 */
+function once(id: string, check: (s: GameState) => boolean): AchievementDef {
+  return { id, nameKey: `ach.${id}.name`, descKey: `ach.${id}.desc`, check };
+}
+
+const earned = (s: GameState) => s.earnedAllTime;
+const depth = (s: GameState) => s.depth;
+const machines = (s: GameState) => s.machines.length;
+const clicks = (s: GameState) => s.stats.clicks;
+const blueprints = (s: GameState) => s.blueprints.total;
+const fevers = (s: GameState) => s.stats.feversClaimed;
+const upgrades = (s: GameState) => s.upgrades.length;
+const ore = (s: GameState) => s.oreMinedAllTime;
+const playMs = (s: GameState) => s.stats.playMs;
+
+// 並びは種類ごと（一覧もこの順に出す）
 export const achievements: AchievementDef[] = [
-  {
-    id: "earn-1k",
-    nameKey: "ach.earn-1k.name",
-    descKey: "ach.earn-1k.desc",
-    check: (s) => s.earnedAllTime >= 1e3,
-  },
-  {
-    id: "earn-1m",
-    nameKey: "ach.earn-1m.name",
-    descKey: "ach.earn-1m.desc",
-    check: (s) => s.earnedAllTime >= 1e6,
-  },
-  {
-    id: "earn-1b",
-    nameKey: "ach.earn-1b.name",
-    descKey: "ach.earn-1b.desc",
-    check: (s) => s.earnedAllTime >= 1e9,
-  },
-  {
-    id: "earn-1t",
-    nameKey: "ach.earn-1t.name",
-    descKey: "ach.earn-1t.desc",
-    check: (s) => s.earnedAllTime >= 1e12,
-  },
-  {
-    id: "depth-50",
-    nameKey: "ach.depth-50.name",
-    descKey: "ach.depth-50.desc",
-    check: (s) => s.depth >= 50,
-  },
-  {
-    id: "depth-150",
-    nameKey: "ach.depth-150.name",
-    descKey: "ach.depth-150.desc",
-    check: (s) => s.depth >= 150,
-  },
-  {
-    id: "depth-300",
-    nameKey: "ach.depth-300.name",
-    descKey: "ach.depth-300.desc",
-    check: (s) => s.depth >= 300,
-  },
-  {
-    id: "depth-500",
-    nameKey: "ach.depth-500.name",
-    descKey: "ach.depth-500.desc",
-    check: (s) => s.depth >= 500,
-  },
-  {
-    id: "depth-800",
-    nameKey: "ach.depth-800.name",
-    descKey: "ach.depth-800.desc",
-    check: (s) => s.depth >= 800,
-  },
-  {
-    id: "depth-1200",
-    nameKey: "ach.depth-1200.name",
-    descKey: "ach.depth-1200.desc",
-    check: (s) => s.depth >= 1200,
-  },
-  {
-    id: "depth-2000",
-    nameKey: "ach.depth-2000.name",
-    descKey: "ach.depth-2000.desc",
-    check: (s) => s.depth >= 2000,
-  },
-  {
-    id: "machines-1",
-    nameKey: "ach.machines-1.name",
-    descKey: "ach.machines-1.desc",
-    check: (s) => s.machines.length >= 1,
-  },
-  {
-    id: "machines-10",
-    nameKey: "ach.machines-10.name",
-    descKey: "ach.machines-10.desc",
-    check: (s) => s.machines.length >= 10,
-  },
-  {
-    id: "machines-50",
-    nameKey: "ach.machines-50.name",
-    descKey: "ach.machines-50.desc",
-    check: (s) => s.machines.length >= 50,
-  },
-  {
-    id: "machines-100",
-    nameKey: "ach.machines-100.name",
-    descKey: "ach.machines-100.desc",
-    check: (s) => s.machines.length >= 100,
-  },
-  {
-    id: "clicks-1",
-    nameKey: "ach.clicks-1.name",
-    descKey: "ach.clicks-1.desc",
-    check: (s) => s.stats.clicks >= 1,
-  },
-  {
-    id: "clicks-100",
-    nameKey: "ach.clicks-100.name",
-    descKey: "ach.clicks-100.desc",
-    check: (s) => s.stats.clicks >= 100,
-  },
-  {
-    id: "clicks-1000",
-    nameKey: "ach.clicks-1000.name",
-    descKey: "ach.clicks-1000.desc",
-    check: (s) => s.stats.clicks >= 1000,
-  },
-  {
-    id: "clicks-10000",
-    nameKey: "ach.clicks-10000.name",
-    descKey: "ach.clicks-10000.desc",
-    check: (s) => s.stats.clicks >= 10000,
-  },
-  {
-    id: "cat-fed",
-    nameKey: "ach.cat-fed.name",
-    descKey: "ach.cat-fed.desc",
-    check: (s) => s.cat.lastFedAt > 0,
-  },
-  {
-    id: "cat-upgrade",
-    nameKey: "ach.cat-upgrade.name",
-    descKey: "ach.cat-upgrade.desc",
-    check: (s) => s.cat.upgrades.length >= 1,
-  },
-  {
-    id: "relocate-1",
-    nameKey: "ach.relocate-1.name",
-    descKey: "ach.relocate-1.desc",
-    check: (s) => s.stats.relocations >= 1,
-  },
-  {
-    id: "blueprint-1",
-    nameKey: "ach.blueprint-1.name",
-    descKey: "ach.blueprint-1.desc",
-    check: (s) => s.blueprints.total >= 1,
-  },
-  {
-    id: "blueprint-10",
-    nameKey: "ach.blueprint-10.name",
-    descKey: "ach.blueprint-10.desc",
-    check: (s) => s.blueprints.total >= 10,
-  },
-  {
-    id: "blueprint-100",
-    nameKey: "ach.blueprint-100.name",
-    descKey: "ach.blueprint-100.desc",
-    check: (s) => s.blueprints.total >= 100,
-  },
-  {
-    id: "fever-1",
-    nameKey: "ach.fever-1.name",
-    descKey: "ach.fever-1.desc",
-    check: (s) => s.stats.feversClaimed >= 1,
-  },
-  {
-    id: "fever-10",
-    nameKey: "ach.fever-10.name",
-    descKey: "ach.fever-10.desc",
-    check: (s) => s.stats.feversClaimed >= 10,
-  },
-  {
-    id: "upgrade-1",
-    nameKey: "ach.upgrade-1.name",
-    descKey: "ach.upgrade-1.desc",
-    check: (s) => s.upgrades.length >= 1,
-  },
-  {
-    id: "upgrade-10",
-    nameKey: "ach.upgrade-10.name",
-    descKey: "ach.upgrade-10.desc",
-    check: (s) => s.upgrades.length >= 10,
-  },
-  {
-    id: "upgrade-25",
-    nameKey: "ach.upgrade-25.name",
-    descKey: "ach.upgrade-25.desc",
-    check: (s) => s.upgrades.length >= 25,
-  },
-  {
-    id: "ore-1m",
-    nameKey: "ach.ore-1m.name",
-    descKey: "ach.ore-1m.desc",
-    check: (s) => s.oreMinedAllTime >= 1e6,
-  },
-  {
-    id: "play-1h",
-    nameKey: "ach.play-1h.name",
-    descKey: "ach.play-1h.desc",
-    check: (s) => s.stats.playMs >= 3_600_000,
-  },
-  {
-    id: "play-24h",
-    nameKey: "ach.play-24h.name",
-    descKey: "ach.play-24h.desc",
-    check: (s) => s.stats.playMs >= 86_400_000,
-  },
+  reach("earn-1k", earned, 1e3, "money"),
+  reach("earn-1m", earned, 1e6, "money"),
+  reach("earn-1b", earned, 1e9, "money"),
+  reach("earn-1t", earned, 1e12, "money"),
+  reach("depth-50", depth, 50, "depth"),
+  reach("depth-150", depth, 150, "depth"),
+  reach("depth-300", depth, 300, "depth"),
+  reach("depth-500", depth, 500, "depth"),
+  reach("depth-800", depth, 800, "depth"),
+  reach("depth-1200", depth, 1200, "depth"),
+  reach("depth-2000", depth, 2000, "depth"),
+  reach("machines-1", machines, 1, "machines"),
+  reach("machines-10", machines, 10, "machines"),
+  reach("machines-50", machines, 50, "machines"),
+  reach("machines-100", machines, 100, "machines"),
+  reach("clicks-1", clicks, 1, "clicks"),
+  reach("clicks-100", clicks, 100, "clicks"),
+  reach("clicks-1000", clicks, 1000, "clicks"),
+  reach("clicks-10000", clicks, 10000, "clicks"),
+  once("cat-fed", (s) => s.cat.lastFedAt > 0),
+  once("cat-upgrade", (s) => s.cat.upgrades.length >= 1),
+  once("relocate-1", (s) => s.stats.relocations >= 1),
+  reach("blueprint-1", blueprints, 1, "blueprints"),
+  reach("blueprint-10", blueprints, 10, "blueprints"),
+  reach("blueprint-100", blueprints, 100, "blueprints"),
+  reach("fever-1", fevers, 1, "times"),
+  reach("fever-10", fevers, 10, "times"),
+  reach("upgrade-1", upgrades, 1, "items"),
+  reach("upgrade-10", upgrades, 10, "items"),
+  reach("upgrade-25", upgrades, 25, "items"),
+  reach("ore-1m", ore, 1e6, "ore"),
+  reach("play-1h", playMs, 3_600_000, "playMs"),
+  reach("play-24h", playMs, 86_400_000, "playMs"),
 ];
