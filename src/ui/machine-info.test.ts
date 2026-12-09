@@ -121,6 +121,21 @@ describe("machineInfo", () => {
     );
   });
 
+  it("says a machine bound to a layer belongs there (also where an old save put it)", () => {
+    const s = game(900);
+    add(s, "gen-geo", "magma", 1);
+    add(s, "gen-hydro", "topsoil", 1);
+    expect(texts(machineInfo(s, CONTENT, { type: "gen-geo", layer: "magma" }))).toContain(
+      "マグマ層専用（マグマの熱を使う）",
+    );
+    expect(texts(machineInfo(s, CONTENT, { type: "gen-hydro", layer: "topsoil" }))).toContain(
+      "地底湖専用（地底湖の水を使う）",
+    );
+    add(s, "gen-coal", "magma", 1);
+    const coal = texts(machineInfo(s, CONTENT, { type: "gen-coal", layer: "magma" }));
+    expect(coal.some((x) => x.includes("専用"))).toBe(false);
+  });
+
   it("is null for a machine that is no longer there", () => {
     const s = game();
     add(s, "drill", "topsoil", 1);

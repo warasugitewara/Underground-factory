@@ -87,6 +87,12 @@ export function machineInfo(
     });
   }
 
+  if (def.homeLayer !== undefined) {
+    const home = c.layers.find((l) => l.id === def.homeLayer);
+    const layer = home ? t(home.nameKey) : def.homeLayer;
+    lines.push({ text: t("ui.home.why", { layer, why: t(`machine.${def.id}.home`) }) });
+  }
+
   if (def.stage !== "power") {
     if (def.powerUse > 0) {
       const each = def.powerUse * mult(eff, { kind: "powerUse" });
