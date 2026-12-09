@@ -46,6 +46,8 @@ export interface SnapshotStore {
   put(text: string, at: number): Promise<void>;
   latest(): Promise<string | null>;
   list(): Promise<Array<{ at: number }>>;
+  /** 全スナップショットの本文（新しい順）。 */
+  all(): Promise<string[]>;
 }
 
 const STORE = "snapshots";
@@ -96,6 +98,13 @@ export function createIndexedDbSnapshots(dbName = "ugf", keep = 10): SnapshotSto
       const rec = await req(os.get(Math.max(...keys)));
       return rec ? (rec.text as string) : null;
     },
+    async all() {
+      const db = await open();
+      const recs = (await req(
+        db.transaction(STORE, "readonly").objectStore(STORE).getAll(),
+      )) as Array<{ at: number; text: string }>;
+      return recs.sort((a, b) => b.at - a.at).map((r) => r.text);
+    },
     async list() {
       const db = await open();
       const keys = (await req(
@@ -114,11 +123,12 @@ export async function loadBest(
   const l = local.load();
   if (l) return l;
   try {
-    const text = await snaps.latest();
-    if (text === null) return null;
-    const r = decode(text);
-    return r.ok ? r.state : null;
+    for (const text of await snaps.all()) {
+      const r = decode(text);
+      if (r.ok) return r.state;
+    }
   } catch {
-    return null;
+    // 読めなければ新規扱い
   }
+  return null;
 }

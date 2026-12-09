@@ -92,10 +92,33 @@ describe("IndexedDB snapshots", () => {
     const bad = {
       put: async () => {},
       list: async () => [],
+      all: async () => {
+        throw new Error("x");
+      },
       latest: async () => {
         throw new Error("x");
       },
     };
     expect(await loadBest(new LocalSaveStore(mem()), bad)).toBeNull();
+  });
+
+  it("loadBest skips a corrupt newest snapshot and uses an older valid one", async () => {
+    const snaps = createIndexedDbSnapshots("t3");
+    const g = newGame(1);
+    g.money = 42;
+    await snaps.put(encode(g, 1), 1);
+    await snaps.put("corrupt", 2);
+    expect((await loadBest(new LocalSaveStore(mem()), snaps))?.money).toBe(42);
+  });
+
+  it("loadBest falls to a snapshot when main and prev are both corrupt", async () => {
+    const kv = mem();
+    kv.set("ugf.save.main", "x");
+    kv.set("ugf.save.prev", "y");
+    const snaps = createIndexedDbSnapshots("t4");
+    const g = newGame(1);
+    g.money = 8;
+    await snaps.put(encode(g, 1), 1);
+    expect((await loadBest(new LocalSaveStore(kv), snaps))?.money).toBe(8);
   });
 });

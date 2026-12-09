@@ -43,6 +43,7 @@ const fail = (reason: "parse" | "app" | "checksum" | "version" | "shape"): Decod
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
 const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const isIdx = (x: unknown): x is number => isNum(x) && Number.isInteger(x) && x >= 0;
 const isStr = (x: unknown): x is string => typeof x === "string";
 const strArr = (x: unknown): boolean => Array.isArray(x) && x.every(isStr);
 const NUMS = [
@@ -68,7 +69,7 @@ function isGameState(x: unknown): x is GameState {
   if (!hasNums(x, NUMS)) return false;
   if (!Array.isArray(x.machines)) return false;
   for (const m of x.machines) {
-    if (!isObj(m) || !isNum(m.id) || !isStr(m.type) || !isStr(m.layer) || !isNum(m.slot))
+    if (!isObj(m) || !isIdx(m.id) || !isStr(m.type) || !isStr(m.layer) || !isIdx(m.slot))
       return false;
   }
   if (!strArr(x.upgrades) || !strArr(x.achievements)) return false;

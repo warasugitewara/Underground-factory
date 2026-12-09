@@ -12,7 +12,12 @@ function setup(kvOverride?: Partial<KeyValue>) {
     ...kvOverride,
   };
   const put = vi.fn(async (_text: string, _at: number) => {});
-  const snaps: SnapshotStore = { put, latest: async () => null, list: async () => [] };
+  const snaps: SnapshotStore = {
+    put,
+    latest: async () => null,
+    all: async () => [],
+    list: async () => [],
+  };
   const channel = {
     postMessage: vi.fn(),
     onmessage: null as ((e: { data: any }) => void) | null,

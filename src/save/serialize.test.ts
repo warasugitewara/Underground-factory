@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { encode, decode } from "./serialize";
+import { migrate } from "./migrations";
 import { newGame } from "../core/state";
 import { SAVE_VERSION } from "../core/types";
 
@@ -51,6 +52,8 @@ describe("serialize", () => {
       mk((o) => (o.upgrades = [1])),
       mk((o) => (o.machineLevels = { a: "x" })),
       mk((o) => (o.stats = [])),
+      mk((o) => (o.machines = [{ id: -1, type: "a", layer: "surface", slot: 0 }])),
+      mk((o) => (o.machines = [{ id: 1, type: "a", layer: "surface", slot: 1.5 }])),
     ];
     for (const c of cases) expect(decode(c)).toEqual({ ok: false, reason: "shape" });
   });
@@ -60,5 +63,15 @@ describe("serialize", () => {
     s.fever.spot = { layer: "surface", u: 0.1, v: 0.2, expiresAt: 5 };
     s.fever.active = [{ kind: "lucky", endsAt: 9 }];
     expect(decode(encode(s, 1))).toEqual({ ok: true, state: s });
+  });
+
+  it("migrate applies steps in order from the old version", () => {
+    const table = {
+      1: (r: { n: number }) => ({ ...r, n: r.n + 1 }),
+      2: (r: { n: number }) => ({ ...r, n: r.n * 10 }),
+    };
+    expect(migrate({ n: 1 }, 1, 3, table)).toEqual({ n: 20 });
+    expect(migrate({ n: 1 }, 2, 3, table)).toEqual({ n: 10 });
+    expect(migrate({ n: 1 }, 3, 3, table)).toEqual({ n: 1 });
   });
 });
