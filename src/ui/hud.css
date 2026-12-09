@@ -660,9 +660,6 @@
   padding: 0;
   list-style: none;
 }
-.hud-machine-info li {
-  font-family: var(--num);
-}
 .hud-machine-info li.warn {
   color: #ffb39c;
 }
@@ -733,15 +730,18 @@
     top: 0;
     gap: 6px;
   }
+  /* 幅 390px では 1 行に収まらないので、値の途中で切らずに 2 行へ折り返す */
   .hud-resources {
     width: 100%;
-    flex-wrap: nowrap;
-    gap: 10px;
-    padding: 6px 10px;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    row-gap: 0;
+    padding: 4px 10px;
     border-radius: 0;
     border-width: 0 0 1px;
-    overflow-x: auto;
-    scrollbar-width: none;
+  }
+  .hud-resources .bar {
+    width: 28px;
   }
   /* お金は「G」で分かるので見出しを省く。深さなどは見出しを残す（数字が続いて読めなくなるため） */
   .hud-resources .title,

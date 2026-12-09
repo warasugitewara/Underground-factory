@@ -1,12 +1,10 @@
 <script lang="ts">
   import { t } from "../content";
-  import type { HudModel } from "./hud.svelte";
+  import { MAP_INSET_RIGHT, type HudModel } from "./hud.svelte";
   import { machineInfo, placeCard, type Bounds } from "./machine-info";
 
   let { hud }: { hud: HudModel } = $props();
 
-  /** PC では拡大縮小の列とショップ（右 16+300+16+44+8px）に掛からないように。 */
-  const DESKTOP_RIGHT = 384;
   /** スマホでは閉じたシートのタブ（下 70px）に掛からないように。 */
   const MOBILE_BOTTOM = 78;
   const EDGE = 8;
@@ -25,7 +23,7 @@
   const bounds = $derived<Bounds>({
     left: EDGE,
     top: EDGE,
-    right: hud.mobile ? vw - EDGE : Math.max(vw / 2, vw - DESKTOP_RIGHT),
+    right: hud.mobile ? vw - EDGE : Math.max(vw / 2, vw - MAP_INSET_RIGHT),
     bottom: hud.mobile ? vh - MOBILE_BOTTOM : vh - EDGE,
   });
   const pos = $derived(

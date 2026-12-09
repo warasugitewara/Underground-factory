@@ -19,6 +19,8 @@ export interface MapView {
   jumpToFrontier(): void;
   zoomBy(f: number): void;
   onCameraChange(cb: (cam: Camera, view: { w: number; h: number }) => void): () => void;
+  /** 画面の右で HUD に隠れる幅（画面 px）。世界の右端をその手前まで動かせるようにする。 */
+  setInsetRight(px: number): void;
   /** 機械の上にカーソルが来た／機械をタップした（null：離れた・ほかをタップ・マップを動かした）。 */
   onMachineHover(cb: (info: MachineHover | null) => void): () => void;
   destroy(): void;

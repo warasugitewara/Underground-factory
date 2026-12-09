@@ -110,6 +110,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     layout = layoutWorld(s, c);
   };
   const worldSize = () => ({ w: layout.width, h: layout.height });
+  // 右に浮かぶショップなどに隠れる幅（HUD が setInsetRight で知らせる）
+  let insetRight = 0;
   let cam: Camera = clampCamera({ x: 0, y: layout.frontierY, zoom: 1 }, view, worldSize());
   const camListeners = new Set<(cam: Camera, view: View) => void>();
 
@@ -132,7 +134,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     );
   };
   const setCamera = (next: Camera, force = false) => {
-    const clamped = clampCamera(next, view, worldSize());
+    const clamped = clampCamera(next, view, worldSize(), insetRight);
     const changed =
       clamped.x !== cam.x || clamped.y !== cam.y || clamped.zoom !== cam.zoom || force;
     cam = clamped;
@@ -364,6 +366,11 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       camListeners.add(cb);
       cb({ ...cam }, { ...view });
       return () => camListeners.delete(cb);
+    },
+    setInsetRight(px) {
+      if (px === insetRight) return;
+      insetRight = px;
+      setCamera(cam, true);
     },
     onMachineHover(cb) {
       hoverListeners.add(cb);
