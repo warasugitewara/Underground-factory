@@ -1,20 +1,16 @@
 // マップ描画の「決め事」だけを集めた純関数（pixi に依存しない。テスト対象）。
 import type { LayerLine } from "../core/rates";
 import type { Camera } from "./camera";
-import { COLS, LAYER_H, SHAFT_X, SLOT, type Rect } from "./world";
+import { COLS, LAYER_STAGES, SHAFT_X, SLOT, ZONE_W, ZONE_X0, type Rect } from "./world";
 
-/** 16px スプライト 1 ドットをワールドで何 px にするか。 */
+/** ドット絵 1 ドットをワールドで何 px にするか（マップ上はすべてこの 1 種類）。 */
 export const PX = 2;
 
-// ---- 層の中の配置（world.ts の機械グリッドに合わせる） ----
-const ZONE_X0 = 480;
-const ZONE_W = 360;
-const ZONE_GRID_W = COLS * SLOT; // 288
-/** 工程ごとのグリッド範囲の x（world.ts の ZONE と同じ並び）。 */
-export function zoneX(stage: "mine" | "transport" | "smelt" | "power"): { x0: number; x1: number } {
-  const i = ["mine", "transport", "smelt", "power"].indexOf(stage);
-  const x0 = ZONE_X0 + i * ZONE_W;
-  return { x0, x1: x0 + ZONE_GRID_W };
+// ---- 層の中の配置（world.ts の機械グリッドから求める） ----
+/** 工程ごとのグリッド範囲の x。 */
+export function zoneX(stage: (typeof LAYER_STAGES)[number]): { x0: number; x1: number } {
+  const x0 = ZONE_X0 + LAYER_STAGES.indexOf(stage) * ZONE_W;
+  return { x0, x1: x0 + COLS * SLOT };
 }
 
 export interface LayerGeometry {
@@ -44,7 +40,6 @@ export function layerGeometry(top: number): LayerGeometry {
     warnY: top + 22,
   };
 }
-export const layerTop = (i: number, surfaceH: number) => surfaceH + i * LAYER_H;
 
 // ---- 流れるもの ----
 /** 1 本のベルトに載せる数：流量（個/秒）に比例、上限あり。 */
@@ -70,7 +65,7 @@ export function lanePositions(count: number, phase: number, x0: number, x1: numb
 export type JamStage = "mine" | "transport" | "smelt" | "ship";
 /**
  * 詰まりの見せ方。warn: 警告マークを出す工程。pileBefore: 手前に鉱石が溜まる工程。
- * 採掘がボトルネックのときは手前に何も無いので、溜まりは出さない。
+ * 採掘が律速なのは普通の状態（詰まりではない）なので、警告も溜まりも出さない。
  * 精錬炉が 1 台も無い層（インゴットが 0）は鉱石のまま売る仕様なので、精錬の手前にも溜めない。
  */
 export function congestion(line: LayerLine): { warn: JamStage | null; pileBefore: JamStage[] } {
@@ -78,7 +73,7 @@ export function congestion(line: LayerLine): { warn: JamStage | null; pileBefore
   const b = line.bottleneck;
   if (b === "transport" || b === "ship") pileBefore.push(b);
   if (line.smeltShort && line.ingot > 0) pileBefore.push("smelt");
-  return { warn: b, pileBefore };
+  return { warn: b === "mine" ? null : b, pileBefore };
 }
 
 // ---- カメラとカリング ----

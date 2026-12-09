@@ -64,8 +64,9 @@ export class SpriteTextures {
       );
       this.fps.set(def.name, def.fps);
     }
-    const ore = getSprite("ore");
-    const ingot = getSprite("ingot");
+    // ベルトの品物は 8x8（ほかと同じ 2 倍で描く）
+    const ore = getSprite("ore-small");
+    const ingot = getSprite("ingot-small");
     for (const l of c.layers) {
       this.items.set(`ore:${l.id}`, frameTexture(tintOre(ore, hex(brighten(l.color, 1.7))), 0));
       this.items.set(`ingot:${l.id}`, frameTexture(tintOre(ingot, hex(brighten(l.color, 1.7))), 0));
@@ -94,7 +95,7 @@ export class SpriteTextures {
     return this.ground.get(layerId) ?? Texture.WHITE;
   }
   item(kind: "ore" | "ingot", layerId: string): Texture {
-    return this.items.get(`${kind}:${layerId}`) ?? this.first(kind);
+    return this.items.get(`${kind}:${layerId}`) ?? this.first(`${kind}-small`);
   }
 
   destroy(): void {

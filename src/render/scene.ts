@@ -5,7 +5,18 @@ import type { Content } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import { formatJa } from "../core/numbers";
 import type { LayerLine, Rates } from "../core/rates";
-import { centerOn, clampCamera, panBy, screenToWorld, zoomAt, type Camera } from "./camera";
+import type { GameState } from "../core/types";
+import {
+  centerOn,
+  clampCamera,
+  panBy,
+  screenToWorld,
+  snapZoom,
+  stepZoom,
+  wheelZoomStep,
+  zoomAt,
+  type Camera,
+} from "./camera";
 import { interpretWheel, PointerTracker, type Gesture } from "./input";
 import type { GameLike, MapView } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
@@ -64,9 +75,10 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const world = new Container();
   world.addChild(
     terrain.back,
-    terrain.dark,
     terrain.dug,
     terrain.belts,
+    // 最前線より下の暗がりは広間やベルトも覆う。機械とその品物はその上（買った機械は見える）
+    terrain.dark,
     terrain.surface,
     machines.view,
     flow.items.view,
@@ -82,6 +94,15 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   // ---- カメラ ----
   let view: View = { w: app.screen.width, h: app.screen.height };
   let layout: WorldLayout = layoutWorld(game.state, c);
+  // 配置は深さか機械が変わったときだけ計算し直す
+  let layoutOf: { s: GameState; key: string } = { s: game.state, key: "" };
+  const refreshLayout = () => {
+    const s = game.state;
+    const key = `${s.depth}|${s.machines.length}|${s.nextMachineId}`;
+    if (s === layoutOf.s && key === layoutOf.key) return;
+    layoutOf = { s, key };
+    layout = layoutWorld(s, c);
+  };
   const worldSize = () => ({ w: layout.width, h: layout.height });
   let cam: Camera = clampCamera({ x: 0, y: layout.frontierY, zoom: 1 }, view, worldSize());
   const camListeners = new Set<(cam: Camera, view: View) => void>();
@@ -109,6 +130,12 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     setCamera(cam, true);
   };
   app.renderer.on("resize", onResize);
+
+  /** 拡大率は段（ZOOM_STEPS）の値ちょうどにする。at（画面座標）の下の点は動かさない。 */
+  const zoomTo = (z: number, at: Pt) => {
+    const next = zoomAt(cam, z / cam.zoom, at, view);
+    setCamera({ ...next, zoom: z });
+  };
 
   const toScreen = (p: Pt): Pt => ({
     x: (p.x - cam.x) * cam.zoom + view.w / 2,
@@ -163,6 +190,16 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     else if (g.kind === "zoom") setCamera(zoomAt(cam, g.factor, g.at, view));
     else tap(g.at);
   };
+  // ピンチ中は連続で拡大縮小し、指を離したらいちばん近い段にそろえる
+  let pinchAt: Pt | null = null;
+  const applyPointer = (g: Gesture | null) => {
+    if (g?.kind === "zoom") pinchAt = g.at;
+    apply(g);
+    if (pinchAt && tracker.active < 2) {
+      zoomTo(snapZoom(cam.zoom), pinchAt);
+      pinchAt = null;
+    }
+  };
   const updateHover = (p: Pt | null) => {
     const w = p && screenToWorld(cam, p, view);
     const overFace = !!w && contains(layout.digFace, w);
@@ -175,29 +212,36 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     if (e.pointerType === "mouse" && e.button !== 0) return;
     canvas.setPointerCapture?.(e.pointerId);
     const p = local(e);
-    apply(tracker.down(e.pointerId, p.x, p.y));
+    applyPointer(tracker.down(e.pointerId, p.x, p.y));
   };
   const onMove = (e: PointerEvent) => {
     const p = local(e);
-    apply(tracker.move(e.pointerId, p.x, p.y));
+    applyPointer(tracker.move(e.pointerId, p.x, p.y));
     if (e.pointerType === "mouse") updateHover(p);
   };
   const onUp = (e: PointerEvent) => {
     const p = local(e);
-    apply(tracker.move(e.pointerId, p.x, p.y));
-    apply(tracker.up(e.pointerId));
+    applyPointer(tracker.move(e.pointerId, p.x, p.y));
+    applyPointer(tracker.up(e.pointerId));
     if (e.pointerType === "mouse") updateHover(p);
   };
   const onCancel = (e: PointerEvent) => {
-    apply(tracker.cancel(e.pointerId));
+    applyPointer(tracker.cancel(e.pointerId));
   };
   const onLeave = () => updateHover(null);
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1;
     const p = local(e);
-    apply(interpretWheel({ deltaY: e.deltaY * unit, ctrlKey: e.ctrlKey, x: p.x, y: p.y }));
+    const deltaY = e.deltaY * unit;
+    const g = interpretWheel({ deltaY, ctrlKey: e.ctrlKey, x: p.x, y: p.y });
+    if (g.kind !== "zoom") return apply(g);
+    // Ctrl＋ホイールは 1 ノッチで 1 段
+    const r = wheelZoomStep(wheelAcc, deltaY);
+    wheelAcc = r.acc;
+    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step), g.at);
   };
+  let wheelAcc = 0;
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
@@ -215,7 +259,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     const dt = Math.min(0.1, ticker.deltaMS / 1000);
     time += dt;
     const s = game.state;
-    layout = layoutWorld(s, c);
+    refreshLayout();
     setCamera(cam); // 世界の高さは深さとともに変わる
 
     ratesAge += dt;
@@ -243,11 +287,13 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       setCamera(centerOn(cam, depthToY(depth, c)));
     },
     jumpToFrontier() {
-      layout = layoutWorld(game.state, c);
+      refreshLayout();
       setCamera({ ...cam, x: SHAFT_X, y: layout.digFace.y + layout.digFace.h / 2 });
     },
+    /** 段を 1 つ動かす（f > 1 で拡大、f < 1 で縮小）。 */
     zoomBy(f) {
-      setCamera(zoomAt(cam, f, { x: view.w / 2, y: view.h / 2 }, view));
+      if (f === 1) return;
+      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1), { x: view.w / 2, y: view.h / 2 });
     },
     /** 登録した時点の状態でも 1 回呼ぶ（ミニマップの初期表示のため）。 */
     onCameraChange(cb) {

@@ -2,13 +2,11 @@
 import { Container, Graphics, Sprite } from "pixi.js";
 import type { GameState } from "../core/types";
 import { newCatBrain, PX, stepCat, type CatBrain } from "./scene-logic";
-import { GROUND_Y } from "./scene-terrain";
 import type { SpriteTextures } from "./textures";
-import { WORLD_W, type WorldLayout } from "./world";
+import { GROUND_Y, WORLD_W, type WorldLayout } from "./world";
 
-const FEVER_SCALE = 3;
 /** フィーバーを押せる半径（ワールド px） */
-const FEVER_HIT_R = 36;
+const FEVER_HIT_R = 32;
 
 export class FeverSpotView {
   readonly view = new Container();
@@ -19,7 +17,7 @@ export class FeverSpotView {
   constructor(private tex: SpriteTextures) {
     this.sprite = new Sprite(tex.first("fever-vein"));
     this.sprite.anchor.set(0.5);
-    this.sprite.scale.set(FEVER_SCALE);
+    this.sprite.scale.set(PX);
     this.view.addChild(this.glow, this.sprite);
     this.view.visible = false;
   }

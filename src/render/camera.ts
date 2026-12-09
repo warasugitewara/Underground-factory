@@ -51,3 +51,35 @@ export function zoomAt(cam: Camera, factor: number, screenPt: Pt, view: View): C
 export function centerOn(cam: Camera, worldY: number): Camera {
   return { ...cam, y: worldY };
 }
+
+/**
+ * 拡大率の段。スプライトは 2 倍で描くので、どの段でも「画面上の 1 ドット＝整数 px」になる
+ * （0.5→1px、1→2px、1.5→3px、2→4px、3→6px、4→8px）。
+ */
+export const ZOOM_STEPS = [0.5, 1, 1.5, 2, 3, 4] as const;
+/** Ctrl＋ホイールの 1 段ぶんの量（マウスの 1 ノッチ。トラックパッドの細かい量は溜めて使う）。 */
+export const WHEEL_NOTCH = 50;
+
+/** いちばん近い段（比で測る）。 */
+export function snapZoom(z: number): number {
+  let best: number = ZOOM_STEPS[0];
+  for (const s of ZOOM_STEPS) {
+    if (Math.abs(Math.log(s / z)) < Math.abs(Math.log(best / z))) best = s;
+  }
+  return best;
+}
+
+/** dir の向きに 1 段。段の間にいるときは、その向きの次の段へ。 */
+export function stepZoom(z: number, dir: 1 | -1): number {
+  const eps = 1e-9;
+  if (dir > 0) return ZOOM_STEPS.find((s) => s > z + eps) ?? ZOOM_MAX;
+  return [...ZOOM_STEPS].reverse().find((s) => s < z - eps) ?? ZOOM_MIN;
+}
+
+/** ホイールの量を溜め、1 ノッチぶんで 1 段。step: +1 拡大 / -1 縮小 / 0 まだ。 */
+export function wheelZoomStep(acc: number, deltaY: number): { acc: number; step: -1 | 0 | 1 } {
+  const next = Math.sign(acc) === -Math.sign(deltaY) ? deltaY : acc + deltaY;
+  if (next <= -WHEEL_NOTCH) return { acc: 0, step: 1 };
+  if (next >= WHEEL_NOTCH) return { acc: 0, step: -1 };
+  return { acc: next, step: 0 };
+}

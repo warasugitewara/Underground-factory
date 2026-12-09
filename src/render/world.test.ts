@@ -1,7 +1,16 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
 import { newGame } from "../core/state";
-import { SURFACE_H, LAYER_H, depthToY, yToDepth, layoutWorld } from "./world";
+import {
+  SURFACE_H,
+  LAYER_H,
+  GROUND_Y,
+  SURFACE_SPOTS,
+  SURFACE_GRID,
+  depthToY,
+  yToDepth,
+  layoutWorld,
+} from "./world";
 
 const withMachines = (list: Array<[string, string]>, depth = 0) => {
   const s = newGame(0);
@@ -69,6 +78,50 @@ describe("world layout", () => {
     expect(lay.slots.get(2)!.y).toBeLessThan(SURFACE_H);
     expect(lay.slots.get(3)!.y).toBeLessThanOrEqual(lay.frontierY);
     expect(lay.slots.get(3)!.x).toBeGreaterThanOrEqual(lay.digFace.x + lay.digFace.w);
+  });
+  it("a new game keeps the dig face, its chamber and the diggers underground", () => {
+    const dig = CONTENT.machines.find((m) => m.stage === "dig")!;
+    for (const depth of [0, 5, 13]) {
+      const lay = layoutWorld(
+        withMachines(
+          Array.from({ length: 8 }, () => [dig.id, "frontier"] as [string, string]),
+          depth,
+        ),
+        CONTENT,
+      );
+      expect(lay.digFace.y, `depth ${depth}`).toBeGreaterThanOrEqual(SURFACE_H);
+      for (const r of lay.slots.values())
+        expect(r.y, `depth ${depth}`).toBeGreaterThanOrEqual(SURFACE_H);
+    }
+  });
+  it("surface machines stand on the ground in one row, ship by the depot and cat by the cat house", () => {
+    const ship = CONTENT.machines.find((m) => m.stage === "ship")!;
+    const cat = CONTENT.machines.find((m) => m.stage === "cat")!;
+    const list: Array<[string, string]> = [
+      ...Array.from({ length: 5 }, () => [ship.id, "surface"] as [string, string]),
+      [cat.id, "surface"],
+    ];
+    const lay = layoutWorld(withMachines(list), CONTENT);
+    const ships = [1, 2, 3, 4, 5].map((id) => lay.slots.get(id)!);
+    for (const r of ships) {
+      expect(r.y + r.h).toBe(GROUND_Y);
+      expect(r.x).toBeGreaterThanOrEqual(SURFACE_SPOTS.depot.x + SURFACE_SPOTS.depot.w);
+    }
+    const c = lay.slots.get(6)!;
+    expect(c.y + c.h).toBe(GROUND_Y);
+    expect(Math.abs(c.x - SURFACE_SPOTS.catHouse.x)).toBeLessThan(400);
+    // 1 列に収まらない分だけ 2 列目（上の段）へ
+    const many = layoutWorld(
+      withMachines(
+        Array.from(
+          { length: SURFACE_GRID.ship.cols + 1 },
+          () => [ship.id, "surface"] as [string, string],
+        ),
+      ),
+      CONTENT,
+    );
+    const last = many.slots.get(SURFACE_GRID.ship.cols + 1)!;
+    expect(last.y + last.h).toBe(GROUND_Y - last.h);
   });
   it("digFace sits at the frontier", () => {
     const lay = layoutWorld(withMachines([], 100), CONTENT);

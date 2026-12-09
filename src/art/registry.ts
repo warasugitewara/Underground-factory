@@ -5,6 +5,7 @@ import { catSprites } from "./sprites/cat";
 import { groundSprite } from "./sprites/ground";
 import { itemSprites } from "./sprites/items";
 import { machineSprites } from "./sprites/machines";
+import { smallSprites } from "./sprites/small";
 import type { SpriteDef } from "./types";
 
 let cache: SpriteDef[] | null = null;
@@ -17,6 +18,7 @@ export function allSprites(): SpriteDef[] {
       ...buildingSprites,
       ...itemSprites,
       ...catSprites,
+      ...smallSprites,
       ...CONTENT.layers.map((l, i) => groundSprite(l, i + 1)),
     ];
     byName = new Map(cache.map((s) => [s.name, s]));
@@ -29,6 +31,17 @@ export function getSprite(name: string): SpriteDef {
   const s = byName?.get(name);
   if (!s) throw new Error(`unknown sprite: ${name}`);
   return s;
+}
+
+/**
+ * マップのスロットに描くスプライト名。16x16 より大きいもの（地上の固定建物用の 32x32）は
+ * `<name>-small` の 16x16 版を使う（マップのドット密度を 1 種類にそろえるため）。
+ */
+export function slotSpriteName(name: string): string {
+  const def = getSprite(name);
+  if (def.w <= 16 && def.h <= 16) return name;
+  const small = `${name}-small`;
+  return byName?.has(small) ? small : name;
 }
 
 function mix(hex: string, f: number): string {

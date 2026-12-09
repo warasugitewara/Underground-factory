@@ -12,15 +12,17 @@ import {
   zoneX,
   type JamStage,
 } from "./scene-logic";
-import { DEPOT_X, GROUND_Y } from "./scene-terrain";
+import { SURFACE_BELT } from "./scene-terrain";
 import type { SpriteTextures } from "./textures";
-import { SHAFT_X, type Rect, type WorldLayout } from "./world";
+import { GROUND_Y, SHAFT_X, SURFACE_SPOTS, type Rect, type WorldLayout } from "./world";
 
 /** ベルトの速さ（ワールド px/秒） */
 const BELT_SPEED = 42;
 const LIFT_SPEED = 120;
-const SURFACE_LANE = { x0: SHAFT_X + 24, x1: DEPOT_X + 32, y: GROUND_Y - 14 };
-const SHIP_GRID = { x0: 480, x1: 768, y: 26 };
+/** 品物（8x8 を 2 倍）の中心を、ベルトの上面に載る高さへ */
+const ON_BELT = -2;
+const SURFACE_LANE = { x0: SURFACE_BELT.x0 - 8, x1: SURFACE_BELT.x1 - 8, y: GROUND_Y - 10 };
+const DEPOT = SURFACE_SPOTS.depot;
 
 /** 毎フレーム使い回すスプライトの置き場。 */
 class Pool {
@@ -52,7 +54,7 @@ class Pool {
 }
 
 export class Flow {
-  readonly items: Pool = new Pool(1);
+  readonly items: Pool = new Pool(PX);
   readonly marks: Pool = new Pool(PX);
 
   constructor(private tex: SpriteTextures) {}
@@ -85,18 +87,18 @@ export class Flow {
         const n = itemCount(flow);
         const inn = geo.laneIn;
         for (const x of lanePositions(n, (time * BELT_SPEED) / (inn.x1 - inn.x0), inn.x0, inn.x1)) {
-          items.put(ore, x, inn.y - 1, pad);
+          items.put(ore, x, inn.y + ON_BELT, pad);
         }
         const out = geo.laneOut;
         const ingots = Math.round((n * line.ingot) / flow);
         const xs = lanePositions(n, (time * BELT_SPEED) / (out.x1 - out.x0), out.x1, out.x0);
-        xs.forEach((x, i) => items.put(i < ingots ? ingot : ore, x, out.y - 1, pad));
+        xs.forEach((x, i) => items.put(i < ingots ? ingot : ore, x, out.y + ON_BELT, pad));
       }
 
       const jam = congestion(line);
       for (const stage of jam.pileBefore) {
         if (stage === "ship") shipJam = true;
-        else this.pile(ore, pileX(stage), geo.laneIn.y - 1, pad);
+        else this.pile(ore, pileX(stage), geo.laneIn.y + ON_BELT, pad);
       }
       if (jam.warn === "ship") shipJam = true;
       else if (jam.warn) {
@@ -106,15 +108,14 @@ export class Flow {
       }
     }
 
-    // 縦穴を上がって、地上のベルトで出荷所へ
+    // 縦穴を上がって、地上のベルトで出荷所へ（縦穴は最前線の岩の上で終わる）
+    const liftBottom = Math.min(deepestOut, layout.digFace.y);
     if (total > 0) {
       const n = itemCount(total);
-      const lift = lanePositions(
-        n,
-        (time * LIFT_SPEED) / (deepestOut - GROUND_Y),
-        deepestOut,
-        GROUND_Y,
-      );
+      const lift =
+        liftBottom > GROUND_Y
+          ? lanePositions(n, (time * LIFT_SPEED) / (liftBottom - GROUND_Y), liftBottom, GROUND_Y)
+          : [];
       const surf = lanePositions(
         n,
         (time * BELT_SPEED) / (SURFACE_LANE.x1 - SURFACE_LANE.x0),
@@ -124,15 +125,19 @@ export class Flow {
       for (let i = 0; i < n; i++) {
         const line = flowing[i % flowing.length]!;
         const tex = this.tex.item(line.ingot > 0 ? "ingot" : "ore", line.layer);
-        items.put(tex, SHAFT_X, lift[i]!, pad);
+        const y = lift[i];
+        if (y !== undefined) items.put(tex, SHAFT_X, y, pad);
         items.put(tex, surf[i]!, SURFACE_LANE.y, pad);
       }
     }
     if (shipJam) {
       const line = flowing[0];
-      if (line) this.pile(this.tex.item("ingot", line.layer), DEPOT_X - 20, SURFACE_LANE.y, pad);
+      if (line) {
+        const kind = line.ingot > 0 ? "ingot" : "ore";
+        this.pile(this.tex.item(kind, line.layer), DEPOT.x - 16, SURFACE_LANE.y, pad);
+      }
       const bob = Math.round(Math.sin(time * 4) * 3);
-      marks.put(this.tex.first("warn"), (SHIP_GRID.x0 + SHIP_GRID.x1) / 2, SHIP_GRID.y + bob, pad);
+      marks.put(this.tex.first("warn"), DEPOT.x + DEPOT.w / 2, DEPOT.y - 18 + bob, pad);
     }
 
     items.end();
@@ -144,8 +149,8 @@ export class Flow {
     const rows = [3, 2, 1];
     rows.forEach((count, r) => {
       for (let i = 0; i < count; i++) {
-        const x = cx + (i - (count - 1) / 2) * 12;
-        this.items.put(tex, x, baseY - r * 9, view);
+        const x = cx + (i - (count - 1) / 2) * 14;
+        this.items.put(tex, x, baseY - r * 10, view);
       }
     });
   }

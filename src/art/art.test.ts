@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
-import { allSprites, getSprite, tintOre } from "./registry";
+import { allSprites, getSprite, slotSpriteName, tintOre } from "./registry";
 import { toRgba } from "./build";
 
 const REQUIRED: Record<string, number> = {
@@ -29,6 +29,11 @@ const REQUIRED: Record<string, number> = {
   "cat-sleep": 2,
   "cat-eat": 2,
   warn: 1,
+  "ship-depot-small": 1,
+  "hq-small": 1,
+  "blast-furnace-small": 2,
+  "ore-small": 1,
+  "ingot-small": 1,
 };
 
 describe("art", () => {
@@ -66,6 +71,23 @@ describe("art", () => {
   it("every MachineDef.sprite exists in the registry", () => {
     for (const m of CONTENT.machines) {
       expect(() => getSprite(m.sprite), m.sprite).not.toThrow();
+    }
+  });
+  it("every machine has a 16x16 sprite for its map slot (one pixel density on the map)", () => {
+    for (const m of CONTENT.machines) {
+      const def = getSprite(slotSpriteName(m.sprite));
+      expect([def.w, def.h], m.id).toEqual([16, 16]);
+    }
+    expect(slotSpriteName("drill")).toBe("drill");
+    expect(slotSpriteName("ship-depot")).toBe("ship-depot-small");
+  });
+  it("belt items are 8x8 and tintable like the big ore", () => {
+    for (const n of ["ore-small", "ingot-small"]) {
+      const base = getSprite(n);
+      expect([base.w, base.h], n).toEqual([8, 8]);
+      const t = tintOre(base, "#336699");
+      expect(t.frames).toEqual(base.frames);
+      expect(base.frames.join("")).toMatch(/[Yyz]/);
     }
   });
   it("has a ground sprite (2 variants) for every layer", () => {

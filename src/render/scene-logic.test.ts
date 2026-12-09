@@ -65,7 +65,8 @@ describe("layer geometry", () => {
 describe("congestion", () => {
   it("warns on the bottleneck stage and piles ore before jammed stages", () => {
     expect(congestion(line({}))).toEqual({ warn: null, pileBefore: [] });
-    expect(congestion(line({ bottleneck: "mine" }))).toEqual({ warn: "mine", pileBefore: [] });
+    // 採掘が律速なのは普通の状態（詰まりではない）ので、警告は出さない
+    expect(congestion(line({ bottleneck: "mine" }))).toEqual({ warn: null, pileBefore: [] });
     expect(congestion(line({ bottleneck: "transport" }))).toEqual({
       warn: "transport",
       pileBefore: ["transport"],
@@ -75,10 +76,9 @@ describe("congestion", () => {
     ).toEqual(["ship", "smelt"]);
   });
   it("does not pile before smelting when the layer has no smelter at all (raw ore is by design)", () => {
-    expect(congestion(line({ bottleneck: "mine", smeltShort: true, ore: 3, ingot: 0 }))).toEqual({
-      warn: "mine",
-      pileBefore: [],
-    });
+    expect(
+      congestion(line({ bottleneck: "transport", smeltShort: true, ore: 3, ingot: 0 })),
+    ).toEqual({ warn: "transport", pileBefore: ["transport"] });
   });
 });
 

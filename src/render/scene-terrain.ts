@@ -5,18 +5,25 @@ import type { Content } from "../content/types";
 import type { LayerLine } from "../core/rates";
 import { PX, layerGeometry, type LayerGeometry } from "./scene-logic";
 import type { SpriteTextures } from "./textures";
-import { CAT_HOUSE, SHAFT_X, SURFACE_H, WORLD_W, type Rect, type WorldLayout } from "./world";
+import {
+  FRONTIER_GRID_X,
+  GROUND_Y,
+  SHAFT_X,
+  SLOT,
+  SURFACE_H,
+  SURFACE_SPOTS,
+  WORLD_W,
+  type Rect,
+  type WorldLayout,
+} from "./world";
 
 export const FONT = '"DotGothic16", monospace';
-const BUILDING_SCALE = 3;
-/** 地上の地面の高さ（建物の足もと）。 */
-export const GROUND_Y = SURFACE_H - 12;
 const SHAFT_W = 64;
 const SHAFT_LEFT = SHAFT_X - SHAFT_W / 2;
-/** 固定の出荷所（地上ベルトの終点）。 */
-export const DEPOT_X = 384;
+/** 地上ベルト：縦穴の脇から固定の出荷所まで。 */
+export const SURFACE_BELT = { x0: SHAFT_X + 32, x1: SURFACE_SPOTS.depot.x + 24 };
 /** 掘削機が並ぶ最前線の部屋の右端。 */
-const CHAMBER_RIGHT = 416;
+const CHAMBER_RIGHT = FRONTIER_GRID_X + 4 * SLOT + 16;
 
 export function shade(rgb: number, f: number): number {
   const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
@@ -64,13 +71,14 @@ export class Terrain {
 
   private layers: LayerParts[] = [];
   private reachedKey = "";
-  private belowFrontier = rectSprite(0x060504, 0.55);
+  private belowFrontier = rectSprite(0x060504, 0.65);
   private shaft = new Graphics();
   private chamber = new Graphics();
   private faceTiles: TilingSprite;
   private faceGlow = new Graphics();
   private surfaceBelt: TilingSprite;
   private hover = false;
+  private drawnFaceY = Number.NaN;
 
   constructor(
     private c: Content,
@@ -86,11 +94,11 @@ export class Terrain {
     this.face.addChild(this.faceTiles, this.faceGlow);
     this.surfaceBelt = new TilingSprite({
       texture: tex.first("belt"),
-      width: DEPOT_X + 24 - (SHAFT_X + 32),
+      width: SURFACE_BELT.x1 - SURFACE_BELT.x0,
       height: 16 * PX,
       tileScale: { x: PX, y: PX },
     });
-    this.surfaceBelt.position.set(SHAFT_X + 32, GROUND_Y - 16 * PX + 8);
+    this.surfaceBelt.position.set(SURFACE_BELT.x0, GROUND_Y - 16 * PX + 8);
     this.buildSurface();
     this.dug.addChild(this.shaft, this.chamber);
   }
@@ -136,15 +144,16 @@ export class Terrain {
     hf.rect(SHAFT_LEFT + SHAFT_W + 6, top + 14, 6, 6).fill(0xffd98a);
     hf.circle(SHAFT_LEFT + SHAFT_W + 9, top + 17, 18).fill({ color: 0xf2a33a, alpha: 0.12 });
 
-    const building = (name: string, x: number) => {
+    // 固定の建物も、ほかと同じ 2 倍
+    const building = (name: string, at: Rect) => {
       const sp = new Sprite(this.tex.first(name));
-      sp.scale.set(BUILDING_SCALE);
-      sp.position.set(x, GROUND_Y + 4 - sp.height);
+      sp.scale.set(PX);
+      sp.position.set(at.x, at.y + at.h + 4 - sp.height);
       return sp;
     };
-    const hq = building("hq", 176);
-    const depot = building("ship-depot", DEPOT_X);
-    const cat = building("cat-house", CAT_HOUSE.x + 128);
+    const hq = building("hq", SURFACE_SPOTS.hq);
+    const depot = building("ship-depot", SURFACE_SPOTS.depot);
+    const cat = building("cat-house", SURFACE_SPOTS.catHouse);
     this.surface.addChild(hf, hq, depot, cat, this.surfaceBelt);
   }
 
@@ -235,34 +244,11 @@ export class Terrain {
     return g;
   }
 
-  update(layout: WorldLayout, lines: Map<string, LayerLine>, time: number): void {
-    const key = layout.layers.map((l) => (l.unlocked ? 1 : 0)).join("");
-    if (key !== this.reachedKey || this.layers.length !== layout.layers.length) {
-      this.reachedKey = key;
-      this.rebuildLayers(layout);
-    }
-    // 最終層は深さとともに伸びる
-    const last = layout.layers[layout.layers.length - 1];
-    const lastParts = this.layers[this.layers.length - 1];
-    if (last && lastParts) lastParts.ground.height = last.rect.h;
-
-    // 最前線より下は暗く
-    place(this.belowFrontier, {
-      x: 0,
-      y: layout.frontierY,
-      w: WORLD_W,
-      h: Math.max(0, layout.height - layout.frontierY),
-    });
-
-    // 縦穴：地上から、最前線の岩か一番深い広間の横穴の、深い方まで。
-    // 新しい層の広間は最前線より下に先にできることがあるので、昇降路はそこまで通す
-    // （最前線の岩はその手前に描かれる）。
-    const face = layout.digFace;
+  /** 縦穴と最前線の部屋。岩の位置が変わったときだけ描き直す。 */
+  private drawShaftAndChamber(face: Rect): void {
+    // 縦穴：地上から、最前線の岩の上まで（縦穴の一番下が掘削の最前線）
     const shaftTop = GROUND_Y + 2;
-    let shaftBottom = Math.max(shaftTop, face.y);
-    for (const p of this.layers) {
-      if (p.belts) shaftBottom = Math.max(shaftBottom, p.geo.tunnel.y + p.geo.tunnel.h);
-    }
+    const shaftBottom = Math.max(shaftTop, face.y);
     const sg = this.shaft.clear();
     sg.rect(SHAFT_LEFT, shaftTop, SHAFT_W, shaftBottom - shaftTop).fill(0x0d0a07);
     sg.rect(SHAFT_LEFT, shaftTop, 4, shaftBottom - shaftTop).fill(0x2b241b);
@@ -279,6 +265,33 @@ export class Terrain {
     cg.rect(SHAFT_LEFT, face.y - 16, CHAMBER_RIGHT - SHAFT_LEFT, 6).fill(0x5a3a1e);
     cg.circle(CHAMBER_RIGHT - 40, face.y - 4, 34).fill({ color: 0xf2a33a, alpha: 0.1 });
     cg.rect(CHAMBER_RIGHT - 43, face.y - 10, 6, 6).fill(0xffd98a);
+  }
+
+  update(layout: WorldLayout, lines: Map<string, LayerLine>, time: number): void {
+    const key = layout.layers.map((l) => (l.unlocked ? 1 : 0)).join("");
+    if (key !== this.reachedKey || this.layers.length !== layout.layers.length) {
+      this.reachedKey = key;
+      this.rebuildLayers(layout);
+    }
+    // 最終層は深さとともに伸びる
+    const last = layout.layers[layout.layers.length - 1];
+    const lastParts = this.layers[this.layers.length - 1];
+    if (last && lastParts) lastParts.ground.height = last.rect.h;
+
+    // 最前線（の岩の下端）より下はすべて暗く。広間も含む（機械とその品物だけは上に描く）
+    const face = layout.digFace;
+    const faceBottom = face.y + face.h;
+    place(this.belowFrontier, {
+      x: 0,
+      y: faceBottom,
+      w: WORLD_W,
+      h: Math.max(0, layout.height - faceBottom),
+    });
+
+    if (face.y !== this.drawnFaceY) {
+      this.drawnFaceY = face.y;
+      this.drawShaftAndChamber(face);
+    }
 
     // 掘削の最前線（ホバーで枠が光る）
     place(this.faceTiles, face);

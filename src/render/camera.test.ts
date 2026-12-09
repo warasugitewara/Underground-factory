@@ -1,5 +1,18 @@
 import { describe, it, expect } from "vite-plus/test";
-import { clampCamera, panBy, screenToWorld, zoomAt, centerOn, ZOOM_MIN, ZOOM_MAX } from "./camera";
+import {
+  clampCamera,
+  panBy,
+  screenToWorld,
+  zoomAt,
+  centerOn,
+  snapZoom,
+  stepZoom,
+  wheelZoomStep,
+  ZOOM_MIN,
+  ZOOM_MAX,
+  ZOOM_STEPS,
+  WHEEL_NOTCH,
+} from "./camera";
 
 const view = { w: 800, h: 600 };
 const world = { w: 1920, h: 4000 };
@@ -37,5 +50,39 @@ describe("camera", () => {
   });
   it("centerOn sets y only", () => {
     expect(centerOn({ x: 5, y: 6, zoom: 1 }, 77)).toEqual({ x: 5, y: 77, zoom: 1 });
+  });
+  it("zoom ladder keeps zoom x 2 (sprite scale) an integer", () => {
+    expect(ZOOM_STEPS).toEqual([0.5, 1, 1.5, 2, 3, 4]);
+    for (const z of ZOOM_STEPS) expect(Number.isInteger(z * 2)).toBe(true);
+    expect(ZOOM_STEPS[0]).toBe(ZOOM_MIN);
+    expect(ZOOM_STEPS[ZOOM_STEPS.length - 1]).toBe(ZOOM_MAX);
+  });
+  it("snapZoom picks the nearest rung", () => {
+    expect(snapZoom(1)).toBe(1);
+    expect(snapZoom(1.2)).toBe(1);
+    expect(snapZoom(1.3)).toBe(1.5);
+    expect(snapZoom(2.6)).toBe(3);
+    expect(snapZoom(0.1)).toBe(0.5);
+    expect(snapZoom(99)).toBe(4);
+  });
+  it("stepZoom moves one rung, from between rungs to the next one in that direction", () => {
+    expect(stepZoom(1, 1)).toBe(1.5);
+    expect(stepZoom(1, -1)).toBe(0.5);
+    expect(stepZoom(4, 1)).toBe(4);
+    expect(stepZoom(0.5, -1)).toBe(0.5);
+    expect(stepZoom(1.2, 1)).toBe(1.5);
+    expect(stepZoom(1.2, -1)).toBe(1);
+  });
+  it("wheel zoom steps one rung per notch and accumulates small trackpad deltas", () => {
+    expect(wheelZoomStep(0, -WHEEL_NOTCH)).toEqual({ acc: 0, step: 1 });
+    expect(wheelZoomStep(0, 120)).toEqual({ acc: 0, step: -1 });
+    let r = wheelZoomStep(0, -10);
+    expect(r).toEqual({ acc: -10, step: 0 });
+    for (let i = 0; i < 3; i++) r = wheelZoomStep(r.acc, -10);
+    expect(r.step).toBe(0);
+    r = wheelZoomStep(r.acc, -10);
+    expect(r).toEqual({ acc: 0, step: 1 });
+    // 向きが変わったら溜めた分は捨てる
+    expect(wheelZoomStep(-40, 10)).toEqual({ acc: 10, step: 0 });
   });
 });

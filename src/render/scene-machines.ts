@@ -1,5 +1,6 @@
 // 機械：1 台ずつスプライトを持ち、コマ送りする。画面外は visible=false（カリング）。
 import { Container, Sprite, type Text } from "pixi.js";
+import { slotSpriteName } from "../art/registry";
 import { t } from "../content/strings";
 import type { Content, MachineDef } from "../content/types";
 import type { GameState } from "../core/types";
@@ -37,24 +38,24 @@ export class Machines {
       if (!rect || !def) continue;
       seen.add(m.id);
       let e = this.entries.get(m.id);
-      if (!e || e.name !== def.sprite) {
+      const name = slotSpriteName(def.sprite); // スロットは常に 16x16 を 2 倍
+      if (!e || e.name !== name) {
         e?.sprite.destroy();
-        const sprite = new Sprite(this.tex.first(def.sprite));
-        // 16px は 2 倍、32px の大型スプライトは等倍でスロット（48px）に収める
-        const scale = sprite.texture.width > 16 ? 1 : PX;
-        sprite.scale.set(scale);
-        e = { sprite, name: def.sprite, rect, phase: (m.id * 0.37) % 1 };
+        const sprite = new Sprite(this.tex.first(name));
+        sprite.scale.set(PX);
+        e = { sprite, name, rect, phase: (m.id * 0.37) % 1 };
         this.entries.set(m.id, e);
         this.view.addChild(sprite);
       }
       e.rect = rect;
       const sp = e.sprite;
+      // スロットの下端に立たせる（地上では地面の上）
       sp.position.set(
         Math.round(rect.x + (rect.w - sp.width) / 2),
-        Math.round(rect.y + rect.h - sp.height - 4),
+        Math.round(rect.y + rect.h - sp.height),
       );
       sp.visible = intersects(rect, view);
-      if (sp.visible) sp.texture = this.tex.at(def.sprite, time + e.phase);
+      if (sp.visible) sp.texture = this.tex.at(name, time + e.phase);
     }
     for (const [id, e] of this.entries) {
       if (seen.has(id)) continue;
