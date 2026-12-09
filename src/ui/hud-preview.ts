@@ -1,0 +1,74 @@
+// 開発用プレビュー（hud-preview.html から読み込む）。本番ビルドには含まれない。
+import { mount } from "svelte";
+import { CONTENT } from "../content";
+import { Game } from "../core/game";
+import { newGame } from "../core/state";
+import type { Camera } from "../render/camera";
+import type { MapView } from "../render/map-view";
+import type { SaveStatus } from "../save/autosave";
+import Hud from "./Hud.svelte";
+import { createHud } from "./hud.svelte";
+
+const now = Date.now();
+const s = newGame(now - 3 * 3_600_000);
+s.depth = 186;
+s.money = 1e6;
+s.cat.points = 7;
+s.blueprints.total = 3;
+s.blueprints.unspent = 1;
+s.earnedAllTime = 1e11;
+s.achievements = ["earn-1k", "clicks-1"];
+
+const game = new Game({ content: CONTENT, state: s });
+for (let i = 0; i < 12; i++) game.buyMachine("drill", "iron");
+for (let i = 0; i < 8; i++) game.buyMachine("belt", "iron");
+for (let i = 0; i < 5; i++) game.buyMachine("smelter", "bedrock");
+for (let i = 0; i < 3; i++) game.buyMachine("gen-coal", "bedrock");
+for (let i = 0; i < 4; i++) game.buyMachine("ship-depot", "surface");
+for (let i = 0; i < 3; i++) game.buyMachine("digger", "frontier");
+game.buyUpgrade("drill-1");
+s.money = 8920;
+s.cat.mood = 82;
+
+let cam: Camera = { x: 960, y: 600, zoom: 1 };
+const listeners = new Set<(c: Camera, v: { w: number; h: number }) => void>();
+const notify = () => {
+  for (const l of listeners) l(cam, { w: innerWidth, h: innerHeight });
+};
+const map: MapView = {
+  camera: () => cam,
+  jumpToDepth: (d) => {
+    console.log("jumpToDepth", d);
+  },
+  jumpToFrontier: () => {
+    console.log("jumpToFrontier");
+  },
+  zoomBy: (f) => {
+    cam = { ...cam, zoom: Math.min(4, Math.max(0.5, cam.zoom * f)) };
+    notify();
+  },
+  onCameraChange: (cb) => {
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+  },
+  destroy: () => {},
+};
+
+const status: SaveStatus = { kind: "ok", at: now - 12_000 };
+const params = new URLSearchParams(location.search);
+const hud = createHud(game, map, { saveNow: () => {} }, () =>
+  params.has("otherTab") ? { kind: "otherTab" } : status,
+);
+mount(Hud, { target: document.getElementById("app")!, props: { hud } });
+notify();
+
+// 3時間ぶりに開いた扱い → 「おかえり」
+game.advance(now);
+s.fever.active = [{ kind: "frenzy", endsAt: s.now + 42_000 }];
+s.fever.spot = { layer: "bedrock", u: 0.4, v: 0.5, expiresAt: s.now + 10_000 };
+const loop = () => {
+  game.advance(Date.now());
+  requestAnimationFrame(loop);
+};
+requestAnimationFrame(loop);
+document.title = "ready";

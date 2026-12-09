@@ -1,0 +1,119 @@
+import { describe, it, expect, vi } from "vite-plus/test";
+import { CONTENT } from "../content";
+import { Game } from "../core/game";
+import { newGame } from "../core/state";
+import type { MapView } from "../render/map-view";
+import type { SaveStatus } from "../save/autosave";
+import { toShareText } from "../save/transfer";
+import { bottleneckText, buildView, clock, createHud, formatCount } from "./hud.svelte";
+
+const T0 = 1_000_000;
+const game = (mut?: (s: ReturnType<typeof newGame>) => void) => {
+  const s = newGame(T0);
+  mut?.(s);
+  return new Game({ content: CONTENT, state: s, rng: () => 0.5 });
+};
+
+const stubMap = (): MapView => ({
+  camera: () => ({ x: 0, y: 0, zoom: 1 }),
+  jumpToDepth: vi.fn(),
+  jumpToFrontier: vi.fn(),
+  zoomBy: vi.fn(),
+  onCameraChange: () => () => {},
+  destroy: () => {},
+});
+
+describe("buildView", () => {
+  it("lists unlocked machines with prices and previews locked ones", () => {
+    const v = buildView(game((s) => (s.money = 5)));
+    const drill = v.machines.find((m) => m.id === "drill")!;
+    expect(drill.costText).toBe("5 G");
+    expect(drill.affordable).toBe(true);
+    expect(drill.count).toBe(0);
+    expect(v.machines.find((m) => m.id === "belt")!.affordable).toBe(false);
+    expect(v.machines.some((m) => m.id === "smelter")).toBe(false);
+    expect(v.machinesLocked.length).toBeGreaterThan(0);
+    expect(v.machinesLocked.length).toBeLessThanOrEqual(3);
+    expect(v.machinesLocked[0]!.text).toBe("？？？　深さ 50 m で解放");
+    expect(v.layers.map((l) => l.id)).toEqual(["topsoil"]);
+  });
+
+  it("names the bottleneck stage of a layer line", () => {
+    const g = game((s) => (s.money = 1e6));
+    for (let i = 0; i < 4; i++) g.buyMachine("drill", "topsoil"); // 4/秒 > ベルト 3/秒
+    g.buyMachine("belt", "topsoil");
+    g.buyMachine("ship-depot", "surface");
+    const v = buildView(g);
+    expect(bottleneckText(v.lines.find((l) => l.layer === "topsoil"))).toBe(
+      "いまのボトルネック：表土の運搬",
+    );
+    expect(bottleneckText({ layer: "topsoil", name: "表土", bottleneck: "ship" })).toBe(
+      "いまのボトルネック：出荷",
+    );
+    expect(bottleneckText(undefined)).toBeNull();
+  });
+
+  it("shows active effects as chips, fever with its remaining time", () => {
+    const v = buildView(
+      game((s) => {
+        s.fever.active = [{ kind: "frenzy", endsAt: T0 + 42_000 }];
+      }),
+    );
+    expect(v.chips.find((c) => c.tone === "fever")!.label).toBe("鉱脈フィーバー ×7　0:42");
+    expect(v.chips.find((c) => c.key === "cat")!.label).toBe("猫ごきげん +10%");
+  });
+
+  it("reports feeding cooldown", () => {
+    const v = buildView(game((s) => (s.cat.lastFedAt = T0 - 60_000)));
+    expect(v.canFeed).toBe(false);
+    expect(v.feedCooldownMs).toBe(540_000);
+  });
+});
+
+describe("formatting helpers", () => {
+  it("formats counts without decimals and clocks as m:ss", () => {
+    expect(formatCount(7)).toBe("7");
+    expect(formatCount(0)).toBe("0");
+    expect(formatCount(1234)).toBe("1,234");
+    expect(formatCount(123_456)).toBe("12.3万");
+    expect(clock(42_000)).toBe("0:42");
+    expect(clock(61_500)).toBe("1:02");
+  });
+});
+
+describe("createHud import", () => {
+  it("validates before applying and leaves state unchanged on failure", () => {
+    const g = game((s) => (s.money = 10));
+    const saver = { saveNow: vi.fn() };
+    const status: SaveStatus = { kind: "ok", at: T0 };
+    const hud = createHud(g, stubMap(), saver, () => status);
+    try {
+      const before = g.state;
+      const bad = hud.importSave("not a save");
+      expect(bad.ok).toBe(false);
+      expect(g.state).toBe(before);
+      expect(saver.saveNow).not.toHaveBeenCalled();
+
+      const other = newGame(T0);
+      other.money = 777;
+      expect(hud.importSave(toShareText(other, T0)).ok).toBe(true);
+      expect(g.state.money).toBe(777);
+      expect(hud.view.money).toBe(777);
+      expect(saver.saveNow).toHaveBeenCalledOnce();
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("refuses to import while another tab owns the save", () => {
+    const g = game();
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn() }, () => ({ kind: "otherTab" }));
+    try {
+      expect(hud.canSave).toBe(false);
+      const r = hud.importSave(toShareText(newGame(T0), T0));
+      expect(r.ok).toBe(false);
+    } finally {
+      hud.destroy();
+    }
+  });
+});
