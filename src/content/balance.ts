@@ -1,0 +1,17 @@
+export const BALANCE = {
+  clickPowerBase: 1,
+  catMoodDecayPerHour: 100 / 6,
+  catFeedMood: 40,
+  catFeedCooldownMs: 600_000,
+  catBonusThreshold: 30,
+  catBonusPct: 0.1,
+  catPointHoursHappy: 2,
+  catPointHoursSad: 6,
+  feverIntervalMs: [180_000, 480_000],
+  feverSpotLifetimeMs: 15_000,
+  offlineCapHours: 8,
+  blueprintDivisor: 1e9,
+  autosaveMs: 30_000,
+  snapshotMs: 600_000,
+  snapshotKeep: 10,
+} as const;

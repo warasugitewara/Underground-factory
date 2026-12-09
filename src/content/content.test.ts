@@ -1,0 +1,159 @@
+import { describe, it, expect } from "vite-plus/test";
+import { CONTENT } from "./index";
+import { ja, t } from "./strings";
+import type { Unlock } from "./types";
+
+const c = CONTENT;
+const unique = (ids: string[]) => new Set(ids).size === ids.length;
+const machineIds = new Set(c.machines.map((m) => m.id));
+const bpIds = new Set(c.blueprintUpgrades.map((b) => b.id));
+
+describe("content integrity", () => {
+  it("ids are unique per collection", () => {
+    for (const list of [
+      c.layers,
+      c.machines,
+      c.upgrades,
+      c.catUpgrades,
+      c.blueprintUpgrades,
+      c.achievements,
+    ]) {
+      expect(unique(list.map((x) => x.id))).toBe(true);
+    }
+  });
+  it("collection sizes match the brief", () => {
+    expect(c.layers).toHaveLength(7);
+    expect(c.upgrades.length).toBeGreaterThanOrEqual(30);
+    expect(c.upgrades.length).toBeLessThanOrEqual(40);
+    expect(c.catUpgrades.length).toBeGreaterThanOrEqual(8);
+    expect(c.catUpgrades.length).toBeLessThanOrEqual(12);
+    expect(c.blueprintUpgrades.length).toBeGreaterThanOrEqual(8);
+    expect(c.blueprintUpgrades.length).toBeLessThanOrEqual(12);
+    expect(c.achievements.length).toBeGreaterThanOrEqual(28);
+  });
+  it("layers are contiguous from 0 and last is Infinity", () => {
+    expect(c.layers[0]?.startDepth).toBe(0);
+    c.layers.slice(0, -1).forEach((l, i) => expect(l.endDepth).toBe(c.layers[i + 1]?.startDepth));
+    expect(c.layers.at(-1)?.endDepth).toBe(Infinity);
+  });
+  it("layer values grow roughly x8-x15 per layer", () => {
+    for (let i = 1; i < c.layers.length; i++) {
+      const r = (c.layers[i]?.oreValue ?? 0) / (c.layers[i - 1]?.oreValue ?? 1);
+      expect(r).toBeGreaterThanOrEqual(8);
+      expect(r).toBeLessThanOrEqual(15);
+    }
+  });
+  it("every nameKey/descKey/oreKey exists in ja", () => {
+    const keys: string[] = [];
+    for (const l of c.layers) keys.push(l.nameKey, l.oreKey);
+    for (const list of [
+      c.machines,
+      c.upgrades,
+      c.catUpgrades,
+      c.blueprintUpgrades,
+      c.achievements,
+    ]) {
+      for (const x of list) keys.push(x.nameKey, x.descKey);
+    }
+    for (const k of keys) expect(ja[k], k).toBeTruthy();
+  });
+  it("every effect machine id refers to a machine", () => {
+    for (const list of [c.upgrades, c.catUpgrades, c.blueprintUpgrades]) {
+      for (const u of list) {
+        for (const e of u.effects) {
+          if (e.target.kind === "machine") expect(machineIds.has(e.target.id), u.id).toBe(true);
+        }
+      }
+    }
+  });
+  it("every unlock.machine.id and unlock.blueprintUpgrade exists", () => {
+    const unlocks: Unlock[] = [
+      ...c.machines.map((m) => m.unlock),
+      ...c.upgrades.map((u) => u.unlock),
+      ...[...c.catUpgrades, ...c.blueprintUpgrades].flatMap((u) => (u.unlock ? [u.unlock] : [])),
+    ];
+    for (const u of unlocks) {
+      if (u.machine) expect(machineIds.has(u.machine.id)).toBe(true);
+      if (u.blueprintUpgrade) expect(bpIds.has(u.blueprintUpgrade)).toBe(true);
+    }
+  });
+  it("topsoil has a mine, a transport and a ship machine unlocked at depth 0", () => {
+    for (const stage of ["mine", "transport", "ship"] as const) {
+      expect(
+        c.machines.some((m) => m.stage === stage && m.unlock.depth === 0 && !m.unlock.machine),
+      ).toBe(true);
+    }
+  });
+  it("no machine unlocked at depth < 50 uses power", () => {
+    for (const m of c.machines) if ((m.unlock.depth ?? 0) < 50) expect(m.powerUse, m.id).toBe(0);
+  });
+  it("smelter and a generator first appear in bedrock", () => {
+    expect(c.machines.find((m) => m.id === "smelter")?.unlock.depth).toBe(50);
+    expect(c.machines.find((m) => m.id === "gen-coal")?.unlock.depth).toBe(50);
+  });
+  it("has an auto feeder machine with stage cat", () => {
+    const f = c.machines.find((m) => m.id === "auto-feeder");
+    expect(f?.stage).toBe("cat");
+    expect(f?.placement).toBe("surface");
+  });
+  it("placements follow stages", () => {
+    const want = {
+      mine: "layer",
+      transport: "layer",
+      smelt: "layer",
+      power: "layer",
+      ship: "surface",
+      cat: "surface",
+      dig: "frontier",
+    };
+    for (const m of c.machines) expect(m.placement, m.id).toBe(want[m.stage]);
+  });
+  it("machine numbers are sane and sprites come from the art list", () => {
+    const sprites = [
+      "hq",
+      "cat-house",
+      "ship-depot",
+      "drill",
+      "drill-fast",
+      "digger",
+      "belt",
+      "cart",
+      "smelter",
+      "blast-furnace",
+      "sorter",
+      "elevator",
+      "gen-coal",
+      "gen-hydro",
+      "gen-geo",
+      "auto-feeder",
+      "ancient-machine",
+    ];
+    for (const m of c.machines) {
+      expect(m.costGrowth).toBe(1.15);
+      expect(m.baseCost).toBeGreaterThan(0);
+      expect(m.output).toBeGreaterThan(0);
+      expect(sprites).toContain(m.sprite);
+    }
+  });
+  it("achievement checks are callable on a minimal state", () => {
+    const s = {
+      depth: 0,
+      earnedAllTime: 0,
+      oreMinedAllTime: 0,
+      machines: [],
+      upgrades: [],
+      cat: { upgrades: [], lastFedAt: 0 },
+      blueprints: { total: 0 },
+      stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
+    } as never;
+    for (const a of c.achievements) expect(a.check(s), a.id).toBe(false);
+  });
+});
+
+describe("t()", () => {
+  it("replaces {vars} and falls back to the key", () => {
+    expect(t("missing.key")).toBe("missing.key");
+    expect(t("ui.welcomeBack", { money: "1.2万" })).toBe("おかえりなさい！ お金 +1.2万");
+    expect(t("ui.cost")).toBe("費用 {cost}");
+  });
+});
