@@ -130,6 +130,17 @@ test("a machine for another layer is listed but not for sale; its button switche
   ).toEqual(["magma"]);
 });
 
+test("a new game starts at ×1 even if ×100 was chosen before", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("ugf.ui.buyAmount", "100"));
+  await page.goto("/");
+  await expect(page.getByTestId("money")).toBeVisible();
+  await expect(page.getByRole("button", { name: "×1", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: /^採掘ドリルを15 Gで買う$/ })).toBeVisible();
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -140,7 +151,20 @@ test.describe("on a phone", () => {
       quiet(s);
       s.achievements = ["earn-1k"];
     });
-    await page.getByRole("button", { name: "実績 +1%" }).tap();
+    // チップは小さく見えても、押せる範囲は縦 44px 以上
+    const chip = page.getByRole("button", { name: "実績 +1%" });
+    const hitRows = await chip.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      let n = 0;
+      for (let y = Math.floor(r.top) - 40; y <= Math.ceil(r.bottom) + 40; y++) {
+        const hit = document.elementFromPoint(x, y);
+        if (hit && el.contains(hit)) n++;
+      }
+      return n;
+    });
+    expect(hitRows).toBeGreaterThanOrEqual(44);
+    await chip.tap();
     await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#hud-shop-body")).toContainText("実績 1/33");
     for (const name of ["機械", "効果", "猫", "転生", "実績"]) {
