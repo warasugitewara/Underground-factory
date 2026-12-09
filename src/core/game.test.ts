@@ -202,11 +202,22 @@ describe("Game actions", () => {
     expect(game.rates()).not.toBe(b);
   });
 
+  it("buyMachines buys them all as one change", () => {
+    const game = make((s) => {
+      s.money = 1e6;
+    });
+    const changes = record(game, "change");
+    expect(game.buyMachines("drill", "topsoil", 10)).toBe(10);
+    expect(game.state.machines.filter((m) => m.type === "drill")).toHaveLength(10);
+    expect(changes).toHaveLength(1);
+  });
+
   it("failed purchases change nothing and emit nothing", () => {
     const game = make();
     const changes = record(game, "change");
     const a = game.rates();
     expect(game.buyMachine("drill", "topsoil")).toBe(false);
+    expect(game.buyMachines("drill", "topsoil", 10)).toBe(0);
     expect(game.buyUpgrade("drill-1")).toBe(false);
     expect(game.levelMachine("drill")).toBe(false);
     expect(game.buyCatUpgrade("cat-bonus-1")).toBe(false);

@@ -124,6 +124,13 @@ export class Game {
     return this.mutate(actions.buyMachine(this.state, this.content, type, layer));
   }
 
+  /** n 台まとめて買う（払えるときだけ全部）。買った台数を返す。 */
+  buyMachines(type: string, layer: string, n: number): number {
+    const bought = actions.buyMachines(this.state, this.content, type, layer, n);
+    this.mutate(bought > 0);
+    return bought;
+  }
+
   buyUpgrade(id: string): boolean {
     return this.mutate(actions.buyUpgrade(this.state, this.content, id));
   }
