@@ -22,6 +22,8 @@
   const moodPct = $derived(Math.max(0, Math.min(100, v.mood)));
   const pointPct = $derived(Math.round(v.catPointProgress * 100));
   const showCare = $derived(!hud.mobile || open);
+  /** 案内が「餌をあげる」を指している。 */
+  const guideFeed = $derived(v.guide?.target.kind === "feed");
 
   $effect(() => {
     if (!canvas) return;
@@ -38,6 +40,7 @@
   {#if hud.mobile}
     <button
       class="face"
+      class:guide-target={guideFeed && !open}
       aria-label={t("ui.cat.open")}
       aria-expanded={open}
       onclick={() => (open = !open)}
@@ -73,7 +76,7 @@
         </div>
         <span class="next">{t("ui.cat.nextPoint", { n: v.feedsToNextPoint })}</span>
       </div>
-      <button class="feed" disabled={!v.canFeed} onclick={() => hud.act((g) => g.feedCat())}>
+      <button class="feed" class:guide-target={guideFeed && v.canFeed} disabled={!v.canFeed} onclick={() => hud.act((g) => g.feedCat())}>
         {v.canFeed
           ? t("ui.feedCat")
           : t("ui.feedCooldown", { time: formatDuration(v.feedCooldownMs) })}

@@ -5,6 +5,14 @@ import { canFeed, feedsToNextPoint } from "../core/cat";
 import { isUnlocked, unlockedLayers } from "../core/dig";
 import { collectEffects, isCatHappy, mult } from "../core/effects";
 import type { Game } from "../core/game";
+import {
+  guideFinished,
+  guideLine,
+  guideTarget,
+  secondLayerDepth,
+  type GuideLine,
+  type GuideTarget,
+} from "../core/guide";
 import { formatJa } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
@@ -12,6 +20,7 @@ import type { NodeStage } from "../core/graph";
 import { newGame } from "../core/state";
 import { BALANCE_REV, type GameState } from "../core/types";
 import type { MachineHover, MapView } from "../render/map-view";
+import { layoutWorld, type Rect } from "../render/world";
 import type { SaveStatus } from "../save/autosave";
 import { exportFileName, importText, toShareText } from "../save/transfer";
 import { slotIsAhead } from "../save/storage";
@@ -95,6 +104,14 @@ export interface HudView {
   bpUpgrades: ShopRow[];
   bpUpgradesLocked: LockedRow[];
   feverSpot: { layer: string; v: number } | null;
+  /** はじめての案内の、いま出す一行と目印（隠している・終わったなら null）。 */
+  guide: GuideView | null;
+  /** 案内を×で隠している（終わってはいない）。「ガイドを表示」を出す。 */
+  guideHidden: boolean;
+}
+export interface GuideView {
+  line: GuideLine;
+  target: GuideTarget;
 }
 
 /** "0:42" 形式。 */
@@ -373,7 +390,47 @@ export function buildView(game: Game, placeLayer?: string | null): HudView {
       c,
     ),
     feverSpot: s.fever.spot ? { layer: s.fever.spot.layer, v: s.fever.spot.v } : null,
+    guide: guideView(s),
+    guideHidden: s.guide.hidden && !guideFinished(s),
   };
+}
+
+function guideView(s: GameState): GuideView | null {
+  const line = guideLine(s);
+  return line ? { line, target: guideTarget(s) } : null;
+}
+
+/** 案内の一行の文言。label は「次にやること 2/8」（締めの一行には無い）。 */
+export function guideText(
+  line: GuideLine,
+  mobile: boolean,
+  c: Content,
+): { label: string | null; text: string } {
+  if (line.kind === "closing") return { label: null, text: t("ui.guide.closing") };
+  return {
+    label: t("ui.guide.label", { n: line.index + 1, total: line.total }),
+    text: t(`ui.guide.step.${line.id}`, {
+      verb: t(mobile ? "ui.guide.verb.tap" : "ui.guide.verb.click"),
+      shop: t(mobile ? "ui.guide.shop.sheet" : "ui.guide.shop.side"),
+      depth: secondLayerDepth(c),
+    }),
+  };
+}
+
+/** 掘削面の画面上の四角（マップの canvas 座標。HUD と同じ）。 */
+export function faceOnScreen(s: GameState, c: Content, cam: CameraInfo): Rect {
+  const f = layoutWorld(s, c).digFace;
+  return {
+    x: (f.x - cam.x) * cam.zoom + cam.viewW / 2,
+    y: (f.y - cam.y) * cam.zoom + cam.viewH / 2,
+    w: f.w * cam.zoom,
+    h: f.h * cam.zoom,
+  };
+}
+
+/** 2 つの四角が重なるか（辺が触れるだけなら重ならない）。 */
+export function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 /** 「いまのボトルネック：表土の運搬」の {stage} 部分。出荷は全層共通なので層名を付けない。 */
@@ -396,8 +453,10 @@ export interface Toast {
   names?: string[];
 }
 export interface CameraInfo {
+  x: number;
   y: number;
   zoom: number;
+  viewW: number;
   viewH: number;
 }
 export type ImportOutcome = { ok: true } | { ok: false; message: string };
@@ -465,6 +524,9 @@ export interface HudModel {
   cancelRestore(): void;
   /** 「はじめから」の前の工場に戻す（いまの工場はスナップショットへ。残した工場は消さない）。 */
   restoreBeforeReset(): boolean;
+  /** はじめての案内を×で隠す（保存する。「その他」の「ガイドを表示」で戻せる）。 */
+  hideGuide(): void;
+  showGuide(): void;
   destroy(): void;
 }
 
@@ -514,7 +576,7 @@ class Hud implements HudModel {
       game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
       game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
       map.onCameraChange((cam, v) => {
-        this.camera = { y: cam.y, zoom: cam.zoom, viewH: v.h };
+        this.camera = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: v.w, viewH: v.h };
       }),
       map.onMachineHover((h) => {
         this.machineHover = h;
@@ -718,6 +780,16 @@ class Hud implements HudModel {
     this.refresh();
     this.toast(t("ui.restore.done"));
     return true;
+  }
+
+  hideGuide(): void {
+    this.act((g) => g.setGuideHidden(true));
+    this.saver.saveNow();
+  }
+
+  showGuide(): void {
+    this.act((g) => g.setGuideHidden(false));
+    this.saver.saveNow();
   }
 
   destroy(): void {

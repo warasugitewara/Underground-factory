@@ -12,9 +12,13 @@ import {
   buildView,
   clock,
   createHud,
+  faceOnScreen,
   formatCount,
+  guideText,
+  overlaps,
   type HudSaver,
 } from "./hud.svelte";
+import { GUIDE_END, GUIDE_FINISHED } from "../core/guide";
 
 const T0 = 1_000_000;
 const game = (mut?: (s: ReturnType<typeof newGame>) => void) => {
@@ -335,6 +339,9 @@ describe("createHud start over (Ruling AB)", () => {
       expect(g.state.depth).toBe(0);
       expect(g.state.machines).toEqual([]);
       expect(g.state.balanceRev).toBe(BALANCE_REV);
+      // 新しいゲームなので、案内も 1 段目から
+      expect(g.state.guide).toEqual({ step: 0, hidden: false, closeAt: 0 });
+      expect(hud.view.guide?.line).toMatchObject({ kind: "step", index: 0 });
       expect(hud.welcome).toBeNull();
       expect(hud.resetConfirm).toBe(false);
       expect(hud.toasts.map((x) => x.text)).toContain(t("ui.reset.done"));
@@ -634,5 +641,85 @@ describe("createHud import", () => {
     } finally {
       hud.destroy();
     }
+  });
+});
+
+describe("first-play guide in the HUD", () => {
+  it("shows the current step with its target, and nothing once hidden or finished", () => {
+    const v = buildView(game());
+    expect(v.guide).toEqual({
+      line: { kind: "step", index: 0, total: 8, id: "dig" },
+      target: { kind: "dig" },
+    });
+    expect(v.guideHidden).toBe(false);
+
+    const hidden = buildView(game((s) => (s.guide.hidden = true)));
+    expect(hidden.guide).toBeNull();
+    expect(hidden.guideHidden).toBe(true);
+
+    // 終わった案内は「ガイドを表示」でも出せないので、隠しているとは数えない
+    const done = buildView(
+      game((s) => (s.guide = { step: GUIDE_FINISHED, hidden: true, closeAt: 0 })),
+    );
+    expect(done.guide).toBeNull();
+    expect(done.guideHidden).toBe(false);
+  });
+
+  it("words each line in short Japanese with a counter, for desktop and phone", () => {
+    const step = (index: number, id: string) => ({ kind: "step" as const, index, total: 8, id });
+    expect(guideText(step(0, "dig"), false, CONTENT)).toEqual({
+      label: "次にやること 1/8",
+      text: "掘削面をクリックして掘ろう",
+    });
+    expect(guideText(step(0, "dig"), true, CONTENT).text).toBe("掘削面をタップして掘ろう");
+    expect(guideText(step(1, "drill"), false, CONTENT).text).toBe(
+      "右のショップで採掘ドリルを買おう",
+    );
+    expect(guideText(step(1, "drill"), true, CONTENT).text).toBe(
+      "下のショップで採掘ドリルを買おう",
+    );
+    expect(guideText(step(6, "bedrock"), false, CONTENT).text).toContain("50 m");
+    expect(guideText({ kind: "closing" }, false, CONTENT)).toEqual({
+      label: null,
+      text: "あとは自由に。放置しても工場は動きます",
+    });
+    for (const id of ["belt", "depot", "feed", "digger", "smelter"]) {
+      const { text } = guideText(step(2, id), false, CONTENT);
+      expect(text).not.toContain("ui.guide");
+      expect(text.length).toBeLessThanOrEqual(24);
+    }
+  });
+
+  it("hides and shows the guide, saving each time", () => {
+    const g = game();
+    const saver = stubSaver();
+    const hud = createHud(g, stubMap(), saver, () => null);
+    try {
+      hud.hideGuide();
+      expect(g.state.guide.hidden).toBe(true);
+      expect(hud.view.guide).toBeNull();
+      expect(hud.view.guideHidden).toBe(true);
+      expect(saver.saveNow).toHaveBeenCalledTimes(1);
+      hud.showGuide();
+      expect(g.state.guide.hidden).toBe(false);
+      expect(hud.view.guide).not.toBeNull();
+      expect(saver.saveNow).toHaveBeenCalledTimes(2);
+      // 締めの一行を×で閉じたら終わり
+      g.state.guide = { step: GUIDE_END, hidden: false, closeAt: Number.MAX_SAFE_INTEGER };
+      hud.hideGuide();
+      expect(g.state.guide.step).toBe(GUIDE_FINISHED);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("finds the dig face on screen, to keep the guide off it", () => {
+    const g = game();
+    const f = faceOnScreen(g.state, CONTENT, { x: 448, y: 400, zoom: 2, viewW: 1000, viewH: 800 });
+    // 掘削面は世界の (0, 320)–(192, 416)
+    expect(f).toEqual({ x: 500 - 448 * 2, y: 400 - 80 * 2, w: 384, h: 192 });
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 9, y: 9, w: 5, h: 5 })).toBe(true);
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 5, h: 5 })).toBe(false);
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 11, w: 5, h: 5 })).toBe(false);
   });
 });

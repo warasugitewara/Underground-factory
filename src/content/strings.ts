@@ -427,6 +427,22 @@ export const ja: Record<string, string> = {
   "ui.achievementGot": "実績「{name}」を達成！",
   "ui.achievementsGot": "実績を{n}つ達成！",
   "ui.toast.more": "ほか{n}つ",
+  "ui.guide.label": "次にやること {n}/{total}",
+  "ui.guide.hide": "ガイドを隠す",
+  "ui.guide.show": "ガイドを表示",
+  "ui.guide.verb.click": "クリック",
+  "ui.guide.verb.tap": "タップ",
+  "ui.guide.shop.side": "右のショップ",
+  "ui.guide.shop.sheet": "下のショップ",
+  "ui.guide.step.dig": "掘削面を{verb}して掘ろう",
+  "ui.guide.step.drill": "{shop}で採掘ドリルを買おう",
+  "ui.guide.step.belt": "ベルトコンベアを買おう（運搬が足りない）",
+  "ui.guide.step.depot": "出荷所を買おう（鉱石をお金に変える）",
+  "ui.guide.step.feed": "猫に餌をあげよう（機嫌が良いと生産アップ）",
+  "ui.guide.step.digger": "掘削機を買おう（自動で深く掘る）",
+  "ui.guide.step.bedrock": "深さ {depth} m の岩盤まで掘り進もう",
+  "ui.guide.step.smelter": "精錬炉を買おう（インゴットは高く売れる）",
+  "ui.guide.closing": "あとは自由に。放置しても工場は動きます",
 };
 
 export function t(key: string, vars?: Record<string, string | number>): string {

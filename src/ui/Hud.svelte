@@ -3,6 +3,7 @@
   import { t } from "../content";
   import CatWidget from "./CatWidget.svelte";
   import EffectChips from "./EffectChips.svelte";
+  import Guide from "./Guide.svelte";
   import MachineInfo from "./MachineInfo.svelte";
   import MapControls from "./MapControls.svelte";
   import ResetDialogs from "./ResetDialogs.svelte";
@@ -18,6 +19,8 @@
   <div class="hud-topleft">
     <ResourceBar {hud} />
     <EffectChips {hud} />
+    <!-- はじめての案内：資源とチップの下（掘削面・お知らせ・猫・説明カードと重ならない） -->
+    <Guide {hud} />
     <!-- おかえりはチップの下、上部中央 -->
     <div class="hud-top-center">
       <WelcomeBack {hud} />

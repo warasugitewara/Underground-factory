@@ -17,6 +17,8 @@
   /** 機械を置く層（値段と台数もこの層のもの）。 */
   const layer = $derived(v.placeLayer);
   const bottleneck = $derived(bottleneckText(v.lines.find((l) => l.layer === layer)));
+  /** 案内が指している機械（ショップの行をそっと光らせる）。 */
+  const guideMachine = $derived(v.guide?.target.kind === "machine" ? v.guide.target.id : null);
 
   function selectTab(next: Tab) {
     if (hud.mobile && open && tab === next) open = false;
@@ -34,9 +36,14 @@
   }
 </script>
 
-{#snippet rows(list: ShopRow[], buy: (row: ShopRow) => void, countLabel?: (n: number) => string)}
+{#snippet rows(
+  list: ShopRow[],
+  buy: (row: ShopRow) => void,
+  countLabel?: (n: number) => string,
+  target?: string | null,
+)}
   {#each list as row (row.id)}
-    <div class="hud-row">
+    <div class="hud-row" class:guide-target={target === row.id}>
       <div class="info">
         <div class="name">
           {row.name}{#if row.count !== undefined && countLabel}<span class="count"
@@ -72,6 +79,9 @@
         role="tab"
         id="hud-tab-{id}"
         aria-selected={tab === id && (open || !hud.mobile)}
+        class:guide-target={id === "machines" &&
+          guideMachine !== null &&
+          (tab !== "machines" || (hud.mobile && !open))}
         aria-controls="hud-shop-body"
         onclick={() => selectTab(id)}>{t(`ui.tab.${id}`)}</button
       >
@@ -94,7 +104,7 @@
           <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}>{l.name}</button>
         {/each}
       </div>
-      {@render rows(v.machines, buyMachine, (n) => t("ui.owned", { n }))}
+      {@render rows(v.machines, buyMachine, (n) => t("ui.owned", { n }), guideMachine)}
       {@render locked(v.machinesLocked)}
     {:else if tab === "effects"}
       {#if v.upgrades.length === 0}

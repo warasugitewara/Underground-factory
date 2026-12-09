@@ -3,7 +3,7 @@ import * as actions from "./actions";
 import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
 import { claimFever } from "./fever";
-import { settleGuide, updateGuide } from "./guide";
+import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
 import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { computeRates, type Rates } from "./rates";
@@ -146,6 +146,13 @@ export class Game {
     const gained = this.state.cat.points - before;
     if (gained > 0) this.emit("catPoints", gained);
     return fed;
+  }
+
+  /** はじめての案内を×で隠す／「ガイドを表示」で出し直す。 */
+  setGuideHidden(hidden: boolean): void {
+    if (hidden) hideGuide(this.state);
+    else showGuide(this.state);
+    this.mutate(true);
   }
 
   /**

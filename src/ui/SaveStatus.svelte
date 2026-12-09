@@ -98,6 +98,15 @@
             hud.askReset();
           }}>{t("ui.reset")}</button
         >
+        {#if hud.view.guideHidden}
+          <button
+            class="btn"
+            onclick={() => {
+              dialog = null;
+              hud.showGuide();
+            }}>{t("ui.guide.show")}</button
+          >
+        {/if}
         {#if hud.hasBeforeReset}
           <button
             class="btn"
