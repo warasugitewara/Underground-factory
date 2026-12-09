@@ -162,4 +162,16 @@ describe("fit zoom (Ruling AD)", () => {
     expect(snapZoom(1.6, stops)).toBe(f);
     expect(snapZoom(1.45, stops)).toBe(f);
   });
+  it("zooming out at the smallest stop goes back to the fit zoom (the way back to fit)", () => {
+    const f = 1376 / 896;
+    const stops = zoomStops(f);
+    expect(stepZoom(1, -1, stops, f)).toBe(0.5);
+    expect(stepZoom(0.5, -1, stops, f)).toBe(f);
+    // 合わせた倍率が下限（1）のときも同じ：0.5 からもう一度縮小で 1 に戻る
+    expect(stepZoom(0.5, -1, zoomStops(1), 1)).toBe(1);
+    // 合わせる先を渡さなければ、これまでどおり端で止まる
+    expect(stepZoom(0.5, -1, stops)).toBe(0.5);
+    // 拡大側の端は止まるだけ
+    expect(stepZoom(4, 1, stops, f)).toBe(4);
+  });
 });

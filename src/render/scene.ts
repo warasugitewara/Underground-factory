@@ -188,7 +188,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
   /**
    * 拡大率は段（zoomStops：ZOOM_STEPS と画面に合わせた倍率）の値ちょうどにする。at（画面座標）の下の点は
-   * 動かさない。合わせた倍率に戻ったら、また画面の大きさに合わせて付いていく。
+   * 動かさない。合わせた倍率に戻ったら、また画面の大きさに合わせて付いていく。いちばん小さい段から
+   * さらに縮小すると合わせた倍率へ戻る（stepZoom の fit）。
    */
   const zoomTo = (z: number, at: Pt) => {
     autoFit = Math.abs(z - fit) < 1e-9;
@@ -323,7 +324,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     // Ctrl＋ホイールは 1 ノッチで 1 段
     const r = wheelZoomStep(wheelAcc, deltaY);
     wheelAcc = r.acc;
-    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step, stops), g.at);
+    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step, stops, fit), g.at);
   };
   let wheelAcc = 0;
   canvas.addEventListener("pointerdown", onDown);
@@ -400,7 +401,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     /** 段を 1 つ動かす（f > 1 で拡大、f < 1 で縮小）。 */
     zoomBy(f) {
       if (f === 1) return;
-      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1, stops), { x: view.w / 2, y: view.h / 2 });
+      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1, stops, fit), { x: view.w / 2, y: view.h / 2 });
     },
     viewHint(cover) {
       refreshLayout();

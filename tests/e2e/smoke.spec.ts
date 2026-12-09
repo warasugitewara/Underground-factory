@@ -305,6 +305,15 @@ test.describe("on the playtester's 1760x862 screen (Ruling AD)", () => {
     expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
     await page.getByRole("button", { name: "縮小" }).click();
     expect(await zoom()).toBe(1);
+    // いちばん小さい段からもう一度縮小すると、画面に合わせた倍率に戻る（また画面に付いていく）
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBe(0.5);
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
+    await page.setViewportSize({ width: 1700, height: 862 });
+    await expect.poll(zoom).toBeCloseTo((1700 - 384) / 896, 6);
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBe(1);
 
     // 手で変えた拡大率は、画面の大きさが変わっても保つ
     await page.setViewportSize({ width: 1600, height: 862 });
