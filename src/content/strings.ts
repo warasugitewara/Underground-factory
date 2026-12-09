@@ -373,6 +373,20 @@ export const ja: Record<string, string> = {
   "ui.saved.justNow": "自動セーブ済み・たった今",
   "ui.brokenSaveKept": "読めないセーブを退避して新しく始めました",
   "ui.loadedFromBackup": "バックアップから復旧しました",
+  "ui.reset": "はじめから",
+  "ui.reset.title": "はじめからやり直す",
+  "ui.reset.body":
+    "いまの工場を消して、深さ 0 m から始めます。お金・機械・設計図・猫ポイント・実績もはじめに戻ります。",
+  "ui.reset.backup":
+    "いまの工場は念のため自動のバックアップにも残します。あとで戻したくなったときのために、先に「セーブを書き出す」で手元に保存しておくのがおすすめです（「読み込む」で戻せます）。",
+  "ui.reset.export": "先にセーブを書き出す",
+  "ui.reset.run": "はじめからやり直す",
+  "ui.reset.done": "はじめからやり直しました",
+  "ui.balance.title": "バランスを大きく調整しました",
+  "ui.balance.body":
+    "機械の値段が層ごとになり、深い層へは日単位でじっくり進むようになりました。以前のセーブもこのまま遊べますが、進み方が変わります。はじめからやり直すこともできます。",
+  "ui.balance.keep": "このまま続ける",
+  "ui.balance.reset": "はじめからやり直す…",
   "ui.fever.spawn": "鉱脈が光っている！",
   "ui.cat.found": "猫が何かを見つけてきた！ +{n} G",
   "ui.cat.pointGot": "猫ポイント +{n}",

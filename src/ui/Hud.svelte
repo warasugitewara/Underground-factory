@@ -5,6 +5,7 @@
   import EffectChips from "./EffectChips.svelte";
   import MachineInfo from "./MachineInfo.svelte";
   import MapControls from "./MapControls.svelte";
+  import ResetDialogs from "./ResetDialogs.svelte";
   import ResourceBar from "./ResourceBar.svelte";
   import ShopPanel from "./ShopPanel.svelte";
   import WelcomeBack from "./WelcomeBack.svelte";
@@ -34,4 +35,5 @@
   <ShopPanel {hud} />
   <CatWidget {hud} />
   <MachineInfo {hud} />
+  <ResetDialogs {hud} />
 </div>

@@ -3,6 +3,7 @@ import { BALANCE, CONTENT, t } from "../content";
 import { machineCost } from "../core/actions";
 import { Game } from "../core/game";
 import { newGame } from "../core/state";
+import { BALANCE_REV } from "../core/types";
 import type { MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { toShareText } from "../save/transfer";
@@ -276,6 +277,111 @@ describe("createHud toast bursts", () => {
       emit(g, "achievement", g.content.achievements[0]!.id);
       expect(hud.toasts.map((x) => x.text)).toHaveLength(3);
       expect(hud.toasts.at(-1)!.kind).toBe("achievement");
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
+describe("createHud start over (Ruling AB)", () => {
+  it("asks first; on confirm snapshots the old factory, starts a new game and saves it", () => {
+    const order: string[] = [];
+    const g = game((s) => {
+      s.money = 777;
+      s.depth = 120;
+    });
+    const saver = {
+      saveNow: vi.fn(() => order.push(`save:${g.state.money}`)),
+      snapshotNow: vi.fn(() => order.push(`snapshot:${g.state.money}`)),
+    };
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      expect(hud.resetConfirm).toBe(false);
+      hud.askReset();
+      expect(hud.resetConfirm).toBe(true);
+      hud.cancelReset();
+      expect(hud.resetConfirm).toBe(false);
+      expect(order).toEqual([]);
+
+      hud.askReset();
+      expect(hud.startOver()).toBe(true);
+      expect(order).toEqual(["snapshot:777", "save:0"]);
+      expect(g.state.depth).toBe(0);
+      expect(g.state.machines).toEqual([]);
+      expect(g.state.balanceRev).toBe(BALANCE_REV);
+      expect(hud.resetConfirm).toBe(false);
+      expect(hud.toasts.map((x) => x.text)).toContain(t("ui.reset.done"));
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("does nothing in a tab that gave way to another tab", () => {
+    const g = game((s) => (s.money = 5));
+    const saver = { saveNow: vi.fn(), snapshotNow: vi.fn() };
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "otherTab" }));
+    try {
+      expect(hud.startOver()).toBe(false);
+      expect(g.state.money).toBe(5);
+      expect(saver.snapshotNow).not.toHaveBeenCalled();
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
+describe("createHud balance notice (Ruling AB)", () => {
+  it("shows once for a save from before the rebalance; dismissing marks and saves it", () => {
+    const g = game((s) => (s.balanceRev = 0));
+    const saver = { saveNow: vi.fn(), snapshotNow: vi.fn() };
+    const hud = createHud(g, stubMap(), saver, () => null);
+    try {
+      expect(hud.balanceNotice).toBe(true);
+      hud.dismissBalanceNotice();
+      expect(hud.balanceNotice).toBe(false);
+      expect(g.state.balanceRev).toBe(BALANCE_REV);
+      expect(saver.saveNow).toHaveBeenCalledTimes(1);
+      hud.refresh();
+      expect(hud.balanceNotice).toBe(false);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("does not show for a current save, and the notice's start-over button opens the confirm", () => {
+    const fresh = createHud(
+      game(),
+      stubMap(),
+      { saveNow: vi.fn(), snapshotNow: vi.fn() },
+      () => null,
+    );
+    expect(fresh.balanceNotice).toBe(false);
+    fresh.destroy();
+
+    const g = game((s) => (s.balanceRev = 0));
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    try {
+      hud.askReset();
+      // 印をつけてから確認を出す（やめても、もう出さない）
+      expect(hud.balanceNotice).toBe(false);
+      expect(hud.resetConfirm).toBe(true);
+      expect(g.state.balanceRev).toBe(BALANCE_REV);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("shows again after importing a save from before the rebalance", () => {
+    const g = game();
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => ({
+      kind: "ok",
+      at: T0,
+    }));
+    try {
+      const old = newGame(T0);
+      old.balanceRev = 0;
+      expect(hud.importSave(toShareText(old, T0)).ok).toBe(true);
+      expect(hud.balanceNotice).toBe(true);
     } finally {
       hud.destroy();
     }

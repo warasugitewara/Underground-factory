@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { BALANCE, CONTENT } from "../content";
 import { Game, seededRng } from "../core/game";
 import { newGame } from "../core/state";
-import { SAVE_VERSION } from "../core/types";
+import { BALANCE_REV, SAVE_VERSION } from "../core/types";
 import { decode as decodeV1 } from "./__fixtures__/v1-decoder";
 import v1Save from "./__fixtures__/v1-save.json";
 import { checksum, decode, encode } from "./serialize";
@@ -102,5 +102,30 @@ describe("save compatibility with the first published version (r3)", () => {
     });
     const r = decode(text);
     expect(r.ok && r.state.cat.nextFindAt).toBe(50 + BALANCE.catFindIntervalMs[0]);
+  });
+
+  it("marks saves with the balance revision: new games current, v1 saves 0, brief v2 saves current", () => {
+    expect(newGame(1).balanceRev).toBe(BALANCE_REV);
+    const r1 = decode(encode(newGame(1), 1));
+    expect(r1.ok && r1.state.balanceRev).toBe(BALANCE_REV);
+    // 調整より前の v1 セーブには印がない → 0（一度だけお知らせを出す）
+    const v1 = decode(JSON.stringify(v1Save));
+    expect(v1.ok && v1.state.balanceRev).toBe(0);
+    // 版2を書いたのは調整後の版だけ
+    const s = played() as unknown as Record<string, unknown>;
+    delete s.balanceRev;
+    const data = JSON.stringify({ ...s, version: 2 });
+    const text = JSON.stringify({
+      app: "underground-factory",
+      v: 2,
+      savedAt: 9,
+      sum: checksum(data),
+      data,
+    });
+    const v2 = decode(text);
+    expect(v2.ok && v2.state.balanceRev).toBe(BALANCE_REV);
+    // 印は古いページを通っても消えない
+    const old = decodeV1(encode(newGame(1), 1));
+    expect(old.ok && (old.state as unknown as { balanceRev: number }).balanceRev).toBe(BALANCE_REV);
   });
 });

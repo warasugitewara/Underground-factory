@@ -42,6 +42,11 @@ export interface GameState {
   achievements: string[];
   fever: { nextSpawnAt: number; spot: FeverSpot | null; active: ActiveFever[] };
   stats: { clicks: number; relocations: number; feversClaimed: number; playMs: number };
+  /**
+   * どのバランスで始めた（または、お知らせを読んだ）セーブか。BALANCE_REV より小さければ、
+   * 大きな調整の前のセーブなので一度だけお知らせを出す。
+   */
+  balanceRev: number;
 }
 /**
  * 鉱脈を出す場所の目安：いま画面に見えていて、もう掘った範囲。
@@ -59,3 +64,5 @@ export interface FeverViewHint {
  * （キャッシュに残った古いページが、新しいセーブを「新しすぎる」と捨てないように）。
  */
 export const SAVE_VERSION = 1;
+/** バランスの版。1 = 日単位の進み方への大きな調整（層ごとの値段など）。印の無い古いセーブは 0。 */
+export const BALANCE_REV = 1;

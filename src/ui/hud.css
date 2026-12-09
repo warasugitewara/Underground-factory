@@ -73,6 +73,12 @@
   border-color: var(--amber);
   font-weight: 700;
 }
+.hud .btn-danger {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+  color: #ffd2c4;
+  font-weight: 700;
+}
 .hud .btn:disabled {
   background: var(--row);
   border-color: var(--line);

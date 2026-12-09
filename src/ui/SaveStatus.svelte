@@ -69,6 +69,9 @@
     <span class="actions">
       <button class="link-btn" onclick={openExport}>{t("ui.export")}</button>
       <button class="link-btn" disabled={!hud.canSave} onclick={openImport}>{t("ui.import")}</button>
+      <button class="link-btn" disabled={!hud.canSave} onclick={() => hud.askReset()}
+        >{t("ui.reset")}</button
+      >
     </span>
   </div>
 {/if}

@@ -1,5 +1,5 @@
 import { BALANCE } from "../content/balance";
-import { SAVE_VERSION, type GameState } from "../core/types";
+import { BALANCE_REV, SAVE_VERSION, type GameState } from "../core/types";
 import { migrate } from "./migrations";
 
 /**
@@ -74,6 +74,7 @@ const NUMS = [
   "depth",
   "oreMinedAllTime",
   "nextMachineId",
+  "balanceRev",
 ] as const;
 const FEVER_KINDS = ["frenzy", "drillRush", "lucky"];
 
@@ -85,9 +86,11 @@ function hasNums(o: Obj, keys: readonly string[]): boolean {
  * 最初の版のあとで足した欄を、無ければ既定値で埋める（古いセーブも、壊れた値も、捨てずに読む）。
  * 形がおかしいものは触らず、isGameState に任せる。
  */
-function withDefaults(raw: unknown): unknown {
+function withDefaults(raw: unknown, fromVersion: number): unknown {
   if (!isObj(raw)) return raw;
   const out: Obj = { ...raw, version: SAVE_VERSION };
+  // バランスの印：無ければ調整より前のセーブ（0）。版2を書いたのは調整後の版だけ
+  if (!isNum(raw.balanceRev)) out.balanceRev = fromVersion >= 2 ? BALANCE_REV : 0;
   if (isObj(raw.cat) && isNum(raw.now) && !isNum(raw.cat.nextFindAt)) {
     out.cat = { ...raw.cat, nextFindAt: raw.now + BALANCE.catFindIntervalMs[0] };
   }
@@ -152,7 +155,7 @@ export function decode(text: string): DecodeResult {
   }
   let migrated: unknown;
   try {
-    migrated = withDefaults(migrate(raw, Math.min(env.v, SAVE_VERSION), SAVE_VERSION));
+    migrated = withDefaults(migrate(raw, Math.min(env.v, SAVE_VERSION), SAVE_VERSION), env.v);
   } catch {
     return fail("shape");
   }

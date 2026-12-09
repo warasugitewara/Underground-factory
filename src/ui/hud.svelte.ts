@@ -9,7 +9,8 @@ import { formatJa } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
 import type { NodeStage } from "../core/graph";
-import type { GameState } from "../core/types";
+import { newGame } from "../core/state";
+import { BALANCE_REV, type GameState } from "../core/types";
 import type { MachineHover, MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { exportFileName, importText, toShareText } from "../save/transfer";
@@ -435,6 +436,17 @@ export interface HudModel {
   exportText(): string;
   downloadSave(): void;
   importSave(text: string): ImportOutcome;
+  /** 大きなバランス調整より前のセーブを読んだとき、一度だけ出すお知らせ。 */
+  readonly balanceNotice: boolean;
+  /** お知らせを閉じる（印をつけて保存する。もう出さない）。 */
+  dismissBalanceNotice(): void;
+  /** 「はじめから」の確認を出しているか。 */
+  readonly resetConfirm: boolean;
+  /** 「はじめから」の確認を出す（お知らせからでも。お知らせは読んだことにする）。 */
+  askReset(): void;
+  cancelReset(): void;
+  /** はじめからやり直す：いまの工場をスナップショットに残し、新しいゲームを始めて保存する。 */
+  startOver(): boolean;
   destroy(): void;
 }
 
@@ -448,6 +460,8 @@ class Hud implements HudModel {
   now: number = $state(0);
   mobile: boolean = $state(false);
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
+  balanceNotice: boolean = $state(false);
+  resetConfirm: boolean = $state(false);
 
   private readonly offs: (() => void)[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
@@ -463,6 +477,7 @@ class Hud implements HudModel {
     this.refresh();
     // HUD より先に advance されていても「おかえり」を出す
     this.showWelcome(game.takeOfflineReport());
+    this.balanceNotice = game.state.balanceRev < BALANCE_REV;
     this.offs.push(
       game.on("offline", () => this.showWelcome(game.takeOfflineReport())),
       game.on("layerUnlocked", (id) => {
@@ -599,10 +614,43 @@ class Hud implements HudModel {
     // 読み込む前の状態をスナップショットに残す
     this.saver.snapshotNow();
     this.game.replaceState(r.state);
+    this.balanceNotice = r.state.balanceRev < BALANCE_REV;
     this.saver.saveNow();
     this.refresh();
     this.toast(t("ui.import.done"));
     return { ok: true };
+  }
+
+  dismissBalanceNotice(): void {
+    this.markBalanceRead();
+    this.saver.saveNow();
+  }
+
+  private markBalanceRead(): void {
+    this.balanceNotice = false;
+    if (this.game.state.balanceRev < BALANCE_REV) this.game.state.balanceRev = BALANCE_REV;
+  }
+
+  askReset(): void {
+    if (this.balanceNotice) this.dismissBalanceNotice();
+    this.resetConfirm = true;
+  }
+
+  cancelReset(): void {
+    this.resetConfirm = false;
+  }
+
+  startOver(): boolean {
+    this.resetConfirm = false;
+    if (!this.canSave) return false;
+    // いまの工場はスナップショットに残る（「バックアップから復旧」と同じ道で戻せる）
+    this.saver.snapshotNow();
+    this.game.replaceState(newGame(Date.now()));
+    this.balanceNotice = false;
+    this.saver.saveNow();
+    this.refresh();
+    this.toast(t("ui.reset.done"));
+    return true;
   }
 
   destroy(): void {
