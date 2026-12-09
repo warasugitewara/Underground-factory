@@ -1,6 +1,10 @@
+import { layers } from "./layers";
 import type { MachineDef } from "./types";
 
 const G = 1.15;
+
+/** 層 id の置き場の倍率（layers.ts の costMul）。 */
+const costMulOf = (id: string): number => layers.find((l) => l.id === id)!.costMul;
 // output: mine/transport/smelt/ship=個/秒, power=発電量, dig=掘削力/秒, cat=1
 export const machines: MachineDef[] = [
   // dig (frontier)
@@ -64,6 +68,7 @@ export const machines: MachineDef[] = [
     stage: "mine",
     placement: "layer",
     unlock: { depth: 1200 },
+    // 遺跡専用だが、ほかの採掘機と同じく遺跡の倍率をそのまま払う（遺物の売値で元が取れる）
     baseCost: 800_000,
     costGrowth: G,
     output: 400,
@@ -199,7 +204,9 @@ export const machines: MachineDef[] = [
     stage: "power",
     placement: "layer",
     unlock: { depth: 500 },
-    baseCost: 100_000,
+    // その層にしか置けない発電機は、置き場の倍率を掛けた値段が元の値段（100_000 G）になるように
+    // （倍率で石炭発電機より何十倍も割高になり、誰も買わなくなるのを避ける）。
+    baseCost: 100_000 / costMulOf("lake"),
     costGrowth: G,
     output: 200,
     powerUse: 0,
@@ -213,7 +220,9 @@ export const machines: MachineDef[] = [
     stage: "power",
     placement: "layer",
     unlock: { depth: 800 },
-    baseCost: 1_500_000,
+    // その層にしか置けない発電機は、置き場の倍率を掛けた値段が元の値段（1_500_000 G）になるように
+    // （倍率で石炭発電機より何十倍も割高になり、誰も買わなくなるのを避ける）。
+    baseCost: 1_500_000 / costMulOf("magma"),
     costGrowth: G,
     output: 1_500,
     powerUse: 0,

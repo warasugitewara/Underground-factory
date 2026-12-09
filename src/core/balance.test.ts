@@ -87,6 +87,12 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
       expect(at(ids[i]!) - at(ids[i - 1]!), ids[i]).toBeGreaterThanOrEqual(8 * HOUR);
     }
   });
+  it("the layer-bound generators are worth buying in their home layers", () => {
+    const placed = (type: string, layer: string) =>
+      run.s.machines.filter((m) => m.type === type && m.layer === layer).length;
+    expect(placed("gen-hydro", "lake")).toBeGreaterThanOrEqual(1);
+    expect(placed("gen-geo", "magma")).toBeGreaterThanOrEqual(1);
+  });
   it("the ancient ruins (1200m) take about two days or more, but are reached within three", () => {
     expect(at("ruins")).toBeGreaterThanOrEqual(48 * HOUR);
     expect(at("ruins")).toBeLessThanOrEqual(run.s.now);
