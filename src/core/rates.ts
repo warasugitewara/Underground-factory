@@ -14,6 +14,8 @@ export interface LayerLine {
 }
 export interface Rates {
   moneyPerSec: number;
+  /** 掘削量/秒（硬さで割る前）。advanceDepth に渡す値。 */
+  digPower: number;
   digMetersPerSec: number;
   clickPower: number;
   clickMoney: number;
@@ -149,13 +151,15 @@ export function computeRates(s: GameState, c: Content): Rates {
       mult(eff, { kind: "stage", stage: "dig" }) *
       (d.powerUse > 0 ? efficiency : 1);
   }
-  const clickPower = BALANCE.clickPowerBase * mult(eff, { kind: "click" });
+  const clickMult = mult(eff, { kind: "click" });
+  const clickPower = BALANCE.clickPowerBase * clickMult;
 
   return {
     moneyPerSec: moneyBase,
+    digPower: dig * gm,
     digMetersPerSec: (dig * gm) / layer.hardness,
     clickPower,
-    clickMoney: clickPower * layer.oreValue * gm,
+    clickMoney: BALANCE.clickMoneyBase * clickMult * layer.oreValue * gm,
     powerGen: gen,
     powerUse: use,
     powerEfficiency: efficiency,

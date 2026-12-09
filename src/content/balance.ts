@@ -1,5 +1,6 @@
 export const BALANCE = {
-  clickPowerBase: 0.025,
+  clickMoneyBase: 1,
+  clickPowerBase: 0.01,
   catMoodDecayPerHour: 100 / 6,
   catFeedMood: 40,
   catFeedCooldownMs: 600_000,

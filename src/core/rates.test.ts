@@ -98,17 +98,19 @@ describe("computeRates", () => {
   });
   it("dig meters per sec divides by current layer hardness", () => {
     const s = game(60); // bedrock, hardness 4
-    add(s, "digger", "frontier", 8); // 4
+    add(s, "digger", "frontier", 8);
+    const out = 8 * CONTENT.machines.find((m) => m.id === "digger")!.output;
     const r = computeRates(s, CONTENT);
     expect(currentLayer(60, CONTENT).id).toBe("bedrock");
-    expect(r.digMetersPerSec).toBeCloseTo(1);
+    expect(r.digPower).toBeCloseTo(out);
+    expect(r.digMetersPerSec).toBeCloseTo(out / 4);
   });
   it("click rates use base power, click mult and layer ore value", () => {
     const s = game(60);
     s.fever.active = [{ kind: "drillRush", endsAt: 99 }];
     const r = computeRates(s, CONTENT);
     expect(r.clickPower).toBeCloseTo(20 * BALANCE.clickPowerBase);
-    expect(r.clickMoney).toBeCloseTo(20 * BALANCE.clickPowerBase * 10);
+    expect(r.clickMoney).toBeCloseTo(20 * BALANCE.clickMoneyBase * 10);
   });
   it("only reached layers get lines", () => {
     const s = game(0);

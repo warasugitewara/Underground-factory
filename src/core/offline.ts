@@ -24,7 +24,7 @@ export function offlineCapMs(s: GameState, c: Content): number {
 
 /**
  * 閉じていた時間をまとめて反映する（定常レート × 時間）。
- * - 効果中のフィーバーは（期限での切り分けはせず）単純に捨てる。オフライン中はフィーバーを出さない。
+ * - オフライン中はフィーバーを出さず、収入にも含めない。効果中のフィーバーは期限が残る分だけ戻す（スポットは updateFever が処理）。
  * - 猫ボーナスは機嫌がしきい値を下回る時刻で区間を分ける。自動給餌機があれば全期間ハッピー扱い。
  */
 export function applyOffline(s: GameState, c: Content, elapsedMs: number): OfflineReport {
@@ -39,9 +39,11 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     newLayers: [],
     catFellAsleep: false,
   };
+  let keptFevers = s.fever.active;
   if (applied > 0) {
+    // 収入計算にフィーバーは含めない（定常レート）。効果中のものは期限が残っていれば戻す。
+    keptFevers = s.fever.active;
     s.fever.active = [];
-    s.fever.spot = null;
     const startDepth = s.depth;
     const startMood = s.cat.mood;
     const stageOf = new Map(c.machines.map((m) => [m.id, m.stage]));
@@ -62,7 +64,7 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
       let flow = 0;
       for (const l of r.lines) flow += l.ore + l.ingot;
       s.oreMinedAllTime += flow * sec;
-      report.newLayers.push(...advanceDepth(s, c, r.digMetersPerSec * sec));
+      report.newLayers.push(...advanceDepth(s, c, r.digPower * sec));
       report.catPoints += accrueCatPoints(s, c, ms);
     };
 
@@ -91,6 +93,7 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     report.meters = s.depth - startDepth;
   }
   s.now += elapsed;
+  s.fever.active = keptFevers.filter((f) => f.endsAt > s.now);
   s.savedAt = s.now;
   return report;
 }

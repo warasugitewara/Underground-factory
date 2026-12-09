@@ -68,12 +68,39 @@ describe("applyOffline", () => {
     expect(r.meters).toBeGreaterThan(50);
     expect(s.depth).toBeGreaterThan(50);
   });
-  it("drops active fevers and adds money to the earned totals", () => {
+  it("keeps a still-running fever after the gap and drops expired ones", () => {
     const s = withLine();
-    s.fever.active = [{ kind: "frenzy", endsAt: 10 * H }];
+    s.now = 50_000;
+    s.fever.active = [
+      { kind: "frenzy", endsAt: 110_000 },
+      { kind: "drillRush", endsAt: 55_000 },
+    ];
+    applyOffline(s, CONTENT, 6_000); // 56s: frenzy (60s long, ends 110s) survives
+    expect(s.fever.active).toEqual([{ kind: "frenzy", endsAt: 110_000 }]);
+  });
+  it("adds money to the earned totals", () => {
+    const s = withLine();
     const r = applyOffline(s, CONTENT, H);
-    expect(s.fever.active).toEqual([]);
     expect(s.earnedAllTime).toBeCloseTo(r.money, 6);
     expect(s.earnedThisRun).toBeCloseTo(r.money, 6);
+  });
+  it("income is steady-rate even while a frenzy is active", () => {
+    const a = withLine();
+    const b = withLine();
+    b.fever.active = [{ kind: "frenzy", endsAt: 10 * H }];
+    expect(applyOffline(b, CONTENT, 1000).money).toBeCloseTo(
+      applyOffline(a, CONTENT, 1000).money,
+      9,
+    );
+  });
+  it("digs by digMetersPerSec x sec within one layer (single hardness division)", () => {
+    const s = withLine();
+    s.depth = 60; // bedrock, hardness 4
+    s.money = 1e9;
+    for (let i = 0; i < 5; i++) buyMachine(s, CONTENT, "digger", "frontier");
+    const r = computeRates(s, CONTENT);
+    applyOffline(s, CONTENT, 10_000);
+    expect(s.depth - 60).toBeCloseTo(r.digMetersPerSec * 10, 6);
+    expect(r.digMetersPerSec).toBeCloseTo(r.digPower / 4, 9);
   });
 });

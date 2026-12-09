@@ -39,4 +39,14 @@ describe("tick", () => {
     }
     expect(s.now).toBe(10_000);
   });
+  it("digs by digMetersPerSec x dt (hardness divided once) inside a layer", () => {
+    const s = newGame(0);
+    s.money = 1e6;
+    for (let i = 0; i < 5; i++) buyMachine(s, CONTENT, "digger", "frontier");
+    s.depth = 60; // bedrock, hardness 4
+    s.money = 0;
+    const r = computeRates(s, CONTENT);
+    tick(s, CONTENT, 10_000, rng);
+    expect(s.depth - 60).toBeCloseTo(r.digMetersPerSec * 10, 6);
+  });
 });

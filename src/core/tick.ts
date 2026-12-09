@@ -31,7 +31,7 @@ export function tick(s: GameState, c: Content, dtMs: number, rng: Rng): TickEven
   let flow = 0;
   for (const l of rates.lines) flow += l.ore + l.ingot;
   s.oreMinedAllTime += flow * dt;
-  const newLayers = advanceDepth(s, c, rates.digMetersPerSec * dt);
+  const newLayers = advanceDepth(s, c, rates.digPower * dt);
   const catPoints = accrueCatPoints(s, c, dtMs);
   const fever = updateFever(s, c, rng);
   const newAchievements = checkAchievements(s, c);
