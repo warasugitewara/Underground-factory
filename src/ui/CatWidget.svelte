@@ -1,0 +1,71 @@
+<script lang="ts">
+  import { toRgba } from "../art/build";
+  import { getSprite } from "../art/registry";
+  import { BALANCE, t } from "../content";
+  import { formatDuration } from "../core/numbers";
+  import type { HudModel } from "./hud.svelte";
+
+  let { hud }: { hud: HudModel } = $props();
+
+  const EAT_MS = 3_000;
+  let open = $state(false);
+  let canvas: HTMLCanvasElement | undefined = $state();
+
+  const v = $derived(hud.view);
+  const eating = $derived(!v.canFeed && BALANCE.catFeedCooldownMs - v.feedCooldownMs < EAT_MS);
+  const spriteName = $derived(eating ? "cat-eat" : v.catHappy ? "cat-walk" : "cat-sleep");
+  const frame = $derived.by(() => {
+    const def = getSprite(spriteName);
+    if (def.fps <= 0 || def.frames.length < 2) return 0;
+    return Math.floor((hud.now / 1000) * Math.min(def.fps, 3)) % def.frames.length;
+  });
+  const moodPct = $derived(Math.max(0, Math.min(100, v.mood)));
+  const showCare = $derived(!hud.mobile || open);
+
+  $effect(() => {
+    if (!canvas) return;
+    const def = getSprite(spriteName);
+    canvas.width = def.w;
+    canvas.height = def.h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(toRgba(def, frame)), def.w, def.h), 0, 0);
+  });
+</script>
+
+<section class="hud-cat" class:open aria-label={t("ui.cat.label")}>
+  {#if hud.mobile}
+    <button
+      class="face"
+      aria-label={t("ui.cat.open")}
+      aria-expanded={open}
+      onclick={() => (open = !open)}
+    >
+      <canvas bind:this={canvas} aria-hidden="true"></canvas>
+    </button>
+  {:else}
+    <canvas bind:this={canvas} aria-hidden="true"></canvas>
+  {/if}
+  {#if showCare}
+    <div class="care">
+      <div class="mood" class:sad={!v.catHappy}>
+        <span>{t("ui.cat.label")}　{v.catHappy ? t("ui.cat.happy") : t("ui.cat.sad")}</span>
+        <div
+          class="meter"
+          role="meter"
+          aria-label={t("ui.catMood")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(moodPct)}
+        >
+          <i style:width="{moodPct}%"></i>
+        </div>
+      </div>
+      <button class="feed" disabled={!v.canFeed} onclick={() => hud.act((g) => g.feedCat())}>
+        {v.canFeed
+          ? t("ui.feedCat")
+          : t("ui.feedCooldown", { time: formatDuration(v.feedCooldownMs) })}
+      </button>
+    </div>
+  {/if}
+</section>

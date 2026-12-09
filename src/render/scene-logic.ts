@@ -1,0 +1,131 @@
+// マップ描画の「決め事」だけを集めた純関数（pixi に依存しない。テスト対象）。
+import type { LayerLine } from "../core/rates";
+import type { Camera } from "./camera";
+import { COLS, LAYER_STAGES, SHAFT_X, SLOT, ZONE_W, ZONE_X0, type Rect } from "./world";
+
+/** ドット絵 1 ドットをワールドで何 px にするか（マップ上はすべてこの 1 種類）。 */
+export const PX = 2;
+
+// ---- 層の中の配置（world.ts の機械グリッドから求める） ----
+/** 工程ごとのグリッド範囲の x。 */
+export function zoneX(stage: (typeof LAYER_STAGES)[number]): { x0: number; x1: number } {
+  const x0 = ZONE_X0 + LAYER_STAGES.indexOf(stage) * ZONE_W;
+  return { x0, x1: x0 + COLS * SLOT };
+}
+
+export interface LayerGeometry {
+  /** 機械が並ぶ掘り抜かれた広間 */
+  hall: Rect;
+  /** 縦穴から広間までの横穴 */
+  tunnel: Rect;
+  /** 鉱石が採掘→精錬へ流れるベルト（右向き） */
+  laneIn: { y: number; x0: number; x1: number };
+  /** 製品が精錬→縦穴へ戻るベルト（左向き） */
+  laneOut: { y: number; x0: number; x1: number };
+  /** 警告マークを置く y（グリッドの上） */
+  warnY: number;
+}
+
+export function layerGeometry(top: number): LayerGeometry {
+  const mine = zoneX("mine");
+  const smelt = zoneX("smelt");
+  const power = zoneX("power");
+  const laneInY = top + 252;
+  const laneOutY = top + 300;
+  return {
+    hall: { x: mine.x0 - 32, y: top + 16, w: power.x1 + 32 - (mine.x0 - 32), h: 320 },
+    tunnel: { x: SHAFT_X + 32, y: laneInY - 24, w: mine.x0 - 32 - (SHAFT_X + 32), h: 96 },
+    laneIn: { y: laneInY, x0: mine.x0, x1: (smelt.x0 + smelt.x1) / 2 },
+    laneOut: { y: laneOutY, x0: SHAFT_X + 16, x1: smelt.x1 },
+    warnY: top + 22,
+  };
+}
+
+// ---- 流れるもの ----
+/** 1 本のベルトに載せる数：流量（個/秒）に比例、上限あり。 */
+export const ITEMS_PER_FLOW = 2;
+export const MAX_ITEMS = 14;
+export function itemCount(flow: number): number {
+  if (!(flow > 0)) return 0;
+  return Math.min(MAX_ITEMS, Math.ceil(flow * ITEMS_PER_FLOW));
+}
+
+/** count 個を x0→x1 に等間隔で並べ、phase（0..1）だけ進めた位置。x1 < x0 なら左向き。 */
+export function lanePositions(count: number, phase: number, x0: number, x1: number): number[] {
+  const out: number[] = [];
+  if (count <= 0) return out;
+  const p = ((phase % 1) + 1) % 1;
+  for (let i = 0; i < count; i++) {
+    const f = (i / count + p) % 1;
+    out.push(x0 + (x1 - x0) * f);
+  }
+  return out;
+}
+
+export type JamStage = "mine" | "transport" | "smelt" | "ship";
+/**
+ * 詰まりの見せ方。warn: 警告マークを出す工程。pileBefore: 手前に鉱石が溜まる工程。
+ * 採掘が律速なのは普通の状態（詰まりではない）なので、警告も溜まりも出さない。
+ * 精錬炉が 1 台も無い層（インゴットが 0）は鉱石のまま売る仕様なので、精錬の手前にも溜めない。
+ */
+export function congestion(line: LayerLine): { warn: JamStage | null; pileBefore: JamStage[] } {
+  const pileBefore: JamStage[] = [];
+  const b = line.bottleneck;
+  if (b === "transport" || b === "ship") pileBefore.push(b);
+  if (line.smeltShort && line.ingot > 0) pileBefore.push("smelt");
+  return { warn: b === "mine" ? null : b, pileBefore };
+}
+
+// ---- カメラとカリング ----
+export function viewRect(cam: Camera, view: { w: number; h: number }, margin = 0): Rect {
+  const w = view.w / cam.zoom;
+  const h = view.h / cam.zoom;
+  return {
+    x: cam.x - w / 2 - margin,
+    y: cam.y - h / 2 - margin,
+    w: w + 2 * margin,
+    h: h + 2 * margin,
+  };
+}
+export function intersects(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+export function contains(r: Rect, p: { x: number; y: number }): boolean {
+  return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
+}
+
+// ---- 猫 ----
+export type CatPose = "walk" | "sleep" | "eat";
+export interface CatBrain {
+  pose: CatPose;
+  lastMood: number;
+  eatUntil: number;
+}
+export const CAT_SLEEP_BELOW = 10;
+export const CAT_EAT_MS = 2500;
+/** 機嫌が「はっきり上がった」とみなす差（時間で下がる分は負なので混ざらない）。 */
+const MOOD_JUMP = 5;
+
+export function newCatBrain(mood: number): CatBrain {
+  return { pose: mood < CAT_SLEEP_BELOW ? "sleep" : "walk", lastMood: mood, eatUntil: 0 };
+}
+
+/** 機嫌が跳ね上がったら少し食べる。機嫌 10 未満は寝る。それ以外は歩く。now はミリ秒。 */
+export function stepCat(b: CatBrain, mood: number, now: number): CatBrain {
+  let eatUntil = b.eatUntil;
+  if (mood - b.lastMood >= MOOD_JUMP) eatUntil = now + CAT_EAT_MS;
+  const pose: CatPose = now < eatUntil ? "eat" : mood < CAT_SLEEP_BELOW ? "sleep" : "walk";
+  return { pose, lastMood: mood, eatUntil };
+}
+
+// ---- はじめての一掘りの案内 ----
+const HINT_PULSE_S = 1.2;
+/** まだ一度も掘っていなければ案内の文言キー（タッチ操作なら「タップ」）。掘ったら null。 */
+export function digHint(clicks: number, coarsePointer: boolean): string | null {
+  if (clicks > 0) return null;
+  return coarsePointer ? "map.digHint.tap" : "map.digHint.click";
+}
+/** 案内のゆっくりした明滅（0.6〜1。薄いときも読める濃さ）。 */
+export function digHintAlpha(time: number): number {
+  return 0.8 + 0.2 * Math.cos((time / HINT_PULSE_S) * 2 * Math.PI);
+}

@@ -1,0 +1,21 @@
+import type { ClickResult } from "../core/actions";
+import type { Rates } from "../core/rates";
+import type { FeverKind, GameState } from "../core/types";
+import type { Camera } from "./camera";
+
+export interface MapView {
+  camera(): Camera;
+  jumpToDepth(depth: number): void;
+  jumpToFrontier(): void;
+  zoomBy(f: number): void;
+  onCameraChange(cb: (cam: Camera, view: { w: number; h: number }) => void): () => void;
+  destroy(): void;
+}
+export interface GameLike {
+  state: GameState;
+  rates(): Rates;
+  click(): ClickResult;
+  claimFever(): FeverKind | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  on(ev: string, cb: (...a: any[]) => void): () => void;
+}

@@ -1,0 +1,122 @@
+<script lang="ts">
+  import { t } from "../content";
+  import { formatDuration } from "../core/numbers";
+  import { focusDialog, type HudModel } from "./hud.svelte";
+
+  let { hud }: { hud: HudModel } = $props();
+
+  let dialog: "export" | "import" | null = $state(null);
+  let shareText = $state("");
+  let copied = $state(false);
+  let pasted = $state("");
+  let error = $state("");
+  let fileInput: HTMLInputElement | undefined = $state();
+
+  const st = $derived(hud.saveStatus);
+  const text = $derived.by(() => {
+    if (!st) return t("ui.savePending");
+    if (st.kind === "failed") return t("ui.saveFailed");
+    if (st.kind === "otherTab") return t("ui.otherTab");
+    const ago = hud.now - st.at;
+    return ago < 5_000 ? t("ui.saved.justNow") : t("ui.saved", { time: formatDuration(ago) });
+  });
+
+  function openExport() {
+    shareText = hud.exportText();
+    copied = false;
+    dialog = "export";
+  }
+  function openImport() {
+    pasted = "";
+    error = "";
+    dialog = "import";
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(shareText);
+      copied = true;
+    } catch {
+      copied = false;
+    }
+  }
+  function runImport(source: string) {
+    const r = hud.importSave(source);
+    if (r.ok) dialog = null;
+    else error = r.message;
+  }
+  async function pickFile(e: Event) {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    if (!file) return;
+    runImport(await file.text());
+  }
+  function onKey(e: KeyboardEvent) {
+    if (e.key === "Escape") dialog = null;
+  }
+</script>
+
+{#if st?.kind === "otherTab"}
+  <div class="hud-save other-tab" role="alert">
+    <span data-testid="save-status">{text}</span>
+    <button class="btn btn-primary" onclick={() => location.reload()}>{t("ui.reload")}</button>
+  </div>
+{:else}
+  <div class="hud-save">
+    <span class="status" class:failed={st?.kind === "failed"} role="status" data-testid="save-status"
+      >{text}</span
+    >
+    <span class="actions">
+      <button class="link-btn" disabled={!hud.canSave} onclick={openExport}>{t("ui.export")}</button>
+      <button class="link-btn" disabled={!hud.canSave} onclick={openImport}>{t("ui.import")}</button>
+    </span>
+  </div>
+{/if}
+
+{#if dialog}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="hud-dialog-backdrop" onkeydown={onKey}>
+    {#if dialog === "export"}
+      <div class="hud-dialog" use:focusDialog role="dialog" aria-modal="true" aria-labelledby="hud-export-title">
+        <h2 id="hud-export-title">{t("ui.export")}</h2>
+        <button class="btn btn-primary" onclick={() => hud.downloadSave()}>
+          {t("ui.export.file")}
+        </button>
+        <p class="sub">{t("ui.export.text")}</p>
+        <textarea readonly aria-label={t("ui.export.text")} value={shareText}></textarea>
+        <div class="buttons">
+          <button class="btn" onclick={copy}>{copied ? t("ui.copied") : t("ui.copy")}</button>
+          <button class="btn" onclick={() => (dialog = null)}>{t("ui.close")}</button>
+        </div>
+      </div>
+    {:else}
+      <div class="hud-dialog" use:focusDialog role="dialog" aria-modal="true" aria-labelledby="hud-import-title">
+        <h2 id="hud-import-title">{t("ui.import.title")}</h2>
+        <p class="sub">{t("ui.import.warn")}</p>
+        <input
+          bind:this={fileInput}
+          type="file"
+          accept=".json,application/json,text/plain"
+          class="sr-only"
+          tabindex="-1"
+          onchange={pickFile}
+        />
+        <button class="btn" onclick={() => fileInput?.click()}>{t("ui.import.file")}</button>
+        <textarea
+          aria-label={t("ui.import.paste")}
+          placeholder={t("ui.import.paste")}
+          bind:value={pasted}
+        ></textarea>
+        {#if error}
+          <p class="error" role="alert">{error}</p>
+        {/if}
+        <div class="buttons">
+          <button class="btn" onclick={() => (dialog = null)}>{t("ui.cancel")}</button>
+          <button
+            class="btn btn-primary"
+            disabled={pasted.trim() === ""}
+            onclick={() => runImport(pasted)}>{t("ui.import.run")}</button
+          >
+        </div>
+      </div>
+    {/if}
+  </div>
+{/if}

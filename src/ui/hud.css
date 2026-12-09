@@ -1,0 +1,773 @@
+/* HUD（D案）。マップの上に浮かぶ部品だけがポインタを受ける。 */
+.hud {
+  --ground: #17140f;
+  --ground-a: #17140fe6;
+  --panel: #221d16;
+  --row: #2b241c;
+  --line: #3a3127;
+  --text: #efe6d8;
+  --sub: #b4a792;
+  --amber: #f2a33a;
+  --amber-soft: #ffd08a;
+  --amber-bg: #3a2c17;
+  --teal: #4cc9c0;
+  --teal-soft: #8fe3dc;
+  --teal-bg: #173533;
+  --warn: #ff8a65;
+  --warn-bg: #3d1d14;
+  --num: "DotGothic16", "Zen Kaku Gothic New", monospace;
+
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--text);
+  font-family: "Zen Kaku Gothic New", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  z-index: 10;
+}
+.hud > * {
+  pointer-events: auto;
+}
+.hud button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+}
+.hud button:disabled {
+  cursor: not-allowed;
+}
+.hud button:focus-visible {
+  outline: 2px solid var(--amber-soft);
+  outline-offset: 2px;
+}
+.hud .num {
+  font-family: var(--num);
+}
+.hud .sub {
+  color: var(--sub);
+}
+.hud .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 共通のボタン */
+.hud .btn {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--amber);
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+}
+.hud .btn-primary {
+  background: var(--amber);
+  color: #1e1a14;
+  border-color: var(--amber);
+  font-weight: 700;
+}
+.hud .btn:disabled {
+  background: var(--row);
+  border-color: var(--line);
+  color: var(--sub);
+}
+.hud .link-btn {
+  min-height: 44px;
+  padding: 0 3px;
+  background: none;
+  border: 0;
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 11px;
+}
+.hud .link-btn:disabled {
+  color: var(--sub);
+  text-decoration: none;
+}
+
+/* 左上：資源とチップ。右端はマップ操作の手前まで（ショップの下に潜らない） */
+.hud .hud-topleft {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  right: calc(16px + 300px + 16px + 44px + 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud-topleft > * {
+  pointer-events: auto;
+}
+.hud-resources {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  white-space: nowrap;
+}
+.hud-resources .title {
+  font-family: var(--num);
+  font-size: 16px;
+  color: var(--amber);
+}
+.hud-resources .res {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.hud-resources .res b {
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 17px;
+}
+.hud-resources .money b {
+  color: var(--amber);
+  font-size: 20px;
+}
+.hud-resources .power b {
+  color: var(--teal);
+}
+.hud-resources .power.short b {
+  color: var(--warn);
+}
+.hud-resources .bar {
+  align-self: center;
+  width: 40px;
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.hud-resources .bar i {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+}
+.hud-resources .power.short .bar i {
+  background: var(--warn);
+}
+
+/* 効果チップ */
+.hud-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  max-width: 100%;
+}
+.hud-chips li[title] {
+  cursor: help;
+}
+/* 1024px 前後のPC：タイトルとお金の毎秒を外して詰める */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .hud-resources {
+    column-gap: 10px;
+    padding: 8px 12px;
+  }
+  .hud-resources .title,
+  .hud-resources .money .sub {
+    display: none;
+  }
+}
+.hud-chips li {
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+  white-space: nowrap;
+}
+.hud-chips .teal {
+  background: var(--teal-bg);
+  color: var(--teal-soft);
+}
+.hud-chips .warn {
+  background: var(--warn-bg);
+  color: #ffb39c;
+}
+.hud-chips .fever {
+  background: var(--amber);
+  color: #1e1a14;
+  font-weight: 700;
+  font-family: var(--num);
+  animation: hud-glow 1.6s ease-in-out infinite;
+}
+@keyframes hud-glow {
+  50% {
+    box-shadow: 0 0 14px 3px #f2a33aaa;
+  }
+}
+
+/* 右：ショップ */
+.hud-shop {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  bottom: 16px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  background: #17140fee;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.hud-save {
+  padding: 0 6px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+}
+.hud-save .status {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-save .status.failed {
+  color: #ffd2c4;
+  font-weight: 700;
+  white-space: normal;
+}
+/* 保存の失敗は目立たせる（見落とすと進み具合を失う） */
+.hud-save:has(.status.failed) {
+  background: var(--warn-bg);
+}
+.hud-save .actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.hud-save.other-tab {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--warn-bg);
+  color: #ffd2c4;
+  font-size: 12px;
+}
+.hud-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.hud-tabs button {
+  flex: 1;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--sub);
+}
+.hud-tabs button[aria-selected="true"] {
+  background: var(--row);
+  color: var(--amber);
+  border-bottom-color: var(--amber);
+  font-weight: 700;
+}
+.hud-tabs .sheet-close {
+  display: none;
+}
+.hud-shop-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hud-shop-body h3 {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sub);
+}
+.hud-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+.hud-bottleneck {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: #ffc9b8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.hud-layers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.hud-layers .label {
+  color: var(--sub);
+  margin-right: 2px;
+}
+.hud-layers button {
+  padding: 0 10px;
+  background: var(--row);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  font-size: 12px;
+}
+.hud-layers button[aria-pressed="true"] {
+  border-color: var(--amber);
+  color: var(--amber-soft);
+  background: var(--amber-bg);
+}
+.hud-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 10px;
+  background: var(--row);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.hud-row .info {
+  flex: 1;
+  min-width: 0;
+}
+.hud-row .name {
+  font-weight: 700;
+  font-size: 14px;
+}
+.hud-row .count {
+  font-weight: 400;
+  color: var(--sub);
+  font-size: 12px;
+  margin-left: 4px;
+}
+.hud-row .desc {
+  font-size: 11px;
+  color: var(--sub);
+}
+.hud-row .where {
+  font-size: 10px;
+  color: var(--teal-soft);
+}
+.hud-row .price {
+  min-width: 76px;
+  height: 44px;
+  padding: 0 8px;
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+  border: 1px solid var(--amber);
+  border-radius: 6px;
+  font-family: var(--num);
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* 買えない：文字は補助色（4.5:1 以上）のまま、枠を点線・背景なしで示す */
+.hud-row .price:disabled {
+  background: transparent;
+  border: 1px dashed #5a4a38;
+  color: var(--sub);
+}
+.hud-locked {
+  padding: 10px;
+  border: 1px dashed #5a4a38;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--sub);
+  text-align: center;
+}
+.hud-big {
+  font-family: var(--num);
+  font-size: 18px;
+  color: var(--amber);
+}
+
+/* ダイアログ */
+.hud-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #0008;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  z-index: 20;
+}
+.hud-dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  color: var(--text);
+}
+.hud-dialog h2 {
+  margin: 0;
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 18px;
+  color: var(--amber);
+}
+.hud-dialog p {
+  margin: 0;
+}
+.hud-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 88px;
+  background: var(--ground);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  font: 11px/1.3 monospace;
+  resize: vertical;
+}
+.hud-dialog .buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.hud-dialog .error {
+  color: #ffb39c;
+}
+
+/* ショップ左隣：マップ操作 */
+.hud-mapctl {
+  position: absolute;
+  right: 332px;
+  top: 150px;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+.hud-mapctl .ctl {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hud-mapctl .frontier {
+  background: var(--amber-bg);
+  border-color: var(--amber);
+}
+.hud-minimap {
+  position: relative;
+  width: 44px;
+  height: 200px;
+  margin: 4px 0;
+  padding: 0;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.hud-minimap .band {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  pointer-events: none;
+}
+.hud-minimap .frame {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  border: 2px solid var(--amber);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.hud-minimap .front {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--amber-soft);
+  pointer-events: none;
+}
+.hud-minimap .fever-mark {
+  position: absolute;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  background: #fff1c2;
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px 3px var(--amber);
+  animation: hud-glow 1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* 左下：猫 */
+.hud-cat {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 8px;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 40px;
+}
+.hud-cat canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  display: block;
+}
+.hud-cat .face {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+}
+.hud-cat .care {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hud-cat .mood {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 120px;
+  font-size: 12px;
+}
+.hud-cat .mood .meter {
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.hud-cat .mood .meter i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+}
+.hud-cat .mood.sad .meter i {
+  background: #8f8370;
+}
+.hud-cat .feed {
+  height: 44px;
+  padding: 0 14px;
+  background: var(--row);
+  border: 1px solid var(--amber);
+  border-radius: 22px;
+  font-size: 12px;
+}
+.hud-cat .feed:disabled {
+  border-color: var(--line);
+  color: var(--sub);
+}
+
+/* 上中央：おかえり・お知らせ */
+.hud .hud-top-center {
+  align-self: stretch;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud .hud-top-center > * {
+  pointer-events: auto;
+}
+.hud-welcome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px 10px 16px;
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #0008;
+}
+.hud-welcome b {
+  font-family: var(--num);
+  font-weight: 400;
+  color: var(--amber-soft);
+  font-size: 16px;
+}
+.hud-welcome .extra {
+  font-size: 11px;
+  color: var(--sub);
+}
+.hud-toast {
+  padding: 6px 14px;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 12px;
+  color: var(--amber-soft);
+}
+
+/* スマホ（幅768px未満） */
+@media (max-width: 767px) {
+  .hud {
+    font-size: 12px;
+    /* 閉じたシート：保存状態の1行（24px）＋タブ（46px） */
+    --sheet-tabs: 70px;
+  }
+  .hud:has(.hud-save.other-tab) {
+    --sheet-tabs: 136px;
+  }
+  .hud .hud-topleft {
+    left: 0;
+    right: 0;
+    top: 0;
+    gap: 6px;
+  }
+  .hud-resources {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 10px;
+    padding: 6px 10px;
+    border-radius: 0;
+    border-width: 0 0 1px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  /* お金は「G」で分かるので見出しを省く。深さなどは見出しを残す（数字が続いて読めなくなるため） */
+  .hud-resources .title,
+  .hud-resources .money .label,
+  .hud-resources .money .sub {
+    display: none;
+  }
+  .hud-resources .res b {
+    font-size: 15px;
+  }
+  .hud-resources .money b {
+    font-size: 17px;
+  }
+  .hud-chips {
+    margin-left: 8px;
+    max-width: calc(100vw - 70px);
+    font-size: 11px;
+  }
+  .hud-shop {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    border-radius: 14px 14px 0 0;
+    border-width: 1px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .hud:has(.hud-shop.open) .hud-mapctl,
+  .hud:has(.hud-shop.open) .hud-cat {
+    display: none;
+  }
+  .hud-shop.open {
+    height: 62vh;
+  }
+  .hud-shop:not(.open) .hud-shop-body {
+    display: none;
+  }
+  /* 保存状態はいつも見せる：タブの上に1行。閉じている間は書き出し・読み込みを隠す */
+  .hud-shop .hud-save:not(.other-tab) {
+    order: -2;
+  }
+  .hud-shop:not(.open) .hud-save:not(.other-tab) {
+    box-sizing: border-box;
+    height: 24px;
+  }
+  .hud-shop:not(.open) .hud-save .actions {
+    display: none;
+  }
+  .hud-shop:not(.open) .hud-save .status.failed {
+    white-space: nowrap;
+  }
+  .hud-shop .hud-tabs {
+    order: -1;
+  }
+  .hud-tabs .sheet-close {
+    display: block;
+    flex: 0 0 48px;
+    font-size: 18px;
+  }
+  .hud-mapctl {
+    right: 8px;
+    top: auto;
+    bottom: calc(var(--sheet-tabs) + 16px);
+    gap: 4px;
+  }
+  .hud-minimap {
+    height: 130px;
+  }
+  .hud-cat {
+    left: 8px;
+    bottom: calc(var(--sheet-tabs) + 16px);
+    padding: 4px;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    border-radius: 28px;
+  }
+  .hud-cat.open {
+    border-radius: 14px;
+    padding: 8px;
+  }
+  .hud-cat .care {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .hud .hud-top-center {
+    margin: 6px 8px 0;
+  }
+  .hud-welcome {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+
+.hud .hud-toasts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}

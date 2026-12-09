@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <title>art preview (dev only)</title>
+    <style>
+      body {
+        background: #17140f;
+        color: #efe6d8;
+        font: 12px sans-serif;
+        margin: 12px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 14px;
+      }
+      figure {
+        margin: 0;
+        background: #221d16;
+        padding: 6px;
+        border: 1px solid #3a3127;
+      }
+      figcaption {
+        color: #b4a792;
+        margin-top: 4px;
+      }
+      .frames {
+        display: flex;
+        gap: 4px;
+      }
+      canvas {
+        image-rendering: pixelated;
+        background: #2b241b;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/art/preview.ts"></script>
+  </body>
+</html>

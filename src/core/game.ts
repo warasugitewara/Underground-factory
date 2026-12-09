@@ -1,0 +1,212 @@
+import type { Content } from "../content";
+import * as actions from "./actions";
+import type { ClickResult } from "./actions";
+import { feedCat } from "./cat";
+import { claimFever } from "./fever";
+import { applyOffline, type OfflineReport } from "./offline";
+import { relocate } from "./prestige";
+import { computeRates, type Rates } from "./rates";
+import { tick } from "./tick";
+import type { FeverKind, GameState, Rng } from "./types";
+
+/**
+ * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
+ */
+export type GameEvent =
+  | "change"
+  | "layerUnlocked"
+  | "achievement"
+  | "feverSpawn"
+  | "offline"
+  | "click";
+type Listener = (payload?: unknown) => void;
+
+const STEP_MS = 100;
+const OFFLINE_GAP_MS = 5_000;
+
+/** 小さな決定的乱数（mulberry32）。 */
+export function seededRng(seed: number): Rng {
+  let a = Math.floor(Math.abs(seed)) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export class Game {
+  readonly content: Content;
+  state: GameState;
+  private readonly rng: Rng;
+  private readonly listeners = new Map<string, Set<Listener>>();
+  private cached: Rates | null = null;
+  private lastRealNow: number | null = null;
+  private pendingMs = 0;
+  private offlineReport: OfflineReport | null = null;
+
+  constructor(o: { content: Content; state: GameState; rng?: Rng }) {
+    this.content = o.content;
+    this.state = o.state;
+    this.rng = o.rng ?? seededRng(o.state.now);
+  }
+
+  /** 状態が変わるまで同じオブジェクトを返す。 */
+  rates(): Rates {
+    this.cached ??= computeRates(this.state, this.content);
+    return this.cached;
+  }
+
+  /**
+   * 実時間 realNow まで進める。前回からの dt（初回は state.savedAt から）。
+   * dt < 0 は 0。dt > 5秒は applyOffline、それ以外は 100ms 固定ステップのティック（端数は持ち越す）。
+   */
+  advance(realNow: number): void {
+    const prev = this.lastRealNow ?? this.state.savedAt;
+    this.lastRealNow = realNow;
+    const raw = realNow - prev;
+    const dt = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    const s = this.state;
+
+    if (dt > OFFLINE_GAP_MS) {
+      this.pendingMs = 0;
+      const report = applyOffline(s, this.content, dt);
+      this.offlineReport = report;
+      this.touch();
+      for (const id of report.newLayers) this.emit("layerUnlocked", id);
+      this.emit("offline", report);
+      this.emit("change");
+      return;
+    }
+
+    this.pendingMs += dt;
+    let ticks = 0;
+    while (this.pendingMs >= STEP_MS) {
+      this.pendingMs -= STEP_MS;
+      ticks++;
+      const ev = tick(s, this.content, STEP_MS, this.rng);
+      for (const id of ev.newLayers) this.emit("layerUnlocked", id);
+      for (const id of ev.newAchievements) this.emit("achievement", id);
+      if (ev.fever === "spawned") this.emit("feverSpawn", s.fever.spot);
+    }
+    if (ticks > 0) {
+      // セーブ本体は savedAt を書き換えないので、ここで「最後に進めた時刻」を持たせる。
+      // 次回起動時の初回 advance はここからの経過をオフラインとして扱う。
+      s.savedAt = s.now;
+      this.touch();
+      this.emit("change");
+    }
+  }
+
+  click(): ClickResult {
+    const r = actions.click(this.state, this.content);
+    this.touch();
+    for (const id of r.newLayers) this.emit("layerUnlocked", id);
+    this.emit("click", r);
+    this.emit("change");
+    return r;
+  }
+
+  buyMachine(type: string, layer: string): boolean {
+    return this.mutate(actions.buyMachine(this.state, this.content, type, layer));
+  }
+
+  buyUpgrade(id: string): boolean {
+    return this.mutate(actions.buyUpgrade(this.state, this.content, id));
+  }
+
+  levelMachine(type: string): boolean {
+    return this.mutate(actions.levelMachine(this.state, type));
+  }
+
+  buyCatUpgrade(id: string): boolean {
+    return this.mutate(actions.buyCatUpgrade(this.state, this.content, id));
+  }
+
+  buyBlueprintUpgrade(id: string): boolean {
+    return this.mutate(actions.buyBlueprintUpgrade(this.state, this.content, id));
+  }
+
+  feedCat(): boolean {
+    return this.mutate(feedCat(this.state));
+  }
+
+  claimFever(): FeverKind | null {
+    const kind = claimFever(this.state, this.content, this.rng);
+    if (kind) {
+      this.touch();
+      this.emit("change");
+    }
+    return kind;
+  }
+
+  /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */
+  relocate(): number {
+    const n = relocate(this.state);
+    this.mutate(n > 0);
+    return n;
+  }
+
+  /**
+   * 最後のオフライン反映の報告を受け取る（受け取ったら消える）。
+   * 'offline' の購読より前に advance しても、HUD があとから「おかえり」を出せるように残しておく。
+   */
+  takeOfflineReport(): OfflineReport | null {
+    const r = this.offlineReport;
+    this.offlineReport = null;
+    return r;
+  }
+
+  /**
+   * 読み込んだセーブに差し替える（検証済みのものを渡すこと）。
+   * 読み込みでは留守の時間を稼がせない：セーブ内の時刻をすべて「いま」へずらす
+   * （クールダウン・フィーバーの残り時間は保ったまま）。
+   */
+  replaceState(s: GameState): void {
+    const delta = (this.lastRealNow ?? this.state.now) - s.now;
+    if (Number.isFinite(delta) && delta !== 0) {
+      s.now += delta;
+      if (s.cat.lastFedAt > 0) s.cat.lastFedAt += delta;
+      s.fever.nextSpawnAt += delta;
+      if (s.fever.spot) s.fever.spot.expiresAt += delta;
+      for (const f of s.fever.active) f.endsAt += delta;
+    }
+    s.savedAt = s.now;
+    this.offlineReport = null;
+    this.state = s;
+    this.pendingMs = 0;
+    this.touch();
+    this.emit("change");
+  }
+
+  on(ev: GameEvent | (string & {}), cb: Listener): () => void {
+    let set = this.listeners.get(ev);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(ev, set);
+    }
+    set.add(cb);
+    return () => {
+      set.delete(cb);
+    };
+  }
+
+  private emit(ev: GameEvent, payload?: unknown): void {
+    const set = this.listeners.get(ev);
+    if (!set) return;
+    for (const cb of set) cb(payload);
+  }
+
+  private touch(): void {
+    this.cached = null;
+  }
+
+  private mutate(changed: boolean): boolean {
+    if (changed) {
+      this.touch();
+      this.emit("change");
+    }
+    return changed;
+  }
+}

@@ -1,0 +1,30 @@
+import { BALANCE } from "../content";
+import { newGame } from "./state";
+import type { GameState } from "./types";
+
+export function blueprintsFor(earnedAllTime: number): number {
+  if (!(earnedAllTime > 0) || !Number.isFinite(earnedAllTime)) return 0;
+  return Math.floor(Math.cbrt(earnedAllTime / BALANCE.blueprintDivisor));
+}
+
+export function pendingBlueprints(s: GameState): number {
+  return Math.max(0, blueprintsFor(s.earnedAllTime) - s.blueprints.total);
+}
+
+/** 移転する。得た設計図の枚数を返す（0 なら何もしない）。 */
+export function relocate(s: GameState): number {
+  const gained = pendingBlueprints(s);
+  if (gained <= 0) return 0;
+  const fresh = newGame(s.now);
+  s.money = fresh.money;
+  s.earnedThisRun = fresh.earnedThisRun;
+  s.depth = fresh.depth;
+  s.machines = fresh.machines;
+  s.nextMachineId = fresh.nextMachineId;
+  s.upgrades = fresh.upgrades;
+  s.fever = fresh.fever;
+  s.blueprints.total += gained;
+  s.blueprints.unspent += gained;
+  s.stats.relocations++;
+  return gained;
+}

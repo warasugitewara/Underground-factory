@@ -1,0 +1,47 @@
+import { describe, it, expect } from "vite-plus/test";
+import { formatJa, formatDuration } from "./numbers";
+
+describe("formatJa", () => {
+  it("below 1万 uses grouping and floors", () => {
+    expect(formatJa(0)).toBe("0");
+    expect(formatJa(9999)).toBe("9,999");
+    expect(formatJa(1234.9)).toBe("1,234");
+    expect(formatJa(12.34)).toBe("12.3");
+    expect(formatJa(3.456)).toBe("3.45");
+  });
+  it("uses Japanese units with floor, 3 significant digits", () => {
+    expect(formatJa(12345)).toBe("1.23万");
+    expect(formatJa(123456)).toBe("12.3万");
+    expect(formatJa(99999999)).toBe("9999万");
+    expect(formatJa(5.5e8)).toBe("5.50億");
+    expect(formatJa(1e12)).toBe("1.00兆");
+    expect(formatJa(1e16)).toBe("1.00京");
+    expect(formatJa(1e68)).toBe("1.00無量大数");
+  });
+  it("never rounds up across a display step (floor)", () => {
+    expect(formatJa(99999999.9)).toBe("9999万");
+    expect(formatJa(9.9999999999)).toBe("9.99");
+    expect(formatJa(99.99999999)).toBe("99.9");
+    expect(formatJa(0.999999999)).toBe("0.99");
+    expect(formatJa(99999.9999)).toBe("9.99万");
+    expect(formatJa(9.999999999e71)).toBe("9999無量大数");
+    expect(formatJa(9.99999999999e72)).toBe("9.99e72");
+  });
+  it("keeps exact decimal inputs despite float error", () => {
+    expect(formatJa(1.15)).toBe("1.15");
+  });
+  it("switches to exponent at 1e72", () => {
+    expect(formatJa(1.5e72)).toBe("1.50e72");
+  });
+  it("never shows NaN or negatives", () => {
+    expect(formatJa(Number.NaN)).toBe("0");
+    expect(formatJa(-5)).toBe("0");
+  });
+});
+
+describe("formatDuration", () => {
+  it("formats h/m/s in Japanese", () => {
+    expect(formatDuration(42_000)).toBe("42秒");
+    expect(formatDuration(8 * 3600_000 + 5 * 60_000)).toBe("8時間5分");
+  });
+});

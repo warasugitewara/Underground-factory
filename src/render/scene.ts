@@ -1,0 +1,350 @@
+// 全画面の工場マップ（PixiJS）。描画の部品を組み立て、カメラと入力をつなぐ。
+import { Application, Container, TextureSource, type Ticker } from "pixi.js";
+import { t } from "../content/strings";
+import type { Content } from "../content/types";
+import type { ClickResult } from "../core/actions";
+import { formatJa } from "../core/numbers";
+import type { LayerLine, Rates } from "../core/rates";
+import type { GameState } from "../core/types";
+import {
+  centerOn,
+  clampCamera,
+  panBy,
+  screenToWorld,
+  snapZoom,
+  stepZoom,
+  wheelZoomStep,
+  zoomAt,
+  type Camera,
+} from "./camera";
+import { interpretWheel, PointerTracker, type Gesture } from "./input";
+import type { GameLike, MapView } from "./map-view";
+import { CatView, FeverSpotView } from "./scene-actors";
+import { Flow } from "./scene-flow";
+import { Fx } from "./scene-fx";
+import { contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
+import { Machines } from "./scene-machines";
+import { label, Terrain } from "./scene-terrain";
+import { SpriteTextures } from "./textures";
+import { depthToY, layoutWorld, SHAFT_X, type WorldLayout } from "./world";
+
+export type { GameLike, MapView } from "./map-view";
+
+type Pt = { x: number; y: number };
+type View = { w: number; h: number };
+
+/** 生産レートは毎フレームでなくてよい（重い計算を間引く）。 */
+const RATES_EVERY_S = 0.25;
+const BACKGROUND = 0x17140f;
+
+async function fontsReady(): Promise<void> {
+  const fonts = document.fonts;
+  if (!fonts) return;
+  const timeout = new Promise<void>((r) => setTimeout(r, 2000));
+  await Promise.race([fonts.load('16px "DotGothic16"').then(() => undefined), timeout]).catch(
+    () => undefined,
+  );
+}
+
+export async function createScene(host: HTMLElement, game: GameLike, c: Content): Promise<MapView> {
+  TextureSource.defaultOptions.scaleMode = "nearest";
+  await fontsReady();
+
+  const app = new Application();
+  await app.init({
+    antialias: false,
+    resizeTo: host,
+    background: BACKGROUND,
+    roundPixels: true,
+    autoDensity: true,
+    resolution: Math.min(2, window.devicePixelRatio || 1),
+  });
+  const canvas = app.canvas;
+  canvas.style.display = "block";
+  canvas.style.touchAction = "none";
+  host.appendChild(canvas);
+
+  const tex = new SpriteTextures(c);
+  const terrain = new Terrain(c, tex);
+  const machines = new Machines(c, tex);
+  const flow = new Flow(tex);
+  const fever = new FeverSpotView(tex);
+  const cat = new CatView(tex);
+  const fx = new Fx();
+
+  const world = new Container();
+  world.addChild(
+    terrain.back,
+    terrain.dug,
+    terrain.belts,
+    // 最前線より下の暗がりは広間やベルトも覆う。機械とその品物はその上（買った機械は見える）
+    terrain.dark,
+    terrain.surface,
+    machines.view,
+    flow.items.view,
+    terrain.face,
+    machines.labels,
+    flow.marks.view,
+    fever.view,
+    cat.sprite,
+    fx.world,
+  );
+  // はじめての一掘りの案内（画面座標。掘削面の上に付いていく）
+  const hint = label("", 18, 0xffd98a);
+  hint.anchor.set(0.5, 1);
+  hint.visible = false;
+  app.stage.addChild(world, fx.screen, hint);
+  const coarse = window.matchMedia?.("(pointer: coarse)");
+  let hintKey: string | null = null;
+
+  // ---- カメラ ----
+  let view: View = { w: app.screen.width, h: app.screen.height };
+  let layout: WorldLayout = layoutWorld(game.state, c);
+  // 配置は深さか機械が変わったときだけ計算し直す
+  let layoutOf: { s: GameState; key: string } = { s: game.state, key: "" };
+  const refreshLayout = () => {
+    const s = game.state;
+    const key = `${s.depth}|${s.machines.length}|${s.nextMachineId}`;
+    if (s === layoutOf.s && key === layoutOf.key) return;
+    layoutOf = { s, key };
+    layout = layoutWorld(s, c);
+  };
+  const worldSize = () => ({ w: layout.width, h: layout.height });
+  let cam: Camera = clampCamera({ x: 0, y: layout.frontierY, zoom: 1 }, view, worldSize());
+  const camListeners = new Set<(cam: Camera, view: View) => void>();
+
+  const applyCamera = () => {
+    world.scale.set(cam.zoom);
+    world.position.set(
+      Math.round(view.w / 2 - cam.x * cam.zoom),
+      Math.round(view.h / 2 - cam.y * cam.zoom),
+    );
+  };
+  const setCamera = (next: Camera, force = false) => {
+    const clamped = clampCamera(next, view, worldSize());
+    const changed =
+      clamped.x !== cam.x || clamped.y !== cam.y || clamped.zoom !== cam.zoom || force;
+    cam = clamped;
+    if (!changed) return;
+    applyCamera();
+    for (const cb of camListeners) cb({ ...cam }, { ...view });
+  };
+  applyCamera();
+
+  const onResize = (w: number, h: number) => {
+    view = { w, h };
+    setCamera(cam, true);
+  };
+  app.renderer.on("resize", onResize);
+
+  /** 拡大率は段（ZOOM_STEPS）の値ちょうどにする。at（画面座標）の下の点は動かさない。 */
+  const zoomTo = (z: number, at: Pt) => {
+    const next = zoomAt(cam, z / cam.zoom, at, view);
+    setCamera({ ...next, zoom: z });
+  };
+
+  const toScreen = (p: Pt): Pt => ({
+    x: (p.x - cam.x) * cam.zoom + view.w / 2,
+    y: (p.y - cam.y) * cam.zoom + view.h / 2,
+  });
+  const faceCenter = (): Pt => ({
+    x: layout.digFace.x + layout.digFace.w / 2,
+    y: layout.digFace.y + layout.digFace.h / 3,
+  });
+
+  // ---- クリック（掘る）とフィーバー ----
+  const shownClicks = new WeakSet<object>();
+  let tapAt: Pt | null = null;
+  const showClick = (r: ClickResult, at: Pt) => {
+    if (shownClicks.has(r)) return;
+    shownClicks.add(r);
+    fx.float(t("map.gain", { money: formatJa(r.money) }), at);
+  };
+  // HUD など別の場所からのクリックも、最前線から数字を出す（自分のタップは二重にしない）
+  const offClick = game.on("click", (r: unknown) => {
+    if (r && typeof r === "object") showClick(r as ClickResult, tapAt ?? faceCenter());
+  });
+
+  const tap = (screen: Pt) => {
+    const w = screenToWorld(cam, screen, view);
+    const spot = fever.hit(w);
+    if (spot) {
+      const kind = game.claimFever();
+      if (kind) fx.float(t(`fever.${kind}`), spot, 0xffd98a, 20);
+      return;
+    }
+    if (contains(layout.digFace, w)) {
+      tapAt = w;
+      try {
+        showClick(game.click(), w);
+      } finally {
+        tapAt = null;
+      }
+      fx.chipsAt(w, 0xa39c8c);
+    }
+  };
+
+  // ---- 入力 ----
+  const tracker = new PointerTracker();
+  const local = (e: { clientX: number; clientY: number }): Pt => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const apply = (g: Gesture | null) => {
+    if (!g) return;
+    if (g.kind === "pan") setCamera(panBy(cam, g.dx, g.dy));
+    else if (g.kind === "zoom") setCamera(zoomAt(cam, g.factor, g.at, view));
+    else tap(g.at);
+  };
+  // ピンチ中は連続で拡大縮小し、指を離したらいちばん近い段にそろえる
+  let pinchAt: Pt | null = null;
+  const applyPointer = (g: Gesture | null) => {
+    if (g?.kind === "zoom") pinchAt = g.at;
+    apply(g);
+    if (pinchAt && tracker.active < 2) {
+      zoomTo(snapZoom(cam.zoom), pinchAt);
+      pinchAt = null;
+    }
+  };
+  const updateHover = (p: Pt | null) => {
+    const w = p && screenToWorld(cam, p, view);
+    const overFace = !!w && contains(layout.digFace, w);
+    const over = overFace || (!!w && !!fever.hit(w));
+    terrain.setHover(overFace);
+    canvas.style.cursor = over ? "pointer" : tracker.active > 0 ? "grabbing" : "grab";
+  };
+
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    canvas.setPointerCapture?.(e.pointerId);
+    const p = local(e);
+    applyPointer(tracker.down(e.pointerId, p.x, p.y));
+  };
+  const onMove = (e: PointerEvent) => {
+    const p = local(e);
+    applyPointer(tracker.move(e.pointerId, p.x, p.y));
+    if (e.pointerType === "mouse") updateHover(p);
+  };
+  const onUp = (e: PointerEvent) => {
+    const p = local(e);
+    applyPointer(tracker.move(e.pointerId, p.x, p.y));
+    applyPointer(tracker.up(e.pointerId));
+    if (e.pointerType === "mouse") updateHover(p);
+  };
+  const onCancel = (e: PointerEvent) => {
+    applyPointer(tracker.cancel(e.pointerId));
+  };
+  const onLeave = () => updateHover(null);
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1;
+    const p = local(e);
+    const deltaY = e.deltaY * unit;
+    const g = interpretWheel({ deltaY, ctrlKey: e.ctrlKey, x: p.x, y: p.y });
+    if (g.kind !== "zoom") return apply(g);
+    // Ctrl＋ホイールは 1 ノッチで 1 段
+    const r = wheelZoomStep(wheelAcc, deltaY);
+    wheelAcc = r.acc;
+    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step), g.at);
+  };
+  let wheelAcc = 0;
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onCancel);
+  canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.style.cursor = "grab";
+
+  const HINT_MARGIN = 8;
+  const updateHint = () => {
+    const key = digHint(game.state.stats.clicks, !!coarse?.matches);
+    if (key !== hintKey) {
+      hintKey = key;
+      // canvas の中身は DOM から見えないので、いまの案内を属性にも写す（通しテスト用）
+      if (key) canvas.dataset.hint = hint.text = t(key);
+      else delete canvas.dataset.hint;
+    }
+    const f = layout.digFace;
+    const p = toScreen({ x: f.x + f.w / 2, y: f.y });
+    // 掘削面が画面の上へ外れたら出さない（下へ外れたときは案内も一緒に画面外）
+    hint.visible = !!key && p.y - HINT_MARGIN >= hint.height;
+    if (!hint.visible) return;
+    const half = hint.width / 2 + HINT_MARGIN;
+    hint.position.set(
+      Math.round(Math.max(half, Math.min(view.w - half, p.x))),
+      Math.round(p.y - HINT_MARGIN),
+    );
+    hint.alpha = digHintAlpha(time);
+  };
+
+  // ---- 毎フレーム ----
+  let time = 0;
+  let ratesAge = Infinity;
+  let lines: LayerLine[] = [];
+  let lineMap = new Map<string, LayerLine>();
+  const frame = (ticker: Ticker) => {
+    const dt = Math.min(0.1, ticker.deltaMS / 1000);
+    time += dt;
+    const s = game.state;
+    refreshLayout();
+    setCamera(cam); // 世界の高さは深さとともに変わる
+
+    ratesAge += dt;
+    if (ratesAge >= RATES_EVERY_S) {
+      ratesAge = 0;
+      const r: Rates = game.rates();
+      lines = r.lines;
+      lineMap = new Map(lines.map((l) => [l.layer, l]));
+    }
+
+    const vr = viewRect(cam, view, 32);
+    terrain.update(layout, lineMap, time);
+    machines.update(s, layout, vr, time);
+    flow.update(layout, lines, vr, time);
+    fever.update(s, layout, time);
+    cat.update(s, time, dt);
+    fx.update(dt, toScreen);
+    updateHint();
+  };
+  app.ticker.add(frame);
+
+  let destroyed = false;
+  return {
+    camera: () => ({ ...cam }),
+    jumpToDepth(depth) {
+      setCamera(centerOn(cam, depthToY(depth, c)));
+    },
+    jumpToFrontier() {
+      refreshLayout();
+      setCamera({ ...cam, x: SHAFT_X, y: layout.digFace.y + layout.digFace.h / 2 });
+    },
+    /** 段を 1 つ動かす（f > 1 で拡大、f < 1 で縮小）。 */
+    zoomBy(f) {
+      if (f === 1) return;
+      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1), { x: view.w / 2, y: view.h / 2 });
+    },
+    /** 登録した時点の状態でも 1 回呼ぶ（ミニマップの初期表示のため）。 */
+    onCameraChange(cb) {
+      camListeners.add(cb);
+      cb({ ...cam }, { ...view });
+      return () => camListeners.delete(cb);
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      offClick();
+      camListeners.clear();
+      app.ticker.remove(frame);
+      app.renderer.off("resize", onResize);
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      canvas.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("wheel", onWheel);
+      app.destroy({ removeView: true }, { children: true });
+      tex.destroy();
+    },
+  };
+}
