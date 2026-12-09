@@ -1,7 +1,13 @@
 import { BALANCE } from "../content";
 import type { Content, LayerDef, MachineDef } from "../content";
 import { collectEffects, mult } from "./effects";
-import { computeFlows, type GraphNode, type NodeStage, type ProductionGraph } from "./graph";
+import {
+  computeFlows,
+  type GraphNode,
+  type NodeFlow,
+  type NodeStage,
+  type ProductionGraph,
+} from "./graph";
 import type { GameState } from "./types";
 
 export interface LayerLine {
@@ -25,7 +31,19 @@ export interface Rates {
   lines: LayerLine[];
 }
 
-const LINE_STAGES = ["mine", "transport", "smelt"] as const;
+/** 1 つの工程の処理能力（個/秒）と、実際に流れている量（個/秒）。 */
+export interface StageFlow {
+  capacity: number;
+  flow: number;
+}
+export type LineStage = "mine" | "transport" | "smelt";
+/** 層ごとの工程の流れと、全層で共有する出荷。 */
+export interface StageFlows {
+  layers: Map<string, Record<LineStage, StageFlow>>;
+  ship: StageFlow;
+}
+
+const LINE_STAGES = ["mine", "transport", "smelt"] as const satisfies LineStage[];
 const SHIP_ID = "surface:ship";
 
 export function currentLayer(depth: number, c: Content): LayerDef {
@@ -126,6 +144,38 @@ export function buildGraph(s: GameState, c: Content, powerEfficiency: number): P
   return graphFrom(s, c, scanMachines(s, c, collectEffects(s, c), powerEfficiency).caps);
 }
 
+/** 出荷が詰まっているとき、各層のラインが実際に流せる割合（0..1）。 */
+function shipScaleOf(ship: NodeFlow | undefined): number {
+  return ship && ship.inflow > 0 ? (ship.ore + ship.ingot) / ship.inflow : 1;
+}
+
+/**
+ * 工程ごとの処理能力と実際の流量（機械の説明に出す）。Rates と同じグラフから求める。
+ * 採掘・運搬の「実際」は運搬で運ばれて出荷まで届く量、精錬の「実際」はインゴットにした量。
+ */
+export function stageFlows(s: GameState, c: Content): StageFlows {
+  const g = graphFrom(s, c, scanMachines(s, c, collectEffects(s, c)).caps);
+  const flows = computeFlows(g);
+  const cap = new Map(g.nodes.map((n) => [n.id, n.capacity]));
+  const ship = flows.get(SHIP_ID);
+  const scale = shipScaleOf(ship);
+  const layers: StageFlows["layers"] = new Map();
+  for (const l of reachedLayers(s, c)) {
+    const tr = flows.get(`${l.id}:transport`)!;
+    const sm = flows.get(`${l.id}:smelt`)!;
+    const moved = (tr.ore + tr.ingot) * scale;
+    layers.set(l.id, {
+      mine: { capacity: cap.get(`${l.id}:mine`) ?? 0, flow: moved },
+      transport: { capacity: cap.get(`${l.id}:transport`) ?? 0, flow: moved },
+      smelt: { capacity: cap.get(`${l.id}:smelt`) ?? 0, flow: sm.ingot * scale },
+    });
+  }
+  return {
+    layers,
+    ship: { capacity: cap.get(SHIP_ID) ?? 0, flow: ship ? ship.ore + ship.ingot : 0 },
+  };
+}
+
 export function computeRates(s: GameState, c: Content): Rates {
   const eff = collectEffects(s, c);
   const { gen, use, efficiency, caps, dig } = scanMachines(s, c, eff);
@@ -136,7 +186,7 @@ export function computeRates(s: GameState, c: Content): Rates {
 
   const ship = flows.get(SHIP_ID);
   const shipSaturated = !!ship && ship.utilization >= 0.999;
-  const shipScale = ship && ship.inflow > 0 ? (ship.ore + ship.ingot) / ship.inflow : 1;
+  const shipScale = shipScaleOf(ship);
 
   const lines: LayerLine[] = [];
   let moneyBase = 0;

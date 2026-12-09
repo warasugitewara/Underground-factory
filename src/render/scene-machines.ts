@@ -1,5 +1,5 @@
 // 機械：1 台ずつスプライトを持ち、コマ送りする。画面外は visible=false（カリング）。
-import { Container, Sprite, type Text } from "pixi.js";
+import { Container, Graphics, Sprite, type Text } from "pixi.js";
 import { slotSpriteName } from "../art/registry";
 import { t } from "../content/strings";
 import type { Content, MachineDef } from "../content/types";
@@ -22,12 +22,21 @@ export class Machines {
   private entries = new Map<number, Entry>();
   private defs: Map<string, MachineDef>;
   private overflowTexts: Text[] = [];
+  /** 説明を出している機械の枠。 */
+  private focusFrame = new Graphics();
+  private focusId: number | null = null;
 
   constructor(
     c: Content,
     private tex: SpriteTextures,
   ) {
     this.defs = new Map(c.machines.map((m) => [m.id, m]));
+    this.labels.addChild(this.focusFrame);
+  }
+
+  /** 説明を出している機械（null で枠を消す）。 */
+  setFocus(id: number | null): void {
+    this.focusId = id;
   }
 
   update(s: GameState, layout: WorldLayout, view: Rect, time: number): void {
@@ -61,6 +70,16 @@ export class Machines {
       if (seen.has(id)) continue;
       e.sprite.destroy();
       this.entries.delete(id);
+    }
+
+    const focus = this.focusId === null ? undefined : layout.slots.get(this.focusId);
+    const fg = this.focusFrame.clear();
+    if (focus) {
+      fg.rect(focus.x + 1, focus.y + 1, focus.w - 2, focus.h - 2).stroke({
+        width: 2,
+        color: 0xffd98a,
+        alpha: 0.85,
+      });
     }
 
     // 並べきれない分は「×N」

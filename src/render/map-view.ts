@@ -1,8 +1,18 @@
+import type { Stage } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import type { Rates } from "../core/rates";
 import type { FeverKind, FeverViewHint, GameState } from "../core/types";
 import type { Camera } from "./camera";
 import type { Rect, WorldLayout } from "./world";
+
+/** マップ上でカーソルを合わせた（タップした）機械。screen は画面（マップの canvas）座標。 */
+export interface MachineHover {
+  id: number;
+  type: string;
+  layer: string;
+  stage: Stage;
+  screen: { x: number; y: number };
+}
 
 export interface MapView {
   camera(): Camera;
@@ -15,6 +25,8 @@ export interface MapView {
    * cover は HUD に隠れている画面の端の幅（画面の px）。
    */
   viewHint(cover?: ScreenCover): FeverViewHint | null;
+  /** 機械の上にカーソルが来た／機械をタップした（null：離れた・ほかをタップ・マップを動かした）。 */
+  onMachineHover(cb: (info: MachineHover | null) => void): () => void;
   destroy(): void;
 }
 

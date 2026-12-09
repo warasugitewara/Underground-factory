@@ -53,6 +53,14 @@ const map: MapView = {
     return () => listeners.delete(cb);
   },
   viewHint: () => null,
+  // プレビューでは ?info を付けると、採掘ドリルの説明を出しておく
+  onMachineHover: (cb) => {
+    const m = s.machines.find((x) => x.type === "drill");
+    if (params.has("info") && m) {
+      cb({ id: m.id, type: m.type, layer: m.layer, stage: "mine", screen: { x: 420, y: 360 } });
+    }
+    return () => {};
+  },
   destroy: () => {},
 };
 

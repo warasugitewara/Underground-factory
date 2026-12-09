@@ -3,6 +3,7 @@
   import { t } from "../content";
   import CatWidget from "./CatWidget.svelte";
   import EffectChips from "./EffectChips.svelte";
+  import MachineInfo from "./MachineInfo.svelte";
   import MapControls from "./MapControls.svelte";
   import ResourceBar from "./ResourceBar.svelte";
   import ShopPanel from "./ShopPanel.svelte";
@@ -29,4 +30,5 @@
   <MapControls {hud} />
   <ShopPanel {hud} />
   <CatWidget {hud} />
+  <MachineInfo {hud} />
 </div>

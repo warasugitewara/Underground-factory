@@ -39,9 +39,15 @@ describe("camera", () => {
     expect(c.y).toBe(world.h - view.h / 2 / 4);
     expect(clampCamera({ x: 0, y: 0, zoom: 0.1 }, view, world).zoom).toBe(0.5);
   });
-  it("clampCamera centers when the world is smaller than the view", () => {
-    const c = clampCamera({ x: 0, y: 0, zoom: 0.5 }, { w: 4000, h: 600 }, world);
-    expect(c.x).toBe(world.w / 2);
+  it("clampCamera left-aligns a world narrower than the view (the shop floats on the right)", () => {
+    // 世界の左端が画面の左端。右に余る場所はショップの下になる
+    for (const x of [-1000, 0, 500, 99999]) {
+      const c = clampCamera({ x, y: 0, zoom: 0.5 }, { w: 4000, h: 600 }, world);
+      expect(c.x).toBe(4000 / 2 / 0.5);
+      expect(screenToWorld(c, { x: 0, y: 0 }, { w: 4000, h: 600 }).x).toBe(0);
+    }
+  });
+  it("clampCamera centers vertically when the world is shorter than the view", () => {
     const cy = clampCamera({ x: 0, y: 0, zoom: 0.5 }, { w: 800, h: 9000 }, world);
     expect(cy.y).toBe(world.h / 2);
   });

@@ -7,9 +7,17 @@ import {
   GROUND_Y,
   SURFACE_SPOTS,
   SURFACE_GRID,
+  CAT_HOUSE,
+  LAYER_STAGES,
+  ZONES,
+  WORLD_W,
+  TILE,
+  SLOT,
+  ROWS,
   depthToY,
   yToDepth,
   layoutWorld,
+  machineAt,
 } from "./world";
 
 const withMachines = (list: Array<[string, string]>, depth = 0) => {
@@ -29,7 +37,7 @@ describe("world layout", () => {
     expect(depthToY(CONTENT.layers[0]!.endDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
     expect(depthToY(CONTENT.layers[1]!.startDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
   });
-  it("machines get stable slots per layer and stage; overflow beyond 18", () => {
+  it("machines get stable slots per layer and stage; overflow beyond the zone's grid", () => {
     const L = CONTENT.layers[0]!.id;
     const a = layoutWorld(withMachines([["drill", L]]), CONTENT);
     const r1 = a.slots.get(1)!;
@@ -44,11 +52,12 @@ describe("world layout", () => {
     expect(b.slots.get(1)).toEqual(r1);
     expect(b.slots.get(2)).not.toEqual(b.slots.get(1));
     expect(b.slots.size).toBe(3);
+    const cap = ZONES.mine.cols * ROWS;
     const many = layoutWorld(
-      withMachines(Array.from({ length: 21 }, () => ["drill", L] as [string, string])),
+      withMachines(Array.from({ length: cap + 3 }, () => ["drill", L] as [string, string])),
       CONTENT,
     );
-    expect(many.slots.size).toBe(18);
+    expect(many.slots.size).toBe(cap);
     expect(many.overflow).toHaveLength(1);
     expect(many.overflow[0]).toMatchObject({ layer: L, stage: "mine", count: 3 });
     const lay = layoutWorld(withMachines([["drill", L]]), CONTENT);
@@ -76,8 +85,13 @@ describe("world layout", () => {
     expect(lay.slots.size).toBe(3);
     expect(lay.slots.get(1)!.y).toBeLessThan(SURFACE_H);
     expect(lay.slots.get(2)!.y).toBeLessThan(SURFACE_H);
-    expect(lay.slots.get(3)!.y).toBeLessThanOrEqual(lay.frontierY);
-    expect(lay.slots.get(3)!.x).toBeGreaterThanOrEqual(lay.digFace.x + lay.digFace.w);
+    // 掘削機は最前線の岩の上（縦穴の底の部屋）に立つ
+    const d = lay.slots.get(3)!;
+    expect(d.y + d.h).toBe(lay.digFace.y);
+    expect(d.x).toBeGreaterThanOrEqual(lay.digFace.x);
+    expect(d.x + d.w).toBeLessThanOrEqual(lay.digFace.x + lay.digFace.w);
+    expect(lay.digChamber.y + lay.digChamber.h).toBe(lay.digFace.y);
+    expect(d.y).toBeGreaterThanOrEqual(lay.digChamber.y);
   });
   it("a new game keeps the dig face, its chamber and the diggers underground", () => {
     const dig = CONTENT.machines.find((m) => m.stage === "dig")!;
@@ -90,6 +104,7 @@ describe("world layout", () => {
         CONTENT,
       );
       expect(lay.digFace.y, `depth ${depth}`).toBeGreaterThanOrEqual(SURFACE_H);
+      expect(lay.digChamber.y, `depth ${depth}`).toBeGreaterThanOrEqual(SURFACE_H);
       for (const r of lay.slots.values())
         expect(r.y, `depth ${depth}`).toBeGreaterThanOrEqual(SURFACE_H);
     }
@@ -109,7 +124,11 @@ describe("world layout", () => {
     }
     const c = lay.slots.get(6)!;
     expect(c.y + c.h).toBe(GROUND_Y);
-    expect(Math.abs(c.x - SURFACE_SPOTS.catHouse.x)).toBeLessThan(400);
+    expect(c.x).toBeGreaterThanOrEqual(CAT_HOUSE.x);
+    expect(c.x + c.w).toBeLessThanOrEqual(WORLD_W);
+    // 出荷のグリッドは猫小屋の区画の手前で終わる
+    const shipEnd = SURFACE_GRID.ship.x + SURFACE_GRID.ship.cols * SLOT;
+    expect(shipEnd).toBeLessThanOrEqual(CAT_HOUSE.x);
     // 1 列に収まらない分だけ 2 列目（上の段）へ
     const many = layoutWorld(
       withMachines(
@@ -150,6 +169,60 @@ describe("world layout", () => {
     expect(b.height).toBeGreaterThan(a.height);
     expect(b.height).toBe(b.frontierY + LAYER_H);
     expect(layoutWorld(withMachines([], 0), CONTENT).height).toBe(top + LAYER_H);
+  });
+  it("fits the 1280px desktop map area (left of the shop) at zoom 1, on the tile grid", () => {
+    // 1280 − ショップ 300 − 余白 16×2 − 拡大縮小の列 44 − 余白 = 約 900px
+    expect(WORLD_W).toBeLessThanOrEqual(900);
+    expect(WORLD_W % TILE).toBe(0);
+  });
+  it("lays the layer zones out left to right in flow order, inside the world", () => {
+    expect([...LAYER_STAGES]).toEqual(["mine", "transport", "smelt", "power"]);
+    let prev = -Infinity;
+    for (const st of LAYER_STAGES) {
+      const z = ZONES[st];
+      expect(z.x0).toBeGreaterThan(prev);
+      expect(z.x1 - z.x0).toBe(z.cols * SLOT);
+      prev = z.x1;
+    }
+    expect(ZONES.power.x1).toBeLessThanOrEqual(WORLD_W - 16);
+    // 最前線の岩（縦穴の真下）は採掘の区画より左
+    const lay = layoutWorld(withMachines([], 100), CONTENT);
+    expect(lay.digFace.x + lay.digFace.w).toBeLessThan(ZONES.mine.x0);
+    // 層の機械のグリッドは層の中に収まる
+    const L = CONTENT.layers[0]!.id;
+    const full = layoutWorld(
+      withMachines(Array.from({ length: 12 }, () => ["drill", L] as [string, string])),
+      CONTENT,
+    );
+    const layer = full.layers[0]!.rect;
+    for (const r of full.slots.values()) {
+      expect(r.y + r.h).toBeLessThanOrEqual(layer.y + layer.h);
+      expect(r.x + r.w).toBeLessThanOrEqual(ZONES.mine.x1);
+    }
+  });
+  it("finds the machine under a world point", () => {
+    const L = CONTENT.layers[0]!.id;
+    const s = withMachines([
+      ["drill", L],
+      ["belt", L],
+    ]);
+    const lay = layoutWorld(s, CONTENT);
+    const r = lay.slots.get(2)!;
+    expect(machineAt(lay, s, { x: r.x + r.w / 2, y: r.y + r.h / 2 })).toMatchObject({
+      id: 2,
+      type: "belt",
+      layer: L,
+    });
+    expect(machineAt(lay, s, { x: r.x, y: r.y })?.id).toBe(2);
+    expect(machineAt(lay, s, { x: r.x + r.w, y: r.y + r.h })).toBeNull();
+    expect(machineAt(lay, s, { x: -10, y: -10 })).toBeNull();
+    // 並べきれず「×N」にまとめた機械は、スロットが無いので当たらない
+    const many = withMachines(Array.from({ length: 14 }, () => ["drill", L] as [string, string]));
+    const ml = layoutWorld(many, CONTENT);
+    for (const r of ml.slots.values()) {
+      const hit = machineAt(ml, many, { x: r.x + 1, y: r.y + 1 });
+      expect(hit && ml.slots.has(hit.id)).toBe(true);
+    }
   });
   it("marks unreached layers locked", () => {
     const lay = layoutWorld(withMachines([], 60), CONTENT);

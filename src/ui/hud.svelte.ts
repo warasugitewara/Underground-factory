@@ -10,7 +10,7 @@ import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
 import type { NodeStage } from "../core/graph";
 import type { GameState } from "../core/types";
-import type { MapView } from "../render/map-view";
+import type { MachineHover, MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { exportFileName, importText, toShareText } from "../save/transfer";
 import { encode } from "../save/serialize";
@@ -402,6 +402,8 @@ export interface HudModel {
   readonly welcome: OfflineReport | null;
   readonly toasts: Toast[];
   readonly camera: CameraInfo | null;
+  /** マップでカーソルを合わせた（タップした）機械。説明のカードを出す。 */
+  readonly machineHover: MachineHover | null;
   /** 実時間（ms）。「N秒前」の表示に使う。 */
   readonly now: number;
   /** 幅768px未満（スマホ配置）。 */
@@ -428,6 +430,7 @@ class Hud implements HudModel {
   welcome: OfflineReport | null = $state.raw(null);
   toasts: Toast[] = $state.raw([]);
   camera: CameraInfo | null = $state.raw(null);
+  machineHover: MachineHover | null = $state.raw(null);
   now: number = $state(0);
   mobile: boolean = $state(false);
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
@@ -461,6 +464,9 @@ class Hud implements HudModel {
       game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
       map.onCameraChange((cam, v) => {
         this.camera = { y: cam.y, zoom: cam.zoom, viewH: v.h };
+      }),
+      map.onMachineHover((h) => {
+        this.machineHover = h;
       }),
     );
     if (typeof globalThis.matchMedia === "function") {
