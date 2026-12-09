@@ -1,6 +1,35 @@
 import { describe, expect, it } from "vite-plus/test";
+import { CONTENT } from "../content";
+import { newGame } from "../core/state";
+import { clampCamera } from "./camera";
 import { feverViewHint, uncovered } from "./map-view";
-import type { WorldLayout } from "./world";
+import { viewRect } from "./scene-logic";
+import { layoutWorld, type WorldLayout } from "./world";
+
+describe("fever hint on the real 896px world", () => {
+  it("never reaches under the shop and map controls, with the camera's right inset", () => {
+    const s = newGame(0);
+    s.depth = CONTENT.layers[1]!.startDepth + 30;
+    const lay = layoutWorld(s, CONTENT);
+    // PC の右は店と地図の操作に 376px 隠れる（main.ts の hudCover が測る幅）。カメラの余白は 384px
+    for (const view of [
+      { w: 1280, h: 800 },
+      { w: 1024, h: 768 },
+    ]) {
+      for (const x of [0, 1e9]) {
+        const world = { w: lay.width, h: lay.height };
+        const cam = clampCamera({ x, y: 500, zoom: 1 }, view, world, 384);
+        const cover = { top: 0, right: 376, bottom: 0, left: 0 };
+        const hint = feverViewHint(lay, uncovered(viewRect(cam, view), cover, 1));
+        expect(hint).not.toBeNull();
+        // 鉱脈の右端（世界 px）を画面に直すと、隠れている部分より左
+        const rightScreen = (hint!.u1 * lay.width - cam.x) * cam.zoom + view.w / 2;
+        expect(rightScreen).toBeLessThanOrEqual(view.w - 376);
+        expect(hint!.u0).toBeGreaterThanOrEqual(0);
+      }
+    }
+  });
+});
 
 const layout = (frontierY: number, unlocked: boolean[]): WorldLayout => ({
   width: 1000,

@@ -127,6 +127,18 @@ describe("machineInfo", () => {
     expect(machineInfo(s, CONTENT, { type: "belt", layer: "topsoil" })).toBeNull();
     expect(machineInfo(s, CONTENT, { type: "nope", layer: "topsoil" })).toBeNull();
   });
+
+  it("counts only the machines of this type in this layer (per-layer model)", () => {
+    const s = game(SECOND.startDepth + 1);
+    add(s, "drill", "topsoil", 4);
+    add(s, "drill", SECOND.id, 2);
+    expect(machineInfo(s, CONTENT, { type: "drill", layer: "topsoil" })!.count).toBe(
+      "この層に 4台",
+    );
+    expect(machineInfo(s, CONTENT, { type: "drill", layer: SECOND.id })!.count).toBe(
+      "この層に 2台",
+    );
+  });
 });
 
 describe("placeCard", () => {

@@ -1,6 +1,7 @@
 // マップの機械にカーソルを合わせた（タップした）ときの説明カードの中身と置き場所（純粋。DOM に触らない）。
 import { t } from "../content";
 import type { Content, Stage } from "../content";
+import { ownedCount } from "../core/actions";
 import { collectEffects, mult } from "../core/effects";
 import { formatJa } from "../core/numbers";
 import { computeRates, stageFlows, type StageFlow } from "../core/rates";
@@ -53,7 +54,8 @@ export function machineInfo(
 ): MachineInfoView | null {
   const def = c.machines.find((m) => m.id === target.type);
   if (!def) return null;
-  const n = s.machines.filter((m) => m.type === def.id && m.layer === target.layer).length;
+  // 台数は層ごと（値段もその層の台数で決まる：core/actions の machinePrice）
+  const n = ownedCount(s, def.id, target.layer);
   if (n === 0) return null;
 
   const rates = computeRates(s, c);
