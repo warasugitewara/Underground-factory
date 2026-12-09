@@ -340,7 +340,7 @@ describe("createHud start over (Ruling AB)", () => {
       expect(g.state.machines).toEqual([]);
       expect(g.state.balanceRev).toBe(BALANCE_REV);
       // 新しいゲームなので、案内も 1 段目から
-      expect(g.state.guide).toEqual({ step: 0, hidden: false, closeAt: 0 });
+      expect(g.state.guide).toEqual({ step: "dig", hidden: false, closeAt: 0 });
       expect(hud.view.guide?.line).toMatchObject({ kind: "step", index: 0 });
       expect(hud.welcome).toBeNull();
       expect(hud.resetConfirm).toBe(false);

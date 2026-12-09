@@ -51,11 +51,11 @@ export interface GameState {
   guide: GuideState;
 }
 /**
- * 案内の進み具合。step は今の段（GUIDE_STEPS の添字。GUIDE_END は締めの一行、GUIDE_FINISHED は終わり）。
+ * 案内の進み具合。step は今の段の id（GUIDE_STEPS の id。"closing" は締めの一行、"done" は終わり）。
  * hidden は×で隠した。closeAt は締めの一行を消す時刻。
  */
 export interface GuideState {
-  step: number;
+  step: string;
   hidden: boolean;
   closeAt: number;
 }

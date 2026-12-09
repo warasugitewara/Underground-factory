@@ -1,5 +1,5 @@
 import { BALANCE } from "../content/balance";
-import { newGuide } from "../core/guide";
+import { guideFromSave } from "../core/guide";
 import { BALANCE_REV, SAVE_VERSION, type GameState } from "../core/types";
 import { migrate } from "./migrations";
 
@@ -80,7 +80,7 @@ const NUMS = [
 const FEVER_KINDS = ["frenzy", "drillRush", "lucky"];
 
 const isGuide = (g: unknown): boolean =>
-  isObj(g) && isIdx(g.step) && typeof g.hidden === "boolean" && isNum(g.closeAt);
+  isObj(g) && isStr(g.step) && typeof g.hidden === "boolean" && isNum(g.closeAt);
 
 function hasNums(o: Obj, keys: readonly string[]): boolean {
   return keys.every((k) => isNum(o[k]));
@@ -98,8 +98,9 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
   if (isObj(raw.cat) && isNum(raw.now) && !isNum(raw.cat.nextFindAt)) {
     out.cat = { ...raw.cat, nextFindAt: raw.now + BALANCE.catFindIntervalMs[0] };
   }
-  // はじめての案内：無い（古いセーブ）・壊れていれば最初から。済んだ段は読み込んだあとに黙って済む
-  if (!isGuide(raw.guide)) out.guide = newGuide();
+  // はじめての案内：無い（古いセーブ）・壊れていれば最初から、公開前の添字は段の id へ。済んだ段は
+  // 読み込んだあとに黙って済む
+  out.guide = guideFromSave(raw.guide);
   return out;
 }
 

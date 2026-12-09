@@ -43,25 +43,60 @@ export const GUIDE_STEPS: readonly GuideStep[] = [
 ];
 
 /** すべて済んだ：締めの一行を出している。 */
-export const GUIDE_END = GUIDE_STEPS.length;
+export const GUIDE_END = "closing";
 /** 締めの一行も消えた（もう何も出さない）。 */
-export const GUIDE_FINISHED = GUIDE_END + 1;
+export const GUIDE_FINISHED = "done";
 /** 締めの一行を出しておく時間。 */
 export const GUIDE_CLOSING_MS = 8_000;
 
+const FIRST = GUIDE_STEPS[0]!.id;
+const LAST = GUIDE_STEPS.length; // 締めの一行の位置
+const FINISHED_AT = LAST + 1;
+
 export function newGuide(): GuideState {
-  return { step: 0, hidden: false, closeAt: 0 };
+  return { step: FIRST, hidden: false, closeAt: 0 };
+}
+
+/**
+ * 段の id を並びの位置に直す（締め＝段の数、終わり＝段の数＋1）。知らない id（あとの版で足した段など）は
+ * 最初から：読み込みや次の更新で、済んだ段は黙って飛ばされる。
+ */
+function position(step: string): number {
+  if (step === GUIDE_FINISHED) return FINISHED_AT;
+  if (step === GUIDE_END) return LAST;
+  const i = GUIDE_STEPS.findIndex((x) => x.id === step);
+  return i < 0 ? 0 : i;
+}
+function idAt(pos: number): string {
+  if (pos >= FINISHED_AT) return GUIDE_FINISHED;
+  if (pos >= LAST) return GUIDE_END;
+  return GUIDE_STEPS[Math.max(0, pos)]!.id;
+}
+
+/**
+ * セーブの欄を読む。公開前の版は段を添字（数）で書いていたので id に直す。形が違えば最初から。
+ */
+export function guideFromSave(raw: unknown): GuideState {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return newGuide();
+  const g = raw as Record<string, unknown>;
+  const { step, hidden, closeAt } = g;
+  if (typeof hidden !== "boolean" || typeof closeAt !== "number" || !Number.isFinite(closeAt))
+    return newGuide();
+  if (typeof step === "string" && step !== "") return { step, hidden, closeAt };
+  if (typeof step === "number" && Number.isInteger(step) && step >= 0)
+    return { step: idAt(step), hidden, closeAt };
+  return newGuide();
 }
 
 /** 済んだ段を飛ばして進める（戻らない）。進んだら true。 */
 function skipDone(s: GameState, c: Content): boolean {
   const g = s.guide;
-  let moved = false;
-  while (g.step < GUIDE_END && GUIDE_STEPS[g.step]!.done(s, c)) {
-    g.step++;
-    moved = true;
-  }
-  return moved;
+  const from = position(g.step);
+  let pos = from;
+  while (pos < LAST && GUIDE_STEPS[pos]!.done(s, c)) pos++;
+  if (pos === from) return false;
+  g.step = idAt(pos);
+  return true;
 }
 
 /**
@@ -70,9 +105,9 @@ function skipDone(s: GameState, c: Content): boolean {
  */
 export function updateGuide(s: GameState, c: Content): boolean {
   const g = s.guide;
-  if (g.step >= GUIDE_FINISHED) return false;
+  if (g.step === GUIDE_FINISHED) return false;
   let changed = false;
-  if (g.step < GUIDE_END && skipDone(s, c)) {
+  if (g.step !== GUIDE_END && skipDone(s, c)) {
     changed = true;
     if (g.step === GUIDE_END) g.closeAt = s.now + GUIDE_CLOSING_MS;
   }
@@ -85,16 +120,22 @@ export function updateGuide(s: GameState, c: Content): boolean {
 
 /**
  * 読み込んだとき：済んだ段は黙って済ませる。ぜんぶ済んでいたセーブ（締めの途中も）は何も出さない。
+ * 移転したことのあるセーブも何も出さない（移転は数字の記録と猫を残すので、機械が無くても初心者ではない。
+ * 案内より前のセーブを移転のあとで取っていても同じ）。
  */
 export function settleGuide(s: GameState, c: Content): void {
+  if (s.stats.relocations > 0 || s.blueprints.total > 0) {
+    finishGuide(s);
+    return;
+  }
   skipDone(s, c);
-  if (s.guide.step >= GUIDE_END) s.guide.step = GUIDE_FINISHED;
+  if (position(s.guide.step) >= LAST) finishGuide(s);
 }
 
 /** ×で隠す。締めの一行なら、そのまま終わりにする。 */
 export function hideGuide(s: GameState): void {
   s.guide.hidden = true;
-  if (s.guide.step >= GUIDE_END) s.guide.step = GUIDE_FINISHED;
+  if (position(s.guide.step) >= LAST) finishGuide(s);
 }
 
 /** 「ガイドを表示」で出し直す。 */
@@ -103,7 +144,7 @@ export function showGuide(s: GameState): void {
 }
 
 /** もう案内が無い（「ガイドを表示」を出しても意味がない）。 */
-export const guideFinished = (s: GameState): boolean => s.guide.step >= GUIDE_FINISHED;
+export const guideFinished = (s: GameState): boolean => s.guide.step === GUIDE_FINISHED;
 
 export function finishGuide(s: GameState): void {
   s.guide.step = GUIDE_FINISHED;
@@ -116,10 +157,10 @@ export type GuideLine =
 /** いま出す一行（隠している・終わったなら null）。 */
 export function guideLine(s: GameState): GuideLine | null {
   const g = s.guide;
-  if (g.hidden || g.step >= GUIDE_FINISHED) return null;
-  if (g.step >= GUIDE_END) return { kind: "closing" };
-  const step = GUIDE_STEPS[g.step]!;
-  return { kind: "step", index: g.step, total: GUIDE_STEPS.length, id: step.id };
+  const pos = position(g.step);
+  if (g.hidden || pos >= FINISHED_AT) return null;
+  if (pos >= LAST) return { kind: "closing" };
+  return { kind: "step", index: pos, total: GUIDE_STEPS.length, id: GUIDE_STEPS[pos]!.id };
 }
 
 /** いまの段の目印（無ければ none）。 */

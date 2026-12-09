@@ -6,6 +6,7 @@ import {
   GUIDE_END,
   GUIDE_FINISHED,
   GUIDE_STEPS,
+  guideFromSave,
   guideLine,
   guideTarget,
   hideGuide,
@@ -35,13 +36,14 @@ describe("first-play guide", () => {
       "bedrock",
       "smelter",
     ]);
-    expect(GUIDE_END).toBe(GUIDE_STEPS.length);
-    expect(GUIDE_FINISHED).toBe(GUIDE_END + 1);
+    // 進み具合は段の id で持つ（段を足したり並べ替えたりしても、セーブの意味が変わらない）
+    expect(GUIDE_END).toBe("closing");
+    expect(GUIDE_FINISHED).toBe("done");
   });
 
   it("a new game starts at step 1, shown", () => {
     const s = newGame(1_000);
-    expect(s.guide).toEqual({ step: 0, hidden: false, closeAt: 0 });
+    expect(s.guide).toEqual({ step: "dig", hidden: false, closeAt: 0 });
     expect(guideLine(s)).toEqual({ kind: "step", index: 0, total: GUIDE_STEPS.length, id: "dig" });
   });
 
@@ -59,9 +61,9 @@ describe("first-play guide", () => {
   it("names what to point at for each step", () => {
     const s = newGame(1_000);
     expect(guideTarget(s)).toEqual({ kind: "dig" });
-    s.guide.step = 1;
+    s.guide.step = "drill";
     expect(guideTarget(s)).toEqual({ kind: "machine", id: "drill" });
-    s.guide.step = 4;
+    s.guide.step = "feed";
     expect(guideTarget(s)).toEqual({ kind: "feed" });
     s.guide.hidden = true;
     expect(guideTarget(s)).toEqual({ kind: "none" });
@@ -136,6 +138,46 @@ describe("first-play guide", () => {
     s.guide = { step: GUIDE_END, hidden: false, closeAt: 9e15 };
     settleGuide(s, CONTENT);
     expect(s.guide.step).toBe(GUIDE_FINISHED);
+  });
+
+  it("an old save from a player who already relocated shows nothing (relocate keeps stats and cat)", () => {
+    const s = newGame(1_000);
+    s.stats.clicks = 500;
+    s.cat.lastFedAt = 900;
+    s.stats.relocations = 1;
+    s.blueprints.total = 3;
+    // 移転した直後で、機械はまだ無い
+    settleGuide(s, CONTENT);
+    expect(s.guide.step).toBe(GUIDE_FINISHED);
+    expect(guideLine(s)).toBeNull();
+  });
+
+  it("an unknown step id (from a later version) restarts and catches up", () => {
+    const s = newGame(1_000);
+    s.stats.clicks = 2;
+    s.guide.step = "teleporter";
+    settleGuide(s, CONTENT);
+    expect(guideLine(s)).toMatchObject({ id: "drill", index: 1 });
+  });
+
+  it("reads a stored guide: ids kept, the earlier numeric index converted, junk defaulted", () => {
+    expect(guideFromSave({ step: "belt", hidden: true, closeAt: 5 })).toEqual({
+      step: "belt",
+      hidden: true,
+      closeAt: 5,
+    });
+    // 公開前の版は段を添字で書いていた
+    expect(guideFromSave({ step: 2, hidden: false, closeAt: 0 })).toMatchObject({ step: "belt" });
+    expect(guideFromSave({ step: GUIDE_STEPS.length, hidden: false, closeAt: 7 })).toMatchObject({
+      step: GUIDE_END,
+    });
+    expect(guideFromSave({ step: GUIDE_STEPS.length + 1, hidden: true, closeAt: 0 })).toEqual({
+      step: GUIDE_FINISHED,
+      hidden: true,
+      closeAt: 0,
+    });
+    for (const junk of [undefined, null, "x", { step: -1, hidden: false }, { step: "dig" }, []])
+      expect(guideFromSave(junk)).toEqual({ step: "dig", hidden: false, closeAt: 0 });
   });
 
   it("can be hidden and shown again; hiding the closing line finishes it", () => {
