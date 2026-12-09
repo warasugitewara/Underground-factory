@@ -650,7 +650,7 @@ tests/e2e/smoke.spec.ts         Playwright
     constructor(o: { content: Content; state: GameState; rng?: Rng });
     readonly content: Content; state: GameState;
     rates(): Rates;                                  // 状態が変わるまでキャッシュ
-    advance(realNow: number): void;                  // 前回からの dt。dt > 5000 は applyOffline（'offline' を emit）、それ以外は 100ms 固定ステップの tick
+    advance(realNow: number): void;                  // 前回からの dt（初回は state.savedAt からの経過）。dt < 0 は 0。dt > 5000 は applyOffline（'offline' を emit）、それ以外は 100ms 固定ステップの tick
     click(): ClickResult; buyMachine(type: string, layer: string): boolean; buyUpgrade(id: string): boolean;
     levelMachine(type: string): boolean; buyCatUpgrade(id: string): boolean; buyBlueprintUpgrade(id: string): boolean;
     feedCat(): boolean; claimFever(): FeverKind | null; relocate(): number; replaceState(s: GameState): void;
@@ -692,7 +692,7 @@ tests/e2e/smoke.spec.ts         Playwright
 **Interfaces:**
 - Consumes: すべて
 
-- [ ] **Step 1: `main.ts`**：`navigator.storage?.persist?.()` → `loadBest()`（無ければ `newGame(Date.now())`）→ 読込時に `applyOffline(Date.now() - state.savedAt)` 相当を `Game` 経由で実行して WelcomeBack を出す → `createScene` → `createHud`（Svelte の `mount`）→ rAF で `game.advance(performance.timeOrigin + performance.now())` と描画 → `createAutosaver`（`BroadcastChannel('ugf')`、`tabId = crypto.randomUUID()`）、`visibilitychange`（hidden）と `pagehide` で `saveNow()`。
+- [ ] **Step 1: `main.ts`**：`navigator.storage?.persist?.()` → `loadBest()`（無ければ `newGame(Date.now())`）→ `new Game({ content: CONTENT, state })`（初回の `advance` が保存時刻からの経過をオフラインとして処理し、WelcomeBack が出る）→ `createScene` → `createHud`（Svelte の `mount`）→ rAF で `game.advance(performance.timeOrigin + performance.now())` と描画 → `createAutosaver`（`BroadcastChannel('ugf')`、`tabId = crypto.randomUUID()`）、`visibilitychange`（hidden）と `pagehide` で `saveNow()`。
 - [ ] **Step 2: 失敗する通しテスト** `tests/e2e/smoke.spec.ts`（`playwright.config.ts` は `webServer: { command: 'bunx vp build && bunx vp preview --port 4173', port: 4173 }`, `use.baseURL`）：
   ```ts
   test('boots in Japanese', async ({ page }) => { /* 「地下工場」と「自動セーブ」が見える */ });
