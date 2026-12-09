@@ -74,3 +74,14 @@ describe("effects", () => {
     expect(globalMultiplier(s, CONTENT)).toBeCloseTo(1 + 0.1 * 1.5);
   });
 });
+
+describe("expired fevers", () => {
+  it("a frenzy with endsAt <= now gives no x7", () => {
+    const s = newGame(1000);
+    s.cat.mood = 0;
+    s.fever.active = [{ kind: "frenzy", endsAt: 1000 }];
+    expect(globalMultiplier(s, CONTENT)).toBeCloseTo(1);
+    s.fever.active = [{ kind: "frenzy", endsAt: 1001 }];
+    expect(globalMultiplier(s, CONTENT)).toBeCloseTo(7);
+  });
+});

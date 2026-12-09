@@ -46,6 +46,7 @@ export function collectEffects(s: GameState, c: Content): Effect[] {
     });
   }
   for (const f of s.fever.active) {
+    if (f.endsAt <= s.now) continue;
     if (f.kind === "frenzy") out.push({ target: { kind: "global" }, mul: 7 });
     else if (f.kind === "drillRush") out.push({ target: { kind: "click" }, mul: 20 });
   }
