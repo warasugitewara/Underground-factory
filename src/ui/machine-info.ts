@@ -1,0 +1,147 @@
+// マップの機械にカーソルを合わせた（タップした）ときの説明カードの中身と置き場所（純粋。DOM に触らない）。
+import { t } from "../content";
+import type { Content, Stage } from "../content";
+import { collectEffects, mult } from "../core/effects";
+import { formatJa } from "../core/numbers";
+import { computeRates, stageFlows, type StageFlow } from "../core/rates";
+import type { GameState } from "../core/types";
+
+export interface InfoLine {
+  text: string;
+  tone?: "warn";
+}
+export interface MachineInfoView {
+  name: string;
+  desc: string;
+  /** 置いてある層の名前（地上・最前線も）。 */
+  place: string;
+  /** 「工程：採掘」 */
+  stage: string;
+  /** 何に作用しているか。 */
+  role: string;
+  /** 「この層に 3台」 */
+  count: string;
+  lines: InfoLine[];
+  /** この工程が層のボトルネックのときだけ。 */
+  bottleneck: string | null;
+}
+
+const LINE_STAGES: readonly Stage[] = ["mine", "transport", "smelt"];
+
+function placeName(layer: string, c: Content): string {
+  if (layer === "surface" || layer === "frontier") return t(`info.place.${layer}`);
+  const l = c.layers.find((x) => x.id === layer);
+  return l ? t(l.nameKey) : layer;
+}
+
+function countKey(layer: string): string {
+  if (layer === "surface" || layer === "frontier") return `info.count.${layer}`;
+  return "info.count.layer";
+}
+
+const flowText = (key: string, f: StageFlow) =>
+  t(key, { cap: formatJa(f.capacity), flow: formatJa(f.flow) });
+
+/** 倍率を短く（×1、×1.5、×2.25）。 */
+const mulText = (m: number) => String(Number(m.toFixed(2)));
+
+/** type の機械が layer に 1 台も無ければ null。 */
+export function machineInfo(
+  s: GameState,
+  c: Content,
+  target: { type: string; layer: string },
+): MachineInfoView | null {
+  const def = c.machines.find((m) => m.id === target.type);
+  if (!def) return null;
+  const n = s.machines.filter((m) => m.type === def.id && m.layer === target.layer).length;
+  if (n === 0) return null;
+
+  const rates = computeRates(s, c);
+  const flows = stageFlows(s, c);
+  const eff = collectEffects(s, c);
+  const lines: InfoLine[] = [];
+  let bottleneck: string | null = null;
+  const stageName = t(`stage.${def.stage}`);
+
+  if (LINE_STAGES.includes(def.stage)) {
+    const layer = flows.layers.get(target.layer);
+    const f = layer?.[def.stage as "mine" | "transport" | "smelt"];
+    if (f) lines.push({ text: flowText("info.flow", f) });
+    const line = rates.lines.find((l) => l.layer === target.layer);
+    if (line?.bottleneck === def.stage) bottleneck = t("info.bottleneck", { stage: stageName });
+    if (def.stage === "smelt" && line?.smeltShort && line.ingot > 0) {
+      lines.push({ text: t("info.smeltShort"), tone: "warn" });
+    }
+  } else if (def.stage === "ship") {
+    lines.push({ text: flowText("info.flow.ship", flows.ship) });
+    if (rates.lines.some((l) => l.bottleneck === "ship")) {
+      bottleneck = t("info.bottleneck.ship", { stage: stageName });
+    }
+  } else if (def.stage === "dig") {
+    lines.push({ text: t("info.dig", { m: formatJa(rates.digMetersPerSec) }) });
+  } else if (def.stage === "power") {
+    lines.push({
+      text: t("info.power.gen", { gen: formatJa(rates.powerGen), use: formatJa(rates.powerUse) }),
+    });
+  }
+
+  if (def.stage !== "power") {
+    if (def.powerUse > 0) {
+      const each = def.powerUse * mult(eff, { kind: "powerUse" });
+      lines.push({
+        text: t("info.power.use", { total: formatJa(each * n), each: formatJa(each) }),
+      });
+      if (rates.powerEfficiency < 1) {
+        lines.push({
+          text: t("info.power.short", { pct: Math.floor(rates.powerEfficiency * 100) }),
+          tone: "warn",
+        });
+      }
+    } else {
+      lines.push({ text: t("info.power.none") });
+    }
+  }
+
+  // 発電機の出力には機械ごとの倍率だけが掛かる（rates の powerStats と同じ）
+  const m =
+    mult(eff, { kind: "machine", id: def.id }) *
+    (def.stage === "power" ? 1 : mult(eff, { kind: "stage", stage: def.stage }));
+  if (def.stage !== "cat") lines.push({ text: t("info.effect", { mul: mulText(m) }) });
+
+  return {
+    name: t(def.nameKey),
+    desc: t(def.descKey),
+    place: placeName(target.layer, c),
+    stage: t("info.stage", { stage: stageName }),
+    role: t(`info.role.${def.stage}`),
+    count: t(countKey(target.layer), { n }),
+    lines,
+    bottleneck,
+  };
+}
+
+type Pt = { x: number; y: number };
+export interface Bounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** カードをポインタの右下に。はみ出すなら左／上へ返し、最後は bounds の中に収める。 */
+export function placeCard(
+  at: Pt,
+  size: { w: number; h: number },
+  b: Bounds,
+  gap = 16,
+): { left: number; top: number } {
+  let left = at.x + gap;
+  if (left + size.w > b.right) left = at.x - gap - size.w;
+  let top = at.y + gap;
+  if (top + size.h > b.bottom) top = at.y - gap - size.h;
+  const fit = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  return {
+    left: fit(left, b.left, b.right - size.w),
+    top: fit(top, b.top, b.bottom - size.h),
+  };
+}

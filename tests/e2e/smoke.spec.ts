@@ -126,6 +126,41 @@ test("buying a machine shows it on the map and in the shop count", async ({ page
   expect(await crop(page, after, slot)).not.toEqual(await crop(page, before, slot));
 });
 
+test("hovering a machine shows what it is and what it acts on", async ({ page }) => {
+  await boot(page);
+  // ドリルを 1 台置く（掘ってお金を貯めるのは別のテストで見ているので、ここでは直接）
+  await page.evaluate(() => {
+    const { game } = window.__ugf!;
+    game.state.money = 1000;
+    game.buyMachine("drill", "topsoil");
+  });
+  const card = page.getByTestId("machine-info");
+  await expect(card).toBeHidden();
+  const p = await page.evaluate(() => {
+    const u = window.__ugf!;
+    const m = u.game.state.machines.find((x) => x.type === "drill")!;
+    const r = u.layout().slots.get(m.id)!;
+    return u.toScreen({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  });
+  // PC の幅では、世界の幅がまるごとショップの左に収まる（横に動かさなくても機械が見える）
+  const shop = (await page.getByRole("complementary", { name: "ショップ" }).boundingBox())!;
+  expect(p.x).toBeLessThan(shop.x);
+  const right = await page.evaluate(
+    () => window.__ugf!.toScreen({ x: window.__ugf!.layout().width, y: 0 }).x,
+  );
+  expect(right).toBeLessThan(shop.x);
+
+  await page.mouse.move(p.x, p.y);
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("採掘ドリル");
+  await expect(card).toContainText("表土");
+  await expect(card).toContainText("この層の鉱石を掘る → 運搬へ");
+  await expect(card).toContainText("この層に 1台");
+  // 何も無い空へ動かすと消える
+  await page.mouse.move(p.x, 20);
+  await expect(card).toBeHidden();
+});
+
 test("reload keeps progress", async ({ page }) => {
   await boot(page);
   await digTimes(page, 6);
@@ -228,5 +263,29 @@ test.describe("on a phone", () => {
     expect(await money(page)).toBeGreaterThan(0);
     await expect(page.getByTestId("money")).not.toHaveText("0 G");
     await expect(canvas).not.toHaveAttribute("data-hint");
+  });
+
+  test("tapping a machine shows its card; tapping elsewhere hides it", async ({ page }) => {
+    await boot(page);
+    await page.evaluate(() => {
+      const { game } = window.__ugf!;
+      game.state.money = 1000;
+      game.buyMachine("drill", "topsoil");
+    });
+    const card = page.getByTestId("machine-info");
+    const p = await page.evaluate(() => {
+      const u = window.__ugf!;
+      const m = u.game.state.machines.find((x) => x.type === "drill")!;
+      const r = u.layout().slots.get(m.id)!;
+      return u.toScreen({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+    });
+    await page.touchscreen.tap(p.x, p.y);
+    // 指を離したあとも出たまま
+    await page.waitForTimeout(200);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("採掘ドリル");
+    // 機械の無いところ（広間の空き）をタップすると消える
+    await page.touchscreen.tap(p.x, p.y + 110);
+    await expect(card).toBeHidden();
   });
 });

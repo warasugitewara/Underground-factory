@@ -18,7 +18,7 @@ import {
   type Camera,
 } from "./camera";
 import { interpretWheel, PointerTracker, type Gesture } from "./input";
-import type { GameLike, MapView } from "./map-view";
+import type { GameLike, MachineHover, MapView } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
@@ -26,9 +26,9 @@ import { contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
-import { depthToY, layoutWorld, SHAFT_X, type WorldLayout } from "./world";
+import { depthToY, layoutWorld, machineAt, SHAFT_X, type WorldLayout } from "./world";
 
-export type { GameLike, MapView } from "./map-view";
+export type { GameLike, MachineHover, MapView } from "./map-view";
 
 type Pt = { x: number; y: number };
 type View = { w: number; h: number };
@@ -113,6 +113,17 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   let cam: Camera = clampCamera({ x: 0, y: layout.frontierY, zoom: 1 }, view, worldSize());
   const camListeners = new Set<(cam: Camera, view: View) => void>();
 
+  // ---- 機械の説明（ホバー・タップ） ----
+  const defs = new Map(c.machines.map((m) => [m.id, m]));
+  const hoverListeners = new Set<(h: MachineHover | null) => void>();
+  let hoverId: number | null = null;
+  const emitHover = (h: MachineHover | null) => {
+    if (!h && hoverId === null) return;
+    hoverId = h?.id ?? null;
+    machines.setFocus(hoverId);
+    for (const cb of hoverListeners) cb(h);
+  };
+
   const applyCamera = () => {
     world.scale.set(cam.zoom);
     world.position.set(
@@ -126,6 +137,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       clamped.x !== cam.x || clamped.y !== cam.y || clamped.zoom !== cam.zoom || force;
     cam = clamped;
     if (!changed) return;
+    // マップが動いたら、出している説明は位置がずれるので消す
+    emitHover(null);
     applyCamera();
     for (const cb of camListeners) cb({ ...cam }, { ...view });
   };
@@ -165,9 +178,19 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     if (r && typeof r === "object") showClick(r as ClickResult, tapAt ?? faceCenter());
   });
 
+  /** 画面の点の下の機械（「×N」にまとめた分は無し）。 */
+  const machineHit = (screen: Pt): MachineHover | null => {
+    const m = machineAt(layout, game.state, screenToWorld(cam, screen, view));
+    const def = m && defs.get(m.type);
+    if (!m || !def) return null;
+    return { id: m.id, type: m.type, layer: m.layer, stage: def.stage, screen };
+  };
+
   const tap = (screen: Pt) => {
     const w = screenToWorld(cam, screen, view);
     const spot = fever.hit(w);
+    // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
+    emitHover(spot || contains(layout.digFace, w) ? null : machineHit(screen));
     if (spot) {
       const kind = game.claimFever();
       if (kind) fx.float(t(`fever.${kind}`), spot, 0xffd98a, 20);
@@ -211,7 +234,16 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     const overFace = !!w && contains(layout.digFace, w);
     const over = overFace || (!!w && !!fever.hit(w));
     terrain.setHover(overFace);
-    canvas.style.cursor = over ? "pointer" : tracker.active > 0 ? "grabbing" : "grab";
+    // ドラッグ中は説明を出さない
+    const machine = p && !over && tracker.active === 0 ? machineHit(p) : null;
+    emitHover(machine);
+    canvas.style.cursor = over
+      ? "pointer"
+      : machine
+        ? "help"
+        : tracker.active > 0
+          ? "grabbing"
+          : "grab";
   };
 
   const onDown = (e: PointerEvent) => {
@@ -234,7 +266,10 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const onCancel = (e: PointerEvent) => {
     applyPointer(tracker.cancel(e.pointerId));
   };
-  const onLeave = () => updateHover(null);
+  // タッチでは指を離すと pointerleave が来るので、タップで出した説明を消さないようにマウスだけ
+  const onLeave = (e: PointerEvent) => {
+    if (e.pointerType === "mouse") updateHover(null);
+  };
   const onWheel = (e: WheelEvent) => {
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1;
@@ -330,11 +365,16 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       cb({ ...cam }, { ...view });
       return () => camListeners.delete(cb);
     },
+    onMachineHover(cb) {
+      hoverListeners.add(cb);
+      return () => hoverListeners.delete(cb);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       offClick();
       camListeners.clear();
+      hoverListeners.clear();
       app.ticker.remove(frame);
       app.renderer.off("resize", onResize);
       canvas.removeEventListener("pointerdown", onDown);

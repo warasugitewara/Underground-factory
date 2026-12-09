@@ -603,6 +603,78 @@
   color: var(--sub);
 }
 
+/* マップの機械の説明（ホバー・タップ）。ポインタの近くに出し、ポインタは受けない */
+.hud .hud-machine-info {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(290px, calc(100vw - 16px));
+  padding: 10px 12px;
+  background: #17140fee;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px #0009;
+  font-size: 12px;
+  z-index: 5;
+}
+.hud-machine-info p,
+.hud-machine-info ul {
+  margin: 0;
+}
+.hud-machine-info .head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hud-machine-info .name {
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--amber);
+}
+.hud-machine-info .place {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--row);
+  color: var(--text);
+  white-space: nowrap;
+}
+.hud-machine-info .desc {
+  margin-top: 2px;
+  color: var(--sub);
+}
+.hud-machine-info .role {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--amber-soft);
+}
+.hud-machine-info .stage {
+  color: var(--text);
+  font-weight: 700;
+}
+.hud-machine-info ul {
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+}
+.hud-machine-info li {
+  font-family: var(--num);
+}
+.hud-machine-info li.warn {
+  color: #ffb39c;
+}
+.hud-machine-info .bottleneck {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: #ffb39c;
+  font-weight: 700;
+}
+
 /* 上中央：おかえり・お知らせ */
 .hud .hud-top-center {
   align-self: stretch;

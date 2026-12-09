@@ -23,6 +23,7 @@ const stubMap = (): MapView => ({
   jumpToFrontier: vi.fn(),
   zoomBy: vi.fn(),
   onCameraChange: () => () => {},
+  onMachineHover: () => () => {},
   destroy: () => {},
 });
 

@@ -11,17 +11,28 @@ type Pt = { x: number; y: number };
 
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
-function clampAxis(c: number, viewLen: number, zoom: number, worldLen: number): number {
+/** 世界が画面より小さい軸は、start なら世界の端を画面の端にそろえ、そうでなければ中央に置く。 */
+function clampAxis(
+  c: number,
+  viewLen: number,
+  zoom: number,
+  worldLen: number,
+  start: boolean,
+): number {
   const half = viewLen / 2 / zoom;
-  if (half * 2 >= worldLen) return worldLen / 2;
+  if (half * 2 >= worldLen) return start ? half : worldLen / 2;
   return Math.min(worldLen - half, Math.max(half, c));
 }
 
+/**
+ * 画面が世界からはみ出さないようにする。世界が画面より狭いとき、横は左寄せ
+ * （ショップは右に浮かぶので、世界の左端を画面の左端に）、縦は中央。
+ */
 export function clampCamera(cam: Camera, view: View, world: { w: number; h: number }): Camera {
   const zoom = clampZoom(cam.zoom);
   return {
-    x: clampAxis(cam.x, view.w, zoom, world.w),
-    y: clampAxis(cam.y, view.h, zoom, world.h),
+    x: clampAxis(cam.x, view.w, zoom, world.w, true),
+    y: clampAxis(cam.y, view.h, zoom, world.h, false),
     zoom,
   };
 }
