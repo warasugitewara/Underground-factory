@@ -1,4 +1,5 @@
 import { BALANCE } from "../content";
+import { newGuide } from "./guide";
 import { BALANCE_REV, SAVE_VERSION, type GameState } from "./types";
 
 /** 新規ゲーム。nextMachineId は 1 から採番する。cat.lastFedAt = 0 は「未給餌」を表す。 */
@@ -29,5 +30,6 @@ export function newGame(now: number): GameState {
     fever: { nextSpawnAt: now + 180_000, spot: null, active: [] },
     stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
     balanceRev: BALANCE_REV,
+    guide: newGuide(),
   };
 }

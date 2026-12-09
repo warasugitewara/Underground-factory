@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { BALANCE, CONTENT } from "../content";
 import { Game, seededRng } from "../core/game";
+import { GUIDE_FINISHED, guideLine } from "../core/guide";
 import { newGame } from "../core/state";
 import { BALANCE_REV, SAVE_VERSION } from "../core/types";
 import { decode as decodeV1 } from "./__fixtures__/v1-decoder";
@@ -42,6 +43,7 @@ describe("save compatibility with the first published version (r3)", () => {
     expect(old.state.machines).toEqual(s.machines);
     // 古いページから見ても、新しい欄は残ったまま（そのまま書き戻しても消えない）
     expect((old.state.cat as unknown as { nextFindAt: number }).nextFindAt).toBe(s.cat.nextFindAt);
+    expect((old.state as unknown as { guide: unknown }).guide).toEqual(s.guide);
   });
 
   it("loads a real v1 save (written by 7559537) with its progress intact", () => {
@@ -64,8 +66,13 @@ describe("save compatibility with the first published version (r3)", () => {
     // 版1になかった欄は、セーブの時計から決める
     expect(s.cat.nextFindAt).toBe(raw.now + BALANCE.catFindIntervalMs[0]);
     expect(s.version).toBe(SAVE_VERSION);
+    // 案内の欄は無かった → 最初から。ただし遊び込んだセーブなので、読み込むと黙って済む（何も出さない）
+    expect(raw.guide).toBeUndefined();
+    expect(s.guide).toEqual({ step: 0, hidden: false, closeAt: 0 });
     // その状態でゲームが動く
     const g = new Game({ content: CONTENT, state: s, rng: seededRng(1) });
+    expect(g.state.guide.step).toBe(GUIDE_FINISHED);
+    expect(guideLine(g.state)).toBeNull();
     g.advance(raw.now + 10_000);
     expect(Number.isFinite(g.state.money)).toBe(true);
   });
@@ -127,5 +134,26 @@ describe("save compatibility with the first published version (r3)", () => {
     // 印は古いページを通っても消えない
     const old = decodeV1(encode(newGame(1), 1));
     expect(old.ok && (old.state as unknown as { balanceRev: number }).balanceRev).toBe(BALANCE_REV);
+  });
+
+  it("keeps the guide's progress and defaults a missing or broken one", () => {
+    const s = newGame(10);
+    s.guide = { step: 3, hidden: true, closeAt: 0 };
+    const back = decode(encode(s, 10));
+    expect(back.ok && back.state.guide).toEqual({ step: 3, hidden: true, closeAt: 0 });
+    for (const broken of [undefined, null, "x", { step: -1, hidden: false }, { step: 1 }]) {
+      const raw = newGame(20) as unknown as Record<string, unknown>;
+      raw.guide = broken;
+      const data = JSON.stringify(raw);
+      const text = JSON.stringify({
+        app: "underground-factory",
+        v: 1,
+        savedAt: 20,
+        sum: checksum(data),
+        data,
+      });
+      const r = decode(text);
+      expect(r.ok && r.state.guide).toEqual({ step: 0, hidden: false, closeAt: 0 });
+    }
   });
 });

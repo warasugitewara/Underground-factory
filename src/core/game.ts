@@ -3,6 +3,7 @@ import * as actions from "./actions";
 import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
 import { claimFever } from "./fever";
+import { settleGuide, updateGuide } from "./guide";
 import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { computeRates, type Rates } from "./rates";
@@ -54,6 +55,8 @@ export class Game {
     this.content = o.content;
     this.state = o.state;
     this.rng = o.rng ?? seededRng(o.state.now);
+    // 読み込んだセーブの済んだ段は、お知らせを出さずに済ませる
+    settleGuide(this.state, this.content);
   }
 
   /** 状態が変わるまで同じオブジェクトを返す。 */
@@ -77,6 +80,7 @@ export class Game {
       this.pendingMs = 0;
       const report = applyOffline(s, this.content, dt);
       this.offlineReport = report;
+      updateGuide(s, this.content);
       this.touch();
       for (const id of report.newLayers) this.emit("layerUnlocked", id);
       this.emit("offline", report);
@@ -97,6 +101,7 @@ export class Game {
       if (ev.catPoints > 0) this.emit("catPoints", ev.catPoints);
     }
     if (ticks > 0) {
+      updateGuide(s, this.content);
       // セーブ本体は savedAt を書き換えないので、ここで「最後に進めた時刻」を持たせる。
       // 次回起動時の初回 advance はここからの経過をオフラインとして扱う。
       s.savedAt = s.now;
@@ -107,6 +112,7 @@ export class Game {
 
   click(): ClickResult {
     const r = actions.click(this.state, this.content);
+    updateGuide(this.state, this.content);
     this.touch();
     for (const id of r.newLayers) this.emit("layerUnlocked", id);
     this.emit("click", r);
@@ -191,6 +197,7 @@ export class Game {
       for (const f of s.fever.active) f.endsAt += delta;
     }
     s.savedAt = s.now;
+    settleGuide(s, this.content);
     this.offlineReport = null;
     this.state = s;
     this.pendingMs = 0;
@@ -222,6 +229,7 @@ export class Game {
 
   private mutate(changed: boolean): boolean {
     if (changed) {
+      updateGuide(this.state, this.content);
       this.touch();
       this.emit("change");
     }
