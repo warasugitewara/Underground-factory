@@ -1,5 +1,12 @@
+import { BALANCE } from "../content/balance";
 import { SAVE_VERSION, type GameState } from "../core/types";
 import { migrate } from "./migrations";
+
+/**
+ * 読める版の上限。版2は短いあいだだけ書いていた、版1と同じ形（cat.nextFindAt 入り）のもの。
+ * 版1として読む。
+ */
+export const NEWEST_READABLE_VERSION = 2;
 
 export interface Envelope {
   app: "underground-factory";
@@ -7,7 +14,7 @@ export interface Envelope {
   savedAt: number;
   sum: string;
   data: string;
-  /** 書いたタブの識別子（版2から。無い古いセーブも読める）。 */
+  /** 書いたタブの識別子（無い古いセーブも読める。古いページは無視する）。 */
   tab?: string;
 }
 
@@ -74,6 +81,19 @@ function hasNums(o: Obj, keys: readonly string[]): boolean {
   return keys.every((k) => isNum(o[k]));
 }
 
+/**
+ * 最初の版のあとで足した欄を、無ければ既定値で埋める（古いセーブも、壊れた値も、捨てずに読む）。
+ * 形がおかしいものは触らず、isGameState に任せる。
+ */
+function withDefaults(raw: unknown): unknown {
+  if (!isObj(raw)) return raw;
+  const out: Obj = { ...raw, version: SAVE_VERSION };
+  if (isObj(raw.cat) && isNum(raw.now) && !isNum(raw.cat.nextFindAt)) {
+    out.cat = { ...raw.cat, nextFindAt: raw.now + BALANCE.catFindIntervalMs[0] };
+  }
+  return out;
+}
+
 /** 必須キーと型を検証する。成功すれば GameState として安全に扱える。 */
 function isGameState(x: unknown): x is GameState {
   if (!isObj(x)) return false;
@@ -120,7 +140,7 @@ export function decode(text: string): DecodeResult {
   if (!isObj(env)) return fail("parse");
   if (env.app !== "underground-factory") return fail("app");
   if (!isNum(env.v) || !Number.isInteger(env.v) || env.v < 1) return fail("version");
-  if (env.v > SAVE_VERSION) return fail("version");
+  if (env.v > NEWEST_READABLE_VERSION) return fail("version");
   if (!isStr(env.data) || !isStr(env.sum)) return fail("parse");
   if (!isNum(env.savedAt)) return fail("parse");
   if (checksum(env.data) !== env.sum) return fail("checksum");
@@ -132,7 +152,7 @@ export function decode(text: string): DecodeResult {
   }
   let migrated: unknown;
   try {
-    migrated = migrate(raw, env.v, SAVE_VERSION);
+    migrated = withDefaults(migrate(raw, Math.min(env.v, SAVE_VERSION), SAVE_VERSION));
   } catch {
     return fail("shape");
   }

@@ -54,4 +54,8 @@ export interface FeverViewHint {
   /** 出してはいけない箱（最前線の岩とその上の部屋など）。層の中の割合。 */
   avoid?: Array<{ layer: string; u0: number; u1: number; v0: number; v1: number }>;
 }
-export const SAVE_VERSION = 2;
+/**
+ * セーブの版。新しい欄（cat.nextFindAt など）は decode が既定値で埋めるので、版は上げない
+ * （キャッシュに残った古いページが、新しいセーブを「新しすぎる」と捨てないように）。
+ */
+export const SAVE_VERSION = 1;

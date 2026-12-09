@@ -1,15 +1,9 @@
-import { BALANCE } from "../content/balance";
-
-/** v → v+1 の変換。 */
+/**
+ * v → v+1 の変換。いまは空。欄を足すだけなら版を上げずに serialize の withDefaults で埋める
+ * （古いページが新しいセーブを読めるように）。形を変えるときだけここに足す。
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const migrations: Record<number, (raw: any) => any> = {
-  // 版2：猫が何かを見つけてくる予定（cat.nextFindAt）を足す。セーブの時計から最短の間隔で。
-  1: (raw) => ({
-    ...raw,
-    version: 2,
-    cat: { ...raw.cat, nextFindAt: raw.now + BALANCE.catFindIntervalMs[0] },
-  }),
-};
+export const migrations: Record<number, (raw: any) => any> = {};
 
 /** fromVersion から順に現行版まで変換する。変換関数が無い版はそのまま通す。 */
 export function migrate(

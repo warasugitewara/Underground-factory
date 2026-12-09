@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { checksum, decode, encode } from "./serialize";
+import { NEWEST_READABLE_VERSION, checksum, decode, encode } from "./serialize";
 import { BALANCE } from "../content";
 import { migrate } from "./migrations";
 import { newGame } from "../core/state";
@@ -24,7 +24,7 @@ describe("serialize", () => {
 
   it("rejects a newer save version", () => {
     const env = JSON.parse(encode(newGame(1), 1));
-    env.v = SAVE_VERSION + 1;
+    env.v = NEWEST_READABLE_VERSION + 1;
     expect(decode(JSON.stringify(env))).toEqual({ ok: false, reason: "version" });
   });
 
@@ -55,7 +55,6 @@ describe("serialize", () => {
       mk((o) => (o.stats = [])),
       mk((o) => (o.machines = [{ id: -1, type: "a", layer: "surface", slot: 0 }])),
       mk((o) => (o.machines = [{ id: 1, type: "a", layer: "surface", slot: 1.5 }])),
-      mk((o) => ((o.cat as Record<string, unknown>).nextFindAt = "x")),
     ];
     for (const c of cases) expect(decode(c)).toEqual({ ok: false, reason: "shape" });
   });
