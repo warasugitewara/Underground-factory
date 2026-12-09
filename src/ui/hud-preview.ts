@@ -26,7 +26,8 @@ for (let i = 0; i < 5; i++) game.buyMachine("smelter", "bedrock");
 for (let i = 0; i < 3; i++) game.buyMachine("gen-coal", "bedrock");
 for (let i = 0; i < 4; i++) game.buyMachine("ship-depot", "surface");
 for (let i = 0; i < 3; i++) game.buyMachine("digger", "frontier");
-game.buyUpgrade("drill-1");
+for (const id of ["drill-1", "belt-1", "power-1", "global-1", "click-1"]) game.buyUpgrade(id);
+s.machineLevels.drill = 5;
 s.money = 8920;
 s.cat.mood = 82;
 

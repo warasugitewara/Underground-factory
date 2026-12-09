@@ -93,20 +93,34 @@
   text-decoration: none;
 }
 
-/* 左上：資源 */
-.hud-resources {
+/* 左上：資源とチップ。右端はマップ操作の手前まで（ショップの下に潜らない） */
+.hud .hud-topleft {
   position: absolute;
   left: 16px;
   top: 16px;
+  right: calc(16px + 300px + 16px + 44px + 16px);
   display: flex;
-  gap: 14px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud-topleft > * {
+  pointer-events: auto;
+}
+.hud-resources {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  row-gap: 2px;
   align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 8px 16px;
   background: var(--ground-a);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: 22px;
   white-space: nowrap;
-  max-width: calc(100vw - 32px - 300px - 16px - 60px);
 }
 .hud-resources .title {
   font-family: var(--num);
@@ -152,9 +166,6 @@
 
 /* 効果チップ */
 .hud-chips {
-  position: absolute;
-  left: 16px;
-  top: 66px;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -162,7 +173,21 @@
   padding: 0;
   list-style: none;
   font-size: 12px;
-  max-width: calc(100vw - 32px - 300px - 16px - 60px);
+  max-width: 100%;
+}
+.hud-chips li[title] {
+  cursor: help;
+}
+/* 1024px 前後のPC：タイトルとお金の毎秒を外して詰める */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .hud-resources {
+    column-gap: 10px;
+    padding: 8px 12px;
+  }
+  .hud-resources .title,
+  .hud-resources .money .sub {
+    display: none;
+  }
 }
 .hud-chips li {
   padding: 3px 10px;
@@ -358,10 +383,11 @@
   font-size: 13px;
   white-space: nowrap;
 }
+/* 買えない：文字は補助色（4.5:1 以上）のまま、枠を点線・背景なしで示す */
 .hud-row .price:disabled {
   background: transparent;
-  border-color: var(--line);
-  color: #8f8370;
+  border: 1px dashed #5a4a38;
+  color: var(--sub);
 }
 .hud-locked {
   padding: 10px;
@@ -573,18 +599,16 @@
 }
 
 /* 上中央：おかえり・お知らせ */
-.hud-top-center {
-  position: absolute;
-  left: calc((100vw - 332px - 60px) / 2);
-  transform: translateX(-50%);
-  top: 110px;
+.hud .hud-top-center {
+  align-self: stretch;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 8px;
   pointer-events: none;
 }
-.hud-top-center > * {
+.hud .hud-top-center > * {
   pointer-events: auto;
 }
 .hud-welcome {
@@ -625,11 +649,15 @@
   .hud:has(.hud-save.other-tab) {
     --sheet-tabs: 136px;
   }
-  .hud-resources {
+  .hud .hud-topleft {
     left: 0;
     right: 0;
     top: 0;
-    max-width: none;
+    gap: 6px;
+  }
+  .hud-resources {
+    width: 100%;
+    flex-wrap: nowrap;
     gap: 10px;
     padding: 6px 10px;
     border-radius: 0;
@@ -650,8 +678,7 @@
     font-size: 17px;
   }
   .hud-chips {
-    left: 8px;
-    top: 42px;
+    margin-left: 8px;
     max-width: calc(100vw - 70px);
     font-size: 11px;
   }
@@ -709,10 +736,8 @@
     flex-direction: column;
     align-items: stretch;
   }
-  .hud-top-center {
-    left: 50%;
-    top: 112px;
-    width: calc(100vw - 16px);
+  .hud .hud-top-center {
+    margin: 6px 8px 0;
   }
   .hud-welcome {
     flex-wrap: wrap;

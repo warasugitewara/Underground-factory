@@ -210,6 +210,48 @@ describe("Game actions", () => {
     expect(changes).toHaveLength(1);
   });
 
+  it("replaceState rebases an old import to now, so it earns no offline time", () => {
+    const NOW = 1_800_000_000_000; // 実時刻ほどの大きさ
+    const game = new Game({ content: CONTENT, state: newGame(NOW), rng });
+    game.advance(NOW);
+    game.advance(NOW + 2_000);
+    const oldNow = NOW - 30 * 86_400_000; // 30日前に書き出したセーブ
+    const next = newGame(oldNow);
+    next.cat.lastFedAt = oldNow - 60_000;
+    next.fever.nextSpawnAt = oldNow + 1_000_000;
+    next.fever.spot = { layer: FIRST.id, u: 0.5, v: 0.5, expiresAt: oldNow + 5_000 };
+    next.fever.active = [{ kind: "frenzy", endsAt: oldNow + 30_000 }];
+    const offline = record(game, "offline");
+    game.replaceState(next);
+    const s = game.state;
+    expect(s.now).toBe(NOW + 2_000);
+    expect(s.savedAt).toBe(s.now);
+    expect(s.now - s.cat.lastFedAt).toBe(60_000); // クールダウンの残りは変わらない
+    expect(s.fever.nextSpawnAt - s.now).toBe(1_000_000);
+    expect(s.fever.spot!.expiresAt - s.now).toBe(5_000);
+    expect(s.fever.active[0]!.endsAt - s.now).toBe(30_000);
+    game.advance(NOW + 2_100);
+    expect(offline).toHaveLength(0);
+    expect(s.stats.playMs).toBe(100);
+  });
+
+  it("replaceState keeps 'never fed' as never fed", () => {
+    const game = make();
+    game.advance(T0 + 50);
+    const next = newGame(T0 - 1e9);
+    game.replaceState(next);
+    expect(game.state.cat.lastFedAt).toBe(0);
+  });
+
+  it("keeps the last offline report until taken", () => {
+    const game = make();
+    game.advance(T0);
+    game.advance(T0 + 600_000); // 誰も 'offline' を聞いていない
+    const r = game.takeOfflineReport();
+    expect(r?.elapsedMs).toBe(600_000);
+    expect(game.takeOfflineReport()).toBeNull();
+  });
+
   it("on() returns an unsubscribe function and accepts any event name", () => {
     const game = make();
     const got: unknown[] = [];

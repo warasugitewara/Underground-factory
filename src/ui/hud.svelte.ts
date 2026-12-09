@@ -1,5 +1,5 @@
 import { BALANCE, t } from "../content";
-import type { Content, Placement, Unlock } from "../content";
+import type { Content, Effect, EffectTarget, Placement, Unlock } from "../content";
 import { machineCost, machineLevelCost, ownedCount } from "../core/actions";
 import { canFeed } from "../core/cat";
 import { isUnlocked, unlockedLayers } from "../core/dig";
@@ -22,12 +22,16 @@ const WELCOME_MIN_MS = 60_000;
 const TOAST_MS = 4_000;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
+/** 効果チップはこれ以上並べず、残りを「+N」にまとめる。 */
+const MAX_CHIPS = 8;
 
 export type ChipTone = "amber" | "teal" | "warn" | "fever";
 export interface Chip {
   key: string;
   label: string;
   tone: ChipTone;
+  /** まとめたチップ（「+N」）の中身。 */
+  title?: string;
 }
 export interface ShopRow {
   id: string;
@@ -83,7 +87,6 @@ export function clock(ms: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-const pct = (mul: number) => Math.round((mul - 1) * 100);
 /** 整数で数えるもの（個数・価格・ポイント）。100未満でも小数を出さない。 */
 export function formatCount(n: number): string {
   return n < 100 ? String(Math.max(0, Math.floor(n))) : formatJa(n);
@@ -118,7 +121,44 @@ function lockedPreview<T extends { id: string; unlock?: Unlock }>(
     .map((d) => ({ id: d.id, text: lockText(d.unlock, c) }));
 }
 
-function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
+/** 買って得た永続効果（アップグレード・猫の強化・設計図アップグレード・機械レベル）。 */
+function purchasedEffects(s: GameState, c: Content): Effect[] {
+  const out: Effect[] = [];
+  const own = (ids: string[], defs: { id: string; effects: Effect[] }[]) => {
+    for (const id of ids) out.push(...(defs.find((d) => d.id === id)?.effects ?? []));
+  };
+  own(s.upgrades, c.upgrades);
+  own(s.cat.upgrades, c.catUpgrades);
+  own(s.blueprints.upgrades, c.blueprintUpgrades);
+  for (const [id, lvl] of Object.entries(s.machineLevels)) {
+    if (lvl > 0) out.push({ target: { kind: "machine", id }, mul: 1 + 0.01 * lvl });
+  }
+  return out;
+}
+
+function targetKey(tg: EffectTarget): string {
+  if (tg.kind === "machine") return `machine:${tg.id}`;
+  if (tg.kind === "stage") return `stage:${tg.stage}`;
+  return tg.kind;
+}
+
+function targetName(tg: EffectTarget, c: Content): string {
+  if (tg.kind === "machine") {
+    const def = c.machines.find((m) => m.id === tg.id);
+    return def ? t(def.nameKey) : tg.id;
+  }
+  if (tg.kind === "stage") return t("ui.target.stage", { stage: t(`stage.${tg.stage}`) });
+  return t(`ui.target.${tg.kind}`);
+}
+
+/** 倍率を「+25%」「×2.5」「−10%」で表す。 */
+function mulLabel(name: string, m: number): string {
+  if (m < 1) return t("ui.chip.down", { name, pct: Math.round((1 - m) * 100) });
+  if (m >= 2) return t("ui.chip.times", { name, mul: Number(m.toFixed(2)) });
+  return t("ui.chip.up", { name, pct: Math.round((m - 1) * 100) });
+}
+
+export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
   const eff = collectEffects(s, c);
   const out: Chip[] = [];
   for (const f of s.fever.active) {
@@ -133,6 +173,7 @@ function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
     });
   }
   if (isCatHappy(s)) {
+    // 猫ボーナスの強化（catBonus）はここに含めて出す
     const bonus = BALANCE.catBonusPct * mult(eff, { kind: "catBonus" });
     out.push({
       key: "cat",
@@ -147,9 +188,23 @@ function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
       tone: "warn",
     });
   }
-  const pu = mult(eff, { kind: "powerUse" });
-  if (pu < 1)
-    out.push({ key: "powerSave", label: t("ui.chip.powerSave", { pct: -pct(pu) }), tone: "teal" });
+  // 買った効果を、対象ごとに倍率をまとめて1枚ずつ
+  const byTarget = new Map<string, { target: EffectTarget; mul: number }>();
+  for (const e of purchasedEffects(s, c)) {
+    if (e.target.kind === "catBonus") continue;
+    const k = targetKey(e.target);
+    const cur = byTarget.get(k);
+    if (cur) cur.mul *= e.mul;
+    else byTarget.set(k, { target: e.target, mul: e.mul });
+  }
+  for (const [k, { target, mul: m }] of byTarget) {
+    if (Math.abs(m - 1) < 1e-9) continue;
+    out.push({
+      key: k,
+      label: mulLabel(targetName(target, c), m),
+      tone: target.kind === "powerUse" ? "teal" : "amber",
+    });
+  }
   if (s.blueprints.total > 0) {
     out.push({
       key: "bp",
@@ -164,7 +219,16 @@ function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
       tone: "amber",
     });
   }
-  return out;
+  if (out.length <= MAX_CHIPS) return out;
+  const shown = out.slice(0, MAX_CHIPS - 1);
+  const rest = out.slice(MAX_CHIPS - 1);
+  shown.push({
+    key: "more",
+    label: t("ui.chip.more", { n: rest.length }),
+    tone: "amber",
+    title: rest.map((x) => x.label).join("\n"),
+  });
+  return shown;
 }
 
 /** ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。 */
@@ -356,11 +420,10 @@ class Hud implements HudModel {
     private readonly getSaveStatus: () => SaveStatus | null,
   ) {
     this.refresh();
+    // HUD より先に advance されていても「おかえり」を出す
+    this.showWelcome(game.takeOfflineReport());
     this.offs.push(
-      game.on("offline", (p) => {
-        const rep = p as OfflineReport;
-        if (rep.elapsedMs >= WELCOME_MIN_MS && rep.appliedMs > 0) this.welcome = rep;
-      }),
+      game.on("offline", () => this.showWelcome(game.takeOfflineReport())),
       game.on("layerUnlocked", (id) => {
         const l = game.content.layers.find((x) => x.id === id);
         if (l) this.toast(t("ui.layerUnlocked", { layer: t(l.nameKey) }));
@@ -398,6 +461,10 @@ class Hud implements HudModel {
     const r = f(this.game);
     this.refresh();
     return r;
+  }
+
+  private showWelcome(rep: OfflineReport | null): void {
+    if (rep && rep.elapsedMs >= WELCOME_MIN_MS && rep.appliedMs > 0) this.welcome = rep;
   }
 
   dismissWelcome(): void {

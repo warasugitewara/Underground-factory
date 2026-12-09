@@ -9,7 +9,13 @@
 {#if chips.length > 0}
   <ul class="hud-chips" aria-label={t("ui.effects")}>
     {#each chips as chip (chip.key)}
-      <li class={chip.tone}>{chip.label}</li>
+      <li
+        class={chip.tone}
+        title={chip.title}
+        aria-label={chip.title ? `${chip.label}: ${chip.title}` : undefined}
+      >
+        {chip.label}
+      </li>
     {/each}
   </ul>
 {/if}
