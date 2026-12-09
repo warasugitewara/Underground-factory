@@ -52,12 +52,13 @@ const map: MapView = {
     listeners.add(cb);
     return () => listeners.delete(cb);
   },
+  viewHint: () => null,
   destroy: () => {},
 };
 
 const status: SaveStatus = { kind: "ok", at: now - 12_000 };
 const params = new URLSearchParams(location.search);
-const hud = createHud(game, map, { saveNow: () => {} }, () =>
+const hud = createHud(game, map, { saveNow: () => {}, snapshotNow: () => {} }, () =>
   params.has("otherTab") ? { kind: "otherTab" } : status,
 );
 mount(Hud, { target: document.getElementById("app")!, props: { hud } });

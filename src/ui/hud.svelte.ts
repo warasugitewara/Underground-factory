@@ -1,7 +1,7 @@
 import { BALANCE, t } from "../content";
 import type { Content, Effect, EffectTarget, Placement, Unlock } from "../content";
-import { machineCost, machineLevelCost, ownedCount } from "../core/actions";
-import { canFeed } from "../core/cat";
+import { machineLevelCost, machinePrice, ownedCount } from "../core/actions";
+import { canFeed, feedsToNextPoint } from "../core/cat";
 import { isUnlocked, unlockedLayers } from "../core/dig";
 import { collectEffects, isCatHappy, mult } from "../core/effects";
 import type { Game } from "../core/game";
@@ -64,9 +64,14 @@ export interface HudView {
   catHappy: boolean;
   canFeed: boolean;
   feedCooldownMs: number;
+  /** 次の猫ポイントまでの進み（0..1）と、あと何回の餌か。 */
+  catPointProgress: number;
+  feedsToNextPoint: number;
   chips: Chip[];
   layers: { id: string; name: string }[];
   lines: LineView[];
+  /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
+  placeLayer: string;
   machines: ShopRow[];
   machinesLocked: LockedRow[];
   upgrades: ShopRow[];
@@ -231,12 +236,17 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
   return shown;
 }
 
-/** ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。 */
-export function buildView(game: Game): HudView {
+/**
+ * ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。
+ * placeLayer は機械を置く層（解放済みでなければ、いちばん深い解放済みの層）。
+ */
+export function buildView(game: Game, placeLayer?: string | null): HudView {
   const s = game.state;
   const c = game.content;
   const r = game.rates();
   const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
+  const open = unlockedLayers(s, c);
+  const place = open.some((l) => l.id === placeLayer) ? placeLayer! : (open.at(-1)?.id ?? "");
 
   let orePerSec = 0;
   for (const l of r.lines) orePerSec += l.ore + l.ingot;
@@ -244,12 +254,13 @@ export function buildView(game: Game): HudView {
   const machines: ShopRow[] = c.machines
     .filter((d) => isUnlocked(d.unlock, s))
     .map((d) => {
-      const cost = machineCost(d, ownedCount(s, d.id));
+      const where = d.placement === "layer" ? place : d.placement;
+      const cost = machinePrice(s, c, d, where);
       return {
         id: d.id,
         name: t(d.nameKey),
         desc: t(d.descKey),
-        count: ownedCount(s, d.id),
+        count: ownedCount(s, d.id, d.placement === "layer" ? place : undefined),
         costText: money(cost),
         affordable: s.money >= cost,
         placement: d.placement,
@@ -317,8 +328,11 @@ export function buildView(game: Game): HudView {
     catHappy: isCatHappy(s),
     canFeed: canFeed(s),
     feedCooldownMs: canFeed(s) ? 0 : BALANCE.catFeedCooldownMs - fedAgo,
+    catPointProgress: Math.max(0, Math.min(1, s.cat.pointProgress)),
+    feedsToNextPoint: feedsToNextPoint(s, c),
     chips: chips(s, c, r.powerEfficiency),
-    layers: unlockedLayers(s, c).map((l) => ({ id: l.id, name: t(l.nameKey) })),
+    layers: open.map((l) => ({ id: l.id, name: t(l.nameKey) })),
+    placeLayer: place,
     lines: r.lines.map((l) => ({
       layer: l.layer,
       name: layerName.get(l.layer) ?? l.layer,
@@ -371,6 +385,11 @@ export interface CameraInfo {
   viewH: number;
 }
 export type ImportOutcome = { ok: true } | { ok: false; message: string };
+/** HUD が使う保存の操作。 */
+export interface HudSaver {
+  saveNow(): void;
+  snapshotNow(): void;
+}
 
 export interface HudModel {
   readonly game: Game;
@@ -378,7 +397,7 @@ export interface HudModel {
   /** 10Hz で作り直すスナップショット。 */
   readonly view: HudView;
   readonly saveStatus: SaveStatus | null;
-  /** 保存の操作をしてよいか（別のタブで開かれていたら false）。 */
+  /** 保存の操作をしてよいか（別のタブで開かれていたら false。書き出しはいつでもできる）。 */
   readonly canSave: boolean;
   readonly welcome: OfflineReport | null;
   readonly toasts: Toast[];
@@ -388,6 +407,10 @@ export interface HudModel {
   /** 幅768px未満（スマホ配置）。 */
   readonly mobile: boolean;
   refresh(): void;
+  /** 機械を置く層を選ぶ（値段と台数の表示もその層のものになる）。 */
+  setPlaceLayer(id: string): void;
+  /** 移転する（前にスナップショットを取る）。得た設計図の枚数を返す。 */
+  relocate(): number;
   /** ゲームを操作して、すぐに表示を更新する。 */
   act<T>(f: (g: Game) => T): T;
   dismissWelcome(): void;
@@ -412,11 +435,12 @@ class Hud implements HudModel {
   private readonly offs: (() => void)[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
   private nextToast = 1;
+  private placeLayer: string | null = null;
 
   constructor(
     readonly game: Game,
     readonly map: MapView,
-    private readonly saver: { saveNow(): void },
+    private readonly saver: HudSaver,
     private readonly getSaveStatus: () => SaveStatus | null,
   ) {
     this.refresh();
@@ -432,6 +456,9 @@ class Hud implements HudModel {
         const a = game.content.achievements.find((x) => x.id === id);
         if (a) this.toast(t("ui.achievementGot", { name: t(a.nameKey) }));
       }),
+      game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
+      game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
+      game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
       map.onCameraChange((cam, v) => {
         this.camera = { y: cam.y, zoom: cam.zoom, viewH: v.h };
       }),
@@ -450,11 +477,25 @@ class Hud implements HudModel {
 
   refresh(): void {
     this.now = Date.now();
-    this.view = buildView(this.game);
+    this.view = buildView(this.game, this.placeLayer);
     this.saveStatus = this.getSaveStatus();
     if (this.toasts.some((x) => x.until <= this.now)) {
       this.toasts = this.toasts.filter((x) => x.until > this.now);
     }
+  }
+
+  setPlaceLayer(id: string): void {
+    this.placeLayer = id;
+    this.refresh();
+  }
+
+  relocate(): number {
+    // 移転の前の工場をスナップショットに残す（戻したくなったとき用）
+    this.saver.snapshotNow();
+    const n = this.act((g) => g.relocate());
+    // 移転後の工場を本体に書く（スナップショットのほうが新しいまま残らないように）
+    if (n > 0) this.saver.saveNow();
+    return n;
   }
 
   act<T>(f: (g: Game) => T): T {
@@ -502,6 +543,8 @@ class Hud implements HudModel {
         message: t("ui.import.error", { reason: t(`ui.import.reason.${r.reason}`) }),
       };
     }
+    // 読み込む前の状態をスナップショットに残す
+    this.saver.snapshotNow();
     this.game.replaceState(r.state);
     this.saver.saveNow();
     this.refresh();
@@ -519,7 +562,7 @@ class Hud implements HudModel {
 export function createHud(
   game: Game,
   map: MapView,
-  saver: { saveNow(): void },
+  saver: HudSaver,
   getSaveStatus: () => SaveStatus | null,
 ): HudModel {
   return new Hud(game, map, saver, getSaveStatus);

@@ -95,12 +95,32 @@ describe("applyOffline", () => {
   });
   it("digs by digMetersPerSec x sec within one layer (single hardness division)", () => {
     const s = withLine();
-    s.depth = 60; // bedrock, hardness 4
+    s.depth = 60; // 岩盤
+    const hardness = CONTENT.layers.find((l) => l.id === "bedrock")!.hardness;
     s.money = 1e9;
     for (let i = 0; i < 5; i++) buyMachine(s, CONTENT, "digger", "frontier");
     const r = computeRates(s, CONTENT);
     applyOffline(s, CONTENT, 10_000);
     expect(s.depth - 60).toBeCloseTo(r.digMetersPerSec * 10, 6);
-    expect(r.digMetersPerSec).toBeCloseTo(r.digPower / 4, 9);
+    expect(r.digMetersPerSec).toBeCloseTo(r.digPower / hardness, 9);
+  });
+  it("the cat finds nothing while away; its schedule waits for the player", () => {
+    const s = withLine();
+    s.cat.mood = 100;
+    s.cat.nextFindAt = 60_000;
+    const r = applyOffline(s, CONTENT, 2 * H);
+    expect(s.money).toBeCloseTo(r.money, 6);
+    expect(s.cat.nextFindAt).toBe(60_000 + 2 * H);
+  });
+  it("an auto feeder keeps feeding while away and its feeds earn cat points", () => {
+    const s = withLine();
+    s.machines.push({ id: 99, type: "auto-feeder", layer: "surface", slot: 0 });
+    s.cat.lastFedAt = 0;
+    const r = applyOffline(s, CONTENT, H);
+    // 1時間で餌6回（0, 10, …, 50分）＝ 1.5点分 ＋ 機嫌が良いときの時間の分（1/4点）
+    expect(r.catPoints).toBe(1);
+    expect(s.cat.points).toBe(1);
+    expect(s.cat.pointProgress).toBeCloseTo(6 * 0.25 + 0.25 - 1, 9);
+    expect(s.cat.lastFedAt).toBe(50 * 60_000);
   });
 });

@@ -35,10 +35,21 @@ export interface GameState {
     pointProgress: number;
     lastFedAt: number;
     upgrades: string[];
+    /** 次に猫が何かを見つけてくる時刻（機嫌が良いときだけ見つける）。 */
+    nextFindAt: number;
   };
   blueprints: { total: number; unspent: number; upgrades: string[] };
   achievements: string[];
   fever: { nextSpawnAt: number; spot: FeverSpot | null; active: ActiveFever[] };
   stats: { clicks: number; relocations: number; feversClaimed: number; playMs: number };
 }
-export const SAVE_VERSION = 1;
+/**
+ * 鉱脈を出す場所の目安：いま画面に見えていて、もう掘った範囲。
+ * u は横（ワールドの幅に対する 0..1）、v は層ごとの縦（層の中の 0..1）。
+ */
+export interface FeverViewHint {
+  u0: number;
+  u1: number;
+  layers: Array<{ layer: string; v0: number; v1: number }>;
+}
+export const SAVE_VERSION = 2;

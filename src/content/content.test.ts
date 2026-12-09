@@ -36,11 +36,18 @@ describe("content integrity", () => {
     c.layers.slice(0, -1).forEach((l, i) => expect(l.endDepth).toBe(c.layers[i + 1]?.startDepth));
     expect(c.layers.at(-1)?.endDepth).toBe(Infinity);
   });
-  it("layer values grow roughly x8-x15 per layer", () => {
+  it("deeper layers: ore worth x6-x9, machines cost more than that, rock is harder", () => {
+    expect(c.layers[0]?.costMul).toBe(1);
     for (let i = 1; i < c.layers.length; i++) {
-      const r = (c.layers[i]?.oreValue ?? 0) / (c.layers[i - 1]?.oreValue ?? 1);
-      expect(r).toBeGreaterThanOrEqual(8);
-      expect(r).toBeLessThanOrEqual(15);
+      const prev = c.layers[i - 1]!;
+      const cur = c.layers[i]!;
+      const value = cur.oreValue / prev.oreValue;
+      expect(value).toBeGreaterThanOrEqual(6);
+      expect(value).toBeLessThanOrEqual(9);
+      expect(cur.ingotValue).toBe(cur.oreValue * 3);
+      // 置き場の値段の伸びが売値の伸びより大きい（深い層の機械ほど元を取るのに時間がかかる）
+      expect(cur.costMul / prev.costMul).toBeGreaterThan(value);
+      expect(cur.hardness).toBeGreaterThan(prev.hardness);
     }
   });
   it("every nameKey/descKey/oreKey exists in ja", () => {

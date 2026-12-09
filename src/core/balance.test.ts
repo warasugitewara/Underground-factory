@@ -1,153 +1,116 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
-import type { MachineDef } from "../content";
-import { buyMachine, click, machineCost, ownedCount } from "./actions";
-import { isUnlocked, unlockedLayers } from "./dig";
-import { newGame } from "./state";
-import { buildGraph, computeRates } from "./rates";
-import { tick } from "./tick";
-import type { GameState } from "./types";
+import { BOT_CPS, runBot, type BotRun } from "./balance-bot";
+import { pendingBlueprints } from "./prestige";
+import { computeRates, type Rates } from "./rates";
 
-const STEP = 100;
-const CLICKS_PER_SEC = 5;
-/** 掘削 1 m/s を お金 何G/s 相当とみなすか（買い物の評価用）。 */
-const DIG_WEIGHT = 10;
+const MIN = 60_000;
+const HOUR = 60 * MIN;
 
-function rng() {
-  return 0.5;
-}
-
-function placementFor(def: MachineDef, s: GameState): string {
-  return def.placement === "layer" ? unlockedLayers(s, CONTENT).at(-1)!.id : def.placement;
-}
-
-function candidates(s: GameState): MachineDef[] {
-  return CONTENT.machines.filter(
-    (d) =>
-      d.stage !== "cat" &&
-      isUnlocked(d.unlock, s) &&
-      machineCost(d, ownedCount(s, d.id)) <= s.money,
-  );
-}
-
-function score(s: GameState) {
-  const r = computeRates(s, CONTENT);
-  return r.moneyPerSec + DIG_WEIGHT * r.digMetersPerSec;
-}
-
-/**
- * 買い手：買える機械のうち「費用あたりの伸び」(Δ(お金/s + DIG_WEIGHT×掘削m/s) / 費用) が最大のものを買う。
- * どれを買っても伸びが 0 のときは、深い層のライン（採掘・運搬・出荷）で一番容量の小さい工程の
- * 一番安い機械か、掘削機の安い方を目標にして、買えるまで貯める。
- */
-function buyStep(s: GameState): MachineDef | null {
-  const base = score(s);
-  let best: { def: MachineDef; ratio: number } | null = null;
-  for (const def of candidates(s)) {
-    const trial = structuredClone(s);
-    if (!buyMachine(trial, CONTENT, def.id, placementFor(def, s))) continue;
-    const cost = machineCost(def, ownedCount(s, def.id));
-    const ratio = (score(trial) - base) / cost;
-    if (ratio > 1e-12 && (!best || ratio > best.ratio)) best = { def, ratio };
-  }
-  let target: MachineDef | null = best?.def ?? null;
-  if (!target) {
-    const layer = unlockedLayers(s, CONTENT).at(-1)!.id;
-    const g = buildGraph(s, CONTENT, 1);
-    const cap = (stage: string) =>
-      g.nodes.find((n) => n.stage === stage && (stage === "ship" || n.layer === layer))!.capacity;
-    const stages = ["mine", "transport", "ship"].sort((a, b) => cap(a) - cap(b));
-    const unlocked = CONTENT.machines.filter((d) => d.stage !== "cat" && isUnlocked(d.unlock, s));
-    const cheapest = (stage: string) =>
-      unlocked
-        .filter((d) => d.stage === stage)
-        .sort(
-          (a, b) => machineCost(a, ownedCount(s, a.id)) - machineCost(b, ownedCount(s, b.id)),
-        )[0];
-    const options = [cheapest(stages[0]!), cheapest("dig")].filter(Boolean) as MachineDef[];
-    options.sort(
-      (a, b) => machineCost(a, ownedCount(s, a.id)) - machineCost(b, ownedCount(s, b.id)),
-    );
-    const t = options[0];
-    if (t && machineCost(t, ownedCount(s, t.id)) <= s.money) target = t;
-  }
-  if (target) buyMachine(s, CONTENT, target.id, placementFor(target, s));
-  return target;
-}
-
-interface BotResult {
-  s: GameState;
-  firstMachineAt: number;
-  firstIncomeAt: number;
-  atBedrock: {
-    machineDig: number;
-    clickDig: number;
-    machineMoney: number;
-    clickMoney: number;
-  } | null;
-}
-
-function runBot(clickUntilMs: number, maxMs: number): BotResult {
-  const s = newGame(0);
-  let clickAcc = 0;
-  let firstMachineAt = -1;
+describe("balance: the first minutes (5 clicks/s, 100ms ticks)", () => {
   let firstIncomeAt = -1;
-  let atBedrock: BotResult["atBedrock"] = null;
-  let lastTopsoil: ReturnType<typeof computeRates> | null = null;
-  while (s.now < maxMs) {
-    if (s.now < clickUntilMs) {
-      clickAcc += (CLICKS_PER_SEC * STEP) / 1000;
-      while (clickAcc >= 1) {
-        click(s, CONTENT);
-        clickAcc -= 1;
-      }
-    }
-    // 1ティックに複数台買えるよう、買えなくなるまで繰り返す
-    for (let i = 0; i < 20 && buyStep(s); i++) {
-      if (firstMachineAt < 0) firstMachineAt = s.now;
-    }
-    tick(s, CONTENT, STEP, rng);
-    const r = computeRates(s, CONTENT);
-    if (firstIncomeAt < 0 && r.moneyPerSec > 0) firstIncomeAt = s.now;
-    if (s.depth < 50) lastTopsoil = r;
-    else {
-      // 岩盤に入る直前（表土）のレートで比べる
-      const r = lastTopsoil!;
-      atBedrock = {
-        machineDig: r.digPower,
-        clickDig: r.clickPower * CLICKS_PER_SEC,
-        machineMoney: r.moneyPerSec,
-        clickMoney: r.clickMoney * CLICKS_PER_SEC,
-      };
-      break;
-    }
-  }
-  return { s, firstMachineAt, firstIncomeAt, atBedrock };
-}
+  let lastTopsoil: Rates | null = null;
+  const watch = (r: BotRun) => {
+    const rates = computeRates(r.s, CONTENT);
+    if (firstIncomeAt < 0 && rates.moneyPerSec > 0) firstIncomeAt = r.s.now;
+    if (r.s.depth < 50) lastTopsoil = rates;
+    return r.s.depth >= 50;
+  };
+  const active = runBot(CONTENT, {
+    activeMs: 20 * MIN,
+    offlineMs: 0,
+    maxMs: 20 * MIN,
+    stepMs: 100,
+    stopWhen: watch,
+  });
 
-describe("balance (sensible bot, 5 clicks/s)", () => {
-  const active = runBot(Infinity, 20 * 60_000);
   it("first machine is affordable within 60s", () => {
     expect(active.firstMachineAt).toBeGreaterThanOrEqual(0);
     expect(active.firstMachineAt).toBeLessThanOrEqual(60_000);
   });
   it("first complete topsoil line earns within 3 minutes", () => {
-    expect(active.firstIncomeAt).toBeGreaterThan(0);
-    expect(active.firstIncomeAt).toBeLessThanOrEqual(180_000);
+    expect(firstIncomeAt).toBeGreaterThan(0);
+    expect(firstIncomeAt).toBeLessThanOrEqual(3 * MIN);
   });
   it("reaches bedrock (50m) between 5 and 15 minutes", () => {
     expect(active.s.depth).toBeGreaterThanOrEqual(50);
-    expect(active.s.now).toBeGreaterThanOrEqual(5 * 60_000);
-    expect(active.s.now).toBeLessThanOrEqual(15 * 60_000);
+    expect(active.s.now).toBeGreaterThanOrEqual(5 * MIN);
+    expect(active.s.now).toBeLessThanOrEqual(15 * MIN);
   });
   it("machines out-dig and out-earn clicking by the time bedrock is reached", () => {
-    const b = active.atBedrock!;
-    expect(b.machineDig).toBeGreaterThan(b.clickDig);
-    expect(b.machineMoney).toBeGreaterThan(b.clickMoney);
+    // 岩盤に入る直前（表土）のレートで比べる
+    const r = lastTopsoil!;
+    expect(r.digPower).toBeGreaterThan(r.clickPower * BOT_CPS);
+    expect(r.moneyPerSec).toBeGreaterThan(r.clickMoney * BOT_CPS);
   });
   it("an idle bot (clicks only the first 120s) reaches bedrock within 30 minutes", () => {
-    const idle = runBot(120_000, 30 * 60_000);
+    const idle = runBot(CONTENT, {
+      activeMs: 30 * MIN,
+      offlineMs: 0,
+      maxMs: 30 * MIN,
+      clickUntilMs: 120_000,
+      stopWhen: (r) => r.s.depth >= 50,
+    });
     expect(idle.s.depth).toBeGreaterThanOrEqual(50);
-    expect(idle.s.now).toBeLessThanOrEqual(30 * 60_000);
+    expect(idle.s.now).toBeLessThanOrEqual(30 * MIN);
+  });
+});
+
+describe("balance: active play without breaks", () => {
+  const run = runBot(CONTENT, {
+    activeMs: 5 * HOUR,
+    offlineMs: 0,
+    maxMs: 5 * HOUR,
+    stopWhen: (r) => !!r.layerAt.iron,
+  });
+  it("the iron layer (150m) takes about an hour of active play or more, but not all day", () => {
+    expect(run.layerAt.iron).toBeDefined();
+    expect(run.layerAt.iron!.active).toBeGreaterThanOrEqual(60 * MIN);
+  });
+});
+
+describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
+  const run = runBot(CONTENT, {
+    activeMs: 30 * MIN,
+    offlineMs: 8 * HOUR,
+    maxMs: 72 * HOUR,
+    stepMs: 2_000,
+  });
+  const at = (id: string) => run.layerAt[id]?.at ?? Infinity;
+
+  it("iron is not reached within the first session", () => {
+    expect(at("iron")).toBeGreaterThan(30 * MIN);
+  });
+  it("each later layer takes at least one more session-and-night", () => {
+    const ids = CONTENT.layers.map((l) => l.id);
+    for (let i = 2; i < ids.length; i++) {
+      expect(at(ids[i]!) - at(ids[i - 1]!), ids[i]).toBeGreaterThanOrEqual(8 * HOUR);
+    }
+  });
+  it("the ancient ruins (1200m) take about two days or more, but are reached within three", () => {
+    expect(at("ruins")).toBeGreaterThanOrEqual(48 * HOUR);
+    expect(at("ruins")).toBeLessThanOrEqual(run.s.now);
+  });
+  it("the first relocation is worth a blueprint after one to three days", () => {
+    expect(run.blueprintAt).not.toBeNull();
+    expect(run.blueprintAt!.at).toBeGreaterThanOrEqual(24 * HOUR);
+    expect(run.blueprintAt!.at).toBeLessThanOrEqual(72 * HOUR);
+  });
+  it("relocating after about three days buys only a small part of the blueprint upgrades", () => {
+    const pending = pendingBlueprints(run.s);
+    const costs = CONTENT.blueprintUpgrades.map((u) => u.cost).sort((a, b) => a - b);
+    const total = costs.reduce((a, b) => a + b, 0);
+    expect(pending).toBeGreaterThanOrEqual(1);
+    expect(pending).toBeLessThan(0.2 * total);
+    // 安いものから買っても1〜2個まで
+    let left = pending;
+    let bought = 0;
+    for (const cost of costs) {
+      if (cost > left) break;
+      left -= cost;
+      bought++;
+    }
+    expect(bought).toBeGreaterThanOrEqual(1);
+    expect(bought).toBeLessThanOrEqual(2);
   });
 });

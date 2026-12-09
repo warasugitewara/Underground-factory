@@ -7,10 +7,12 @@ export interface Envelope {
   savedAt: number;
   sum: string;
   data: string;
+  /** 書いたタブの識別子（版2から。無い古いセーブも読める）。 */
+  tab?: string;
 }
 
 /** FNV-1a 32bit（UTF-16 コードユニット単位）を16進8桁で返す。 */
-function fnv1a(s: string): string {
+export function checksum(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -19,20 +21,29 @@ function fnv1a(s: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-export function encode(s: GameState, savedAt: number): string {
+/** セーブの文字列を作る。tab は書いたタブ（別のタブとの書き合いを見分けるため）。 */
+export function encode(s: GameState, savedAt: number, tab?: string): string {
   const data = JSON.stringify(s);
   const env: Envelope = {
     app: "underground-factory",
     v: SAVE_VERSION,
     savedAt,
-    sum: fnv1a(data),
+    sum: checksum(data),
     data,
   };
+  if (tab !== undefined) env.tab = tab;
   return JSON.stringify(env);
 }
 
 export type DecodeResult =
-  | { ok: true; state: GameState }
+  | {
+      ok: true;
+      state: GameState;
+      /** セーブした時刻（封筒の savedAt）。 */
+      savedAt: number;
+      /** 書いたタブ（古いセーブや書き出しでは null）。 */
+      tab: string | null;
+    }
   | { ok: false; reason: "parse" | "app" | "checksum" | "version" | "shape" };
 
 const fail = (reason: "parse" | "app" | "checksum" | "version" | "shape"): DecodeResult => ({
@@ -77,7 +88,7 @@ function isGameState(x: unknown): x is GameState {
   const cat = x.cat;
   if (
     !isObj(cat) ||
-    !hasNums(cat, ["mood", "points", "pointProgress", "lastFedAt"]) ||
+    !hasNums(cat, ["mood", "points", "pointProgress", "lastFedAt", "nextFindAt"]) ||
     !strArr(cat.upgrades)
   )
     return false;
@@ -111,7 +122,8 @@ export function decode(text: string): DecodeResult {
   if (!isNum(env.v) || !Number.isInteger(env.v) || env.v < 1) return fail("version");
   if (env.v > SAVE_VERSION) return fail("version");
   if (!isStr(env.data) || !isStr(env.sum)) return fail("parse");
-  if (fnv1a(env.data) !== env.sum) return fail("checksum");
+  if (!isNum(env.savedAt)) return fail("parse");
+  if (checksum(env.data) !== env.sum) return fail("checksum");
   let raw: unknown;
   try {
     raw = JSON.parse(env.data);
@@ -125,5 +137,10 @@ export function decode(text: string): DecodeResult {
     return fail("shape");
   }
   if (!isGameState(migrated)) return fail("shape");
-  return { ok: true, state: migrated };
+  return {
+    ok: true,
+    state: migrated,
+    savedAt: env.savedAt as number,
+    tab: isStr(env.tab) ? env.tab : null,
+  };
 }

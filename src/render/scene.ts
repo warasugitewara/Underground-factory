@@ -18,7 +18,7 @@ import {
   type Camera,
 } from "./camera";
 import { interpretWheel, PointerTracker, type Gesture } from "./input";
-import type { GameLike, MapView } from "./map-view";
+import { feverViewHint, uncovered, type GameLike, type MapView } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
@@ -323,6 +323,11 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     zoomBy(f) {
       if (f === 1) return;
       zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1), { x: view.w / 2, y: view.h / 2 });
+    },
+    viewHint(cover) {
+      refreshLayout();
+      const vr = viewRect(cam, view);
+      return feverViewHint(layout, cover ? uncovered(vr, cover, cam.zoom) : vr);
     },
     /** 登録した時点の状態でも 1 回呼ぶ（ミニマップの初期表示のため）。 */
     onCameraChange(cb) {

@@ -23,6 +23,7 @@ const stubMap = (): MapView => ({
   jumpToFrontier: vi.fn(),
   zoomBy: vi.fn(),
   onCameraChange: () => () => {},
+  viewHint: () => null,
   destroy: () => {},
 });
 
@@ -47,6 +48,36 @@ describe("buildView", () => {
     expect(v.machinesLocked[0]!.text).toContain(t("ui.lock.depth", { depth: nearest }));
     expect(v.machinesLocked[0]!.text.startsWith("？？？")).toBe(true);
     expect(v.layers.map((l) => l.id)).toEqual([CONTENT.layers[0]!.id]);
+  });
+
+  it("prices layer machines for the chosen layer and counts only that layer", () => {
+    const bedrock = CONTENT.layers.find((l) => l.id === "bedrock")!;
+    const g = game((s) => {
+      s.depth = 60;
+      s.money = 1e9;
+    });
+    for (let i = 0; i < 3; i++) expect(g.buyMachine("drill", "topsoil")).toBe(true);
+    const top = buildView(g, "topsoil").machines.find((m) => m.id === "drill")!;
+    expect(top.count).toBe(3);
+    expect(top.costText).toBe(t("ui.moneyValue", { n: formatCount(machineCost(def("drill"), 3)) }));
+    const deep = buildView(g, "bedrock").machines.find((m) => m.id === "drill")!;
+    expect(deep.count).toBe(0);
+    expect(deep.costText).toBe(
+      t("ui.moneyValue", { n: formatCount(machineCost(def("drill"), 0, bedrock.costMul)) }),
+    );
+    // 地上の機械は層に関係なく全体の台数と値段
+    const depot = buildView(g, "bedrock").machines.find((m) => m.id === "ship-depot")!;
+    expect(depot.costText).toBe(
+      t("ui.moneyValue", { n: formatCount(machineCost(def("ship-depot"), 0)) }),
+    );
+    // 層を指定しなければ、いちばん深い解放済みの層
+    expect(buildView(g).machines.find((m) => m.id === "drill")!.count).toBe(0);
+  });
+
+  it("shows how many feeds remain until the next cat point", () => {
+    const v = buildView(game((s) => (s.cat.pointProgress = 0.5)));
+    expect(v.catPointProgress).toBeCloseTo(0.5);
+    expect(v.feedsToNextPoint).toBe(2);
   });
 
   it("names the bottleneck stage of a layer line", () => {
@@ -162,7 +193,7 @@ describe("createHud welcome", () => {
     const g = game();
     g.advance(T0);
     g.advance(T0 + 3_600_000);
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
     try {
       expect(hud.welcome?.elapsedMs).toBe(3_600_000);
       expect(g.takeOfflineReport()).toBeNull();
@@ -173,7 +204,7 @@ describe("createHud welcome", () => {
 
   it("shows the welcome for a gap that happens after creation", () => {
     const g = game();
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
     try {
       expect(hud.welcome).toBeNull();
       g.advance(T0);
@@ -187,10 +218,54 @@ describe("createHud welcome", () => {
   });
 });
 
+describe("createHud toasts", () => {
+  it("announces a vein, a cat find and a new cat point", () => {
+    const g = game((s) => {
+      s.fever.nextSpawnAt = T0 + 100;
+      s.cat.nextFindAt = T0 + 100;
+      s.cat.pointProgress = 0.75;
+    });
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    try {
+      g.advance(T0);
+      g.advance(T0 + 200);
+      g.feedCat();
+      const texts = hud.toasts.map((x) => x.text);
+      expect(texts).toContain(t("ui.fever.spawn"));
+      expect(texts).toContain(t("ui.cat.found", { n: formatCount(10) }));
+      expect(texts).toContain(t("ui.cat.pointGot", { n: 1 }));
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
+describe("createHud relocate", () => {
+  it("takes a snapshot before relocating and saves right after", () => {
+    const order: string[] = [];
+    const g = game((s) => (s.earnedAllTime = BALANCE.blueprintDivisor));
+    g.on("change", () => order.push("change"));
+    const saver = {
+      saveNow: vi.fn(() => order.push(`save:${g.state.stats.relocations}`)),
+      snapshotNow: vi.fn(() => order.push(`snapshot:${g.state.stats.relocations}`)),
+    };
+    const hud = createHud(g, stubMap(), saver, () => null);
+    try {
+      expect(hud.relocate()).toBe(1);
+      expect(order[0]).toBe("snapshot:0");
+      expect(order.at(-1)).toBe("save:1");
+      expect(g.state.stats.relocations).toBe(1);
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
 describe("createHud import", () => {
   it("validates before applying and leaves state unchanged on failure", () => {
     const g = game((s) => (s.money = 10));
-    const saver = { saveNow: vi.fn() };
+    const snapshotNow = vi.fn(() => expect(g.state.money).toBe(10)); // 差し替える前の状態を残す
+    const saver = { saveNow: vi.fn(), snapshotNow };
     const status: SaveStatus = { kind: "ok", at: T0 };
     const hud = createHud(g, stubMap(), saver, () => status);
     try {
@@ -206,6 +281,7 @@ describe("createHud import", () => {
       expect(g.state.money).toBe(777);
       expect(hud.view.money).toBe(777);
       expect(saver.saveNow).toHaveBeenCalledOnce();
+      expect(snapshotNow).toHaveBeenCalledOnce();
     } finally {
       hud.destroy();
     }
@@ -213,11 +289,15 @@ describe("createHud import", () => {
 
   it("refuses to import while another tab owns the save", () => {
     const g = game();
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn() }, () => ({ kind: "otherTab" }));
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => ({
+      kind: "otherTab",
+    }));
     try {
       expect(hud.canSave).toBe(false);
       const r = hud.importSave(toShareText(newGame(T0), T0));
       expect(r.ok).toBe(false);
+      // 書き出しはできる（このタブの進み具合を持ち出せるように）
+      expect(hud.exportText().length).toBeGreaterThan(0);
     } finally {
       hud.destroy();
     }

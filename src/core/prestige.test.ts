@@ -1,14 +1,15 @@
 import { describe, it, expect } from "vite-plus/test";
-import { CONTENT } from "../content";
+import { BALANCE, CONTENT } from "../content";
 import { buyMachine } from "./actions";
 import { blueprintsFor, pendingBlueprints, relocate } from "./prestige";
 import { newGame } from "./state";
 
 describe("prestige", () => {
-  it("blueprintsFor uses the cube root", () => {
-    expect(blueprintsFor(1e9)).toBe(1);
-    expect(blueprintsFor(8e9)).toBe(2);
-    expect(blueprintsFor(9.99e8)).toBe(0);
+  it("blueprintsFor uses the cube root of earned / blueprintDivisor", () => {
+    const K = BALANCE.blueprintDivisor;
+    expect(blueprintsFor(K)).toBe(1);
+    expect(blueprintsFor(8 * K)).toBe(2);
+    expect(blueprintsFor(0.999 * K)).toBe(0);
   });
   it("relocate keeps cat, machine levels, achievements and blueprints", () => {
     const s = newGame(1000);
@@ -16,10 +17,17 @@ describe("prestige", () => {
     buyMachine(s, CONTENT, "drill", "topsoil");
     s.depth = 80;
     s.upgrades = ["x"];
-    s.earnedThisRun = 8e9;
-    s.earnedAllTime = 8e9;
+    s.earnedThisRun = 8 * BALANCE.blueprintDivisor;
+    s.earnedAllTime = 8 * BALANCE.blueprintDivisor;
     s.machineLevels = { drill: 3 };
-    s.cat = { mood: 12, points: 7, pointProgress: 0.5, lastFedAt: 500, upgrades: ["c"] };
+    s.cat = {
+      mood: 12,
+      points: 7,
+      pointProgress: 0.5,
+      lastFedAt: 500,
+      upgrades: ["c"],
+      nextFindAt: 2000,
+    };
     s.achievements = ["a"];
     s.blueprints = { total: 1, unspent: 1, upgrades: ["b"] };
     s.fever.active = [{ kind: "frenzy", endsAt: 5000 }];
@@ -33,7 +41,7 @@ describe("prestige", () => {
     expect(s.upgrades).toEqual([]);
     expect(s.fever.active).toEqual([]);
     expect(s.fever.spot).toBeNull();
-    expect(s.earnedAllTime).toBe(8e9);
+    expect(s.earnedAllTime).toBe(8 * BALANCE.blueprintDivisor);
     expect(s.machineLevels).toEqual({ drill: 3 });
     expect(s.cat.points).toBe(7);
     expect(s.cat.mood).toBe(12);

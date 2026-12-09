@@ -20,6 +20,7 @@
     return Math.floor((hud.now / 1000) * Math.min(def.fps, 3)) % def.frames.length;
   });
   const moodPct = $derived(Math.max(0, Math.min(100, v.mood)));
+  const pointPct = $derived(Math.round(v.catPointProgress * 100));
   const showCare = $derived(!hud.mobile || open);
 
   $effect(() => {
@@ -60,6 +61,17 @@
         >
           <i style:width="{moodPct}%"></i>
         </div>
+        <div
+          class="meter point"
+          role="meter"
+          aria-label={t("ui.cat.pointMeter")}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pointPct}
+        >
+          <i style:width="{pointPct}%"></i>
+        </div>
+        <span class="next">{t("ui.cat.nextPoint", { n: v.feedsToNextPoint })}</span>
       </div>
       <button class="feed" disabled={!v.canFeed} onclick={() => hud.act((g) => g.feedCat())}>
         {v.canFeed

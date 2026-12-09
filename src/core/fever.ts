@@ -2,8 +2,8 @@ import { BALANCE } from "../content";
 import type { Content } from "../content";
 import { unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
-import { computeRates } from "./rates";
-import type { FeverKind, GameState, Rng } from "./types";
+import { computeRates, currentLayer } from "./rates";
+import type { FeverKind, FeverViewHint, GameState, Rng } from "./types";
 
 const DURATION_MS: Record<"frenzy" | "drillRush", number> = {
   frenzy: 60_000,
@@ -15,7 +15,54 @@ function scheduleNext(s: GameState, rng: Rng): void {
   s.fever.nextSpawnAt = s.now + lo + rng() * (hi - lo);
 }
 
-export function updateFever(s: GameState, c: Content, rng: Rng): "spawned" | "expired" | null {
+/** 見える範囲が使えないとき：最前線の層の、最前線から上へこの割合までに出す。 */
+const FRONTIER_BAND = 0.35;
+
+function spotPlace(
+  s: GameState,
+  c: Content,
+  rng: Rng,
+  hint: FeverViewHint | null,
+): { layer: string; u: number; v: number } {
+  const dug = new Set(unlockedLayers(s, c).map((l) => l.id));
+  const usable = (hint?.layers ?? []).filter((h) => dug.has(h.layer) && h.v1 > h.v0);
+  if (hint && usable.length > 0 && hint.u1 >= hint.u0) {
+    // 見えている縦の長さに比例して層を選ぶ
+    const total = usable.reduce((a, h) => a + (h.v1 - h.v0), 0);
+    let r = rng() * total;
+    let pick = usable[usable.length - 1]!;
+    for (const h of usable) {
+      r -= h.v1 - h.v0;
+      if (r < 0) {
+        pick = h;
+        break;
+      }
+    }
+    return {
+      layer: pick.layer,
+      u: hint.u0 + rng() * (hint.u1 - hint.u0),
+      v: pick.v0 + rng() * (pick.v1 - pick.v0),
+    };
+  }
+  // 最前線のあたり（いま掘っている層の、最前線より上）
+  const layer = currentLayer(s.depth, c);
+  const span = layer.endDepth - layer.startDepth;
+  const f = Number.isFinite(span) && span > 0 ? (s.depth - layer.startDepth) / span : 0.5;
+  const bottom = Math.min(1, Math.max(0, f));
+  const top = Math.max(0, bottom - FRONTIER_BAND);
+  return { layer: layer.id, u: rng(), v: top + rng() * (bottom - top) };
+}
+
+/**
+ * 鉱脈の出現と期限切れ。view は「いま見えている、掘った範囲」を返す（出すときだけ呼ぶ）。
+ * 使えなければ最前線のあたりに出す。
+ */
+export function updateFever(
+  s: GameState,
+  c: Content,
+  rng: Rng,
+  view?: () => FeverViewHint | null,
+): "spawned" | "expired" | null {
   let result: "spawned" | "expired" | null = null;
   s.fever.active = s.fever.active.filter((f) => f.endsAt > s.now);
   if (s.fever.spot && s.fever.spot.expiresAt <= s.now) {
@@ -23,12 +70,8 @@ export function updateFever(s: GameState, c: Content, rng: Rng): "spawned" | "ex
     result = "expired";
   }
   if (!s.fever.spot && s.now >= s.fever.nextSpawnAt) {
-    const layers = unlockedLayers(s, c);
-    const layer = layers[Math.min(layers.length - 1, Math.floor(rng() * layers.length))]!;
     s.fever.spot = {
-      layer: layer.id,
-      u: rng(),
-      v: rng(),
+      ...spotPlace(s, c, rng, view?.() ?? null),
       expiresAt: s.now + BALANCE.feverSpotLifetimeMs,
     };
     scheduleNext(s, rng);

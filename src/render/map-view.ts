@@ -1,7 +1,8 @@
 import type { ClickResult } from "../core/actions";
 import type { Rates } from "../core/rates";
-import type { FeverKind, GameState } from "../core/types";
+import type { FeverKind, FeverViewHint, GameState } from "../core/types";
 import type { Camera } from "./camera";
+import type { Rect, WorldLayout } from "./world";
 
 export interface MapView {
   camera(): Camera;
@@ -9,7 +10,70 @@ export interface MapView {
   jumpToFrontier(): void;
   zoomBy(f: number): void;
   onCameraChange(cb: (cam: Camera, view: { w: number; h: number }) => void): () => void;
+  /**
+   * いま画面に見えている、掘った範囲（鉱脈を出す場所の目安）。見えていなければ null。
+   * cover は HUD に隠れている画面の端の幅（画面の px）。
+   */
+  viewHint(cover?: ScreenCover): FeverViewHint | null;
   destroy(): void;
+}
+
+/** 画面の上下左右のうち、HUD に隠れている幅（画面の px）。 */
+export interface ScreenCover {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/** 見えている四角（世界座標）から、HUD に隠れている端を除く（純粋）。 */
+export function uncovered(visible: Rect, cover: ScreenCover, zoom: number): Rect {
+  const z = zoom > 0 ? zoom : 1;
+  const x = visible.x + cover.left / z;
+  const y = visible.y + cover.top / z;
+  return {
+    x,
+    y,
+    w: Math.max(0, visible.w - (cover.left + cover.right) / z),
+    h: Math.max(0, visible.h - (cover.top + cover.bottom) / z),
+  };
+}
+
+/** 鉱脈の印が画面の端で切れないように、見えている範囲から内側へ寄せる幅（世界の px）。 */
+export const HINT_INSET = 40;
+
+/**
+ * 見えている四角（世界座標）を、鉱脈の置き場所の目安に直す（純粋）。
+ * 解放済みの層の、最前線より上だけを使う。u・v は層の四角の中の割合。
+ */
+export function feverViewHint(
+  layout: WorldLayout,
+  visible: Rect,
+  inset = HINT_INSET,
+): FeverViewHint | null {
+  const x0 = visible.x + inset;
+  const x1 = visible.x + visible.w - inset;
+  const y0 = visible.y + inset;
+  const y1 = Math.min(visible.y + visible.h - inset, layout.frontierY);
+  const open = layout.layers.filter((l) => l.unlocked && l.rect.w > 0 && l.rect.h > 0);
+  const first = open[0];
+  if (!first || x1 <= x0 || y1 <= y0) return null;
+  const { x, w } = first.rect;
+  const u0 = Math.max(0, (x0 - x) / w);
+  const u1 = Math.min(1, (x1 - x) / w);
+  if (u1 <= u0) return null;
+  const layers: FeverViewHint["layers"] = [];
+  for (const l of open) {
+    const top = Math.max(y0, l.rect.y);
+    const bottom = Math.min(y1, l.rect.y + l.rect.h);
+    if (bottom <= top) continue;
+    layers.push({
+      layer: l.id,
+      v0: (top - l.rect.y) / l.rect.h,
+      v1: (bottom - l.rect.y) / l.rect.h,
+    });
+  }
+  return layers.length > 0 ? { u0, u1, layers } : null;
 }
 export interface GameLike {
   state: GameState;

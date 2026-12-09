@@ -58,6 +58,8 @@
   <div class="hud-save other-tab" role="alert">
     <span data-testid="save-status">{text}</span>
     <button class="btn btn-primary" onclick={() => location.reload()}>{t("ui.reload")}</button>
+    <!-- 別のタブで開かれていても、この画面の工場は書き出して残せる -->
+    <button class="link-btn" onclick={openExport}>{t("ui.export")}</button>
   </div>
 {:else}
   <div class="hud-save">
@@ -65,7 +67,7 @@
       >{text}</span
     >
     <span class="actions">
-      <button class="link-btn" disabled={!hud.canSave} onclick={openExport}>{t("ui.export")}</button>
+      <button class="link-btn" onclick={openExport}>{t("ui.export")}</button>
       <button class="link-btn" disabled={!hud.canSave} onclick={openImport}>{t("ui.import")}</button>
     </span>
   </div>
