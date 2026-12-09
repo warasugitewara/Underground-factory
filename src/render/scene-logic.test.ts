@@ -11,12 +11,13 @@ import {
   itemCount,
   lanePositions,
   layerGeometry,
+  lineMarks,
   newCatBrain,
   stepCat,
   viewRect,
   zoneX,
 } from "./scene-logic";
-import { LAYER_H } from "./world";
+import { GRID_TOP, LAYER_H, ROWS, SHAFT_X, SLOT, ZONES } from "./world";
 
 const line = (p: Partial<LayerLine>): LayerLine => ({
   layer: "topsoil",
@@ -58,9 +59,36 @@ describe("layer geometry", () => {
       expect(y).toBeGreaterThan(top);
       expect(y).toBeLessThan(top + LAYER_H);
     }
-    expect(g.laneIn.y).toBeGreaterThan(top + 48 + 3 * 48 + 24); // グリッド＋「×N」の下
+    expect(g.laneIn.y - 16).toBeGreaterThanOrEqual(top + GRID_TOP + ROWS * SLOT + 24); // グリッド＋「×N」の下
     expect(g.laneIn.x0).toBe(zoneX("mine").x0);
     expect(g.tunnel.x + g.tunnel.w).toBe(g.hall.x);
+  });
+});
+
+describe("line marks", () => {
+  it("puts the stage headers above their zones in flow order with arrows between them", () => {
+    const top = 576;
+    const m = lineMarks(top);
+    expect(m.headers.map((h) => h.stage)).toEqual(["mine", "transport", "smelt", "power"]);
+    for (const h of m.headers) {
+      const z = ZONES[h.stage];
+      expect(h.x).toBe((z.x0 + z.x1) / 2);
+      expect(h.y).toBeGreaterThan(top);
+      expect(h.y).toBeLessThan(top + GRID_TOP);
+    }
+    // 採掘 → 運搬 → 精錬 の 2 本（電力は流れの外なので矢印なし）
+    expect(m.arrows).toHaveLength(2);
+    expect(m.arrows[0]!.x).toBeGreaterThan(ZONES.mine.x1);
+    expect(m.arrows[0]!.x).toBeLessThan(ZONES.transport.x0);
+    expect(m.arrows[1]!.x).toBeGreaterThan(ZONES.transport.x1);
+    expect(m.arrows[1]!.x).toBeLessThan(ZONES.smelt.x0);
+    for (const a of m.arrows) expect(a.y).toBe(m.headers[0]!.y);
+    // 「出荷へ」は縦穴のすぐ右、広間へ入る横穴の中（戻りのベルトの上）
+    const g = layerGeometry(top);
+    expect(m.toShip.x).toBeGreaterThan(SHAFT_X);
+    expect(m.toShip.x).toBeLessThan(g.hall.x);
+    expect(m.toShip.y).toBeGreaterThan(g.tunnel.y);
+    expect(m.toShip.y).toBeLessThan(g.laneOut.y);
   });
 });
 

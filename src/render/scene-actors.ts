@@ -3,7 +3,7 @@ import { Container, Graphics, Sprite } from "pixi.js";
 import type { GameState } from "../core/types";
 import { newCatBrain, PX, stepCat, type CatBrain } from "./scene-logic";
 import type { SpriteTextures } from "./textures";
-import { GROUND_Y, WORLD_W, type WorldLayout } from "./world";
+import { CAT_HOUSE, GROUND_Y, WORLD_W, type WorldLayout } from "./world";
 
 /** フィーバーを押せる半径（ワールド px） */
 const FEVER_HIT_R = 32;
@@ -52,14 +52,15 @@ export class FeverSpotView {
   }
 }
 
-const CAT_X_MIN = 800;
-const CAT_X_MAX = WORLD_W - 40;
+/** 猫は地上の右端、猫小屋の区画を歩く。 */
+const CAT_X_MIN = CAT_HOUSE.x + 8;
+const CAT_X_MAX = WORLD_W - 24;
 const CAT_SPEED = 28;
 
 export class CatView {
   readonly sprite: Sprite;
   private brain: CatBrain | null = null;
-  private x = 1000;
+  private x = (CAT_X_MIN + CAT_X_MAX) / 2;
   private dir = 1;
 
   constructor(private tex: SpriteTextures) {

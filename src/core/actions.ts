@@ -21,14 +21,26 @@ export function click(s: GameState, c: Content): ClickResult {
   return { money, meters: s.depth - before, newLayers };
 }
 
-export function machineCost(def: MachineDef, owned: number): number {
-  return Math.floor(def.baseCost * def.costGrowth ** owned);
+export function machineCost(def: MachineDef, owned: number, costMul = 1): number {
+  return Math.floor(def.baseCost * costMul * def.costGrowth ** owned);
 }
 
-export function ownedCount(s: GameState, type: string): number {
+/** 種類 type の所持数。layer を渡すとその層（または 'surface' / 'frontier'）に置いた分だけ。 */
+export function ownedCount(s: GameState, type: string, layer?: string): number {
   let n = 0;
-  for (const m of s.machines) if (m.type === type) n++;
+  for (const m of s.machines)
+    if (m.type === type && (layer === undefined || m.layer === layer)) n++;
   return n;
+}
+
+/**
+ * 層 layer に置くときの値段。層に置く機械は「その層に置いた台数」と層の costMul で決まる
+ * （深い層ほど高いが、浅い層の台数では値上がりしない）。地上・最前線の機械は全体の台数だけで決まる。
+ */
+export function machinePrice(s: GameState, c: Content, def: MachineDef, layer: string): number {
+  if (def.placement !== "layer") return machineCost(def, ownedCount(s, def.id));
+  const costMul = c.layers.find((l) => l.id === layer)?.costMul ?? 1;
+  return machineCost(def, ownedCount(s, def.id, layer), costMul);
 }
 
 export function buyMachine(s: GameState, c: Content, type: string, layer: string): boolean {
@@ -37,7 +49,7 @@ export function buyMachine(s: GameState, c: Content, type: string, layer: string
   if (def.placement === "layer") {
     if (!unlockedLayers(s, c).some((l) => l.id === layer)) return false;
   } else if (layer !== def.placement) return false;
-  const cost = machineCost(def, ownedCount(s, type));
+  const cost = machinePrice(s, c, def, layer);
   if (!(s.money >= cost)) return false;
   const stageOf = new Map(c.machines.map((m) => [m.id, m.stage]));
   const slot = s.machines.filter(

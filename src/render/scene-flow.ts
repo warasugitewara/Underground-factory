@@ -23,6 +23,8 @@ const LIFT_SPEED = 120;
 const ON_BELT = -2;
 const SURFACE_LANE = { x0: SURFACE_BELT.x0 - 8, x1: SURFACE_BELT.x1 - 8, y: GROUND_Y - 10 };
 const DEPOT = SURFACE_SPOTS.depot;
+/** 警告マークを工程の見出しの中心からどれだけ右に置くか。 */
+const WARN_DX = 34;
 
 /** 毎フレーム使い回すスプライトの置き場。 */
 class Pool {
@@ -102,14 +104,15 @@ export class Flow {
       }
       if (jam.warn === "ship") shipJam = true;
       else if (jam.warn) {
+        // 工程の見出し（2 文字）の右隣
         const z = zoneX(jam.warn);
         const bob = Math.round(Math.sin(time * 4) * 3);
-        marks.put(this.tex.first("warn"), (z.x0 + z.x1) / 2, geo.warnY + 8 + bob, pad);
+        marks.put(this.tex.first("warn"), (z.x0 + z.x1) / 2 + WARN_DX, geo.warnY + bob, pad);
       }
     }
 
-    // 縦穴を上がって、地上のベルトで出荷所へ（縦穴は最前線の岩の上で終わる）
-    const liftBottom = Math.min(deepestOut, layout.digFace.y);
+    // 縦穴を上がって、地上のベルトで出荷所へ（縦穴は最前線の部屋の天井で終わる）
+    const liftBottom = Math.min(deepestOut, layout.digChamber.y);
     if (total > 0) {
       const n = itemCount(total);
       const lift =

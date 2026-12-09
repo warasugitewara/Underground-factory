@@ -28,6 +28,8 @@ export interface LayerDef {
   startDepth: number;
   endDepth: number;
   hardness: number;
+  /** この層に置く機械の値段の倍率。 */
+  costMul: number;
   oreKey: string;
   oreValue: number;
   ingotValue: number;

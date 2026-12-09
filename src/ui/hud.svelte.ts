@@ -1,7 +1,7 @@
 import { BALANCE, t } from "../content";
 import type { Content, Effect, EffectTarget, Placement, Unlock } from "../content";
-import { machineCost, machineLevelCost, ownedCount } from "../core/actions";
-import { canFeed } from "../core/cat";
+import { machineLevelCost, machinePrice, ownedCount } from "../core/actions";
+import { canFeed, feedsToNextPoint } from "../core/cat";
 import { isUnlocked, unlockedLayers } from "../core/dig";
 import { collectEffects, isCatHappy, mult } from "../core/effects";
 import type { Game } from "../core/game";
@@ -9,10 +9,12 @@ import { formatJa } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
 import type { NodeStage } from "../core/graph";
-import type { GameState } from "../core/types";
-import type { MapView } from "../render/map-view";
+import { newGame } from "../core/state";
+import { BALANCE_REV, type GameState } from "../core/types";
+import type { MachineHover, MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { exportFileName, importText, toShareText } from "../save/transfer";
+import { slotIsAhead } from "../save/storage";
 import { encode } from "../save/serialize";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
@@ -20,8 +22,17 @@ const LOCKED_PREVIEW = 3;
 /** これより短い留守は「おかえり」を出さない（タブの切り替え程度）。 */
 const WELCOME_MIN_MS = 60_000;
 const TOAST_MS = 4_000;
+/** 一度に出すお知らせの数（古いものから消す）。 */
+export const MAX_TOASTS = 3;
+/** まとめた実績のお知らせに名前を出す数。 */
+const TOAST_NAMES = 2;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
+/**
+ * PC で画面の右がショップと拡大縮小の列に隠れる幅（px）：右の余白 16 + ショップ 300 + 16 +
+ * 列 44 + 8。スマホではショップは下のシートで、列は小さいので 0。
+ */
+export const MAP_INSET_RIGHT = 384;
 /** 効果チップはこれ以上並べず、残りを「+N」にまとめる。 */
 const MAX_CHIPS = 8;
 
@@ -64,9 +75,14 @@ export interface HudView {
   catHappy: boolean;
   canFeed: boolean;
   feedCooldownMs: number;
+  /** 次の猫ポイントまでの進み（0..1）と、あと何回の餌か。 */
+  catPointProgress: number;
+  feedsToNextPoint: number;
   chips: Chip[];
   layers: { id: string; name: string }[];
   lines: LineView[];
+  /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
+  placeLayer: string;
   machines: ShopRow[];
   machinesLocked: LockedRow[];
   upgrades: ShopRow[];
@@ -231,12 +247,17 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
   return shown;
 }
 
-/** ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。 */
-export function buildView(game: Game): HudView {
+/**
+ * ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。
+ * placeLayer は機械を置く層（解放済みでなければ、いちばん深い解放済みの層）。
+ */
+export function buildView(game: Game, placeLayer?: string | null): HudView {
   const s = game.state;
   const c = game.content;
   const r = game.rates();
   const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
+  const open = unlockedLayers(s, c);
+  const place = open.some((l) => l.id === placeLayer) ? placeLayer! : (open.at(-1)?.id ?? "");
 
   let orePerSec = 0;
   for (const l of r.lines) orePerSec += l.ore + l.ingot;
@@ -244,12 +265,13 @@ export function buildView(game: Game): HudView {
   const machines: ShopRow[] = c.machines
     .filter((d) => isUnlocked(d.unlock, s))
     .map((d) => {
-      const cost = machineCost(d, ownedCount(s, d.id));
+      const where = d.placement === "layer" ? place : d.placement;
+      const cost = machinePrice(s, c, d, where);
       return {
         id: d.id,
         name: t(d.nameKey),
         desc: t(d.descKey),
-        count: ownedCount(s, d.id),
+        count: ownedCount(s, d.id, d.placement === "layer" ? place : undefined),
         costText: money(cost),
         affordable: s.money >= cost,
         placement: d.placement,
@@ -317,8 +339,11 @@ export function buildView(game: Game): HudView {
     catHappy: isCatHappy(s),
     canFeed: canFeed(s),
     feedCooldownMs: canFeed(s) ? 0 : BALANCE.catFeedCooldownMs - fedAgo,
+    catPointProgress: Math.max(0, Math.min(1, s.cat.pointProgress)),
+    feedsToNextPoint: feedsToNextPoint(s, c),
     chips: chips(s, c, r.powerEfficiency),
-    layers: unlockedLayers(s, c).map((l) => ({ id: l.id, name: t(l.nameKey) })),
+    layers: open.map((l) => ({ id: l.id, name: t(l.nameKey) })),
+    placeLayer: place,
     lines: r.lines.map((l) => ({
       layer: l.layer,
       name: layerName.get(l.layer) ?? l.layer,
@@ -363,7 +388,12 @@ export function bottleneckText(line: LineView | undefined): string | null {
 export interface Toast {
   id: number;
   text: string;
+  /** 2 行目（まとめた実績の名前など）。 */
+  detail?: string;
   until: number;
+  /** 実績のお知らせは、出ているあいだに来た分を 1 つにまとめる。 */
+  kind?: "achievement";
+  names?: string[];
 }
 export interface CameraInfo {
   y: number;
@@ -371,6 +401,16 @@ export interface CameraInfo {
   viewH: number;
 }
 export type ImportOutcome = { ok: true } | { ok: false; message: string };
+/** HUD が使う保存の操作。 */
+export interface HudSaver {
+  saveNow(): void;
+  /** 別のタブに譲った（いま譲った）ときは何もせず false。 */
+  snapshotNow(): boolean;
+  /** 「はじめから」の前に、いまの工場を間引かれない場所に書く。 */
+  keepBeforeReset(): "ok" | "keptEarlier" | "otherTab" | "failed";
+  /** 「はじめから」の直前の工場（無ければ null）。 */
+  beforeReset(): { state: GameState; savedAt: number } | null;
+}
 
 export interface HudModel {
   readonly game: Game;
@@ -378,16 +418,22 @@ export interface HudModel {
   /** 10Hz で作り直すスナップショット。 */
   readonly view: HudView;
   readonly saveStatus: SaveStatus | null;
-  /** 保存の操作をしてよいか（別のタブで開かれていたら false）。 */
+  /** 保存の操作をしてよいか（別のタブで開かれていたら false。書き出しはいつでもできる）。 */
   readonly canSave: boolean;
   readonly welcome: OfflineReport | null;
   readonly toasts: Toast[];
   readonly camera: CameraInfo | null;
+  /** マップでカーソルを合わせた（タップした）機械。説明のカードを出す。 */
+  readonly machineHover: MachineHover | null;
   /** 実時間（ms）。「N秒前」の表示に使う。 */
   readonly now: number;
   /** 幅768px未満（スマホ配置）。 */
   readonly mobile: boolean;
   refresh(): void;
+  /** 機械を置く層を選ぶ（値段と台数の表示もその層のものになる）。 */
+  setPlaceLayer(id: string): void;
+  /** 移転する（前にスナップショットを取る）。得た設計図の枚数を返す。 */
+  relocate(): number;
   /** ゲームを操作して、すぐに表示を更新する。 */
   act<T>(f: (g: Game) => T): T;
   dismissWelcome(): void;
@@ -396,6 +442,29 @@ export interface HudModel {
   exportText(): string;
   downloadSave(): void;
   importSave(text: string): ImportOutcome;
+  /** 大きなバランス調整より前のセーブを読んだとき、一度だけ出すお知らせ。 */
+  readonly balanceNotice: boolean;
+  /** お知らせを閉じる（印をつけて保存する。もう出さない）。 */
+  dismissBalanceNotice(): void;
+  /** 「はじめから」の確認を出しているか。 */
+  readonly resetConfirm: boolean;
+  /** 「はじめから」をしても、取ってある（いまより進んだ）前の工場をそのまま残すか（確認の文を変える）。 */
+  readonly resetKeepsEarlier: boolean;
+  /** 「はじめから」の確認を出す（お知らせからでも。お知らせは読んだことにする）。 */
+  askReset(): void;
+  cancelReset(): void;
+  /**
+   * はじめからやり直す：いまの工場を「はじめから」の前の工場として残し（間引かれない）、
+   * 新しいゲームを始めて保存する。残せなければやり直さない。
+   */
+  startOver(): boolean;
+  /** 「はじめから」の前の工場が残っているか（「やり直す前の工場に戻す」を出す）。 */
+  readonly hasBeforeReset: boolean;
+  readonly restoreConfirm: boolean;
+  askRestore(): void;
+  cancelRestore(): void;
+  /** 「はじめから」の前の工場に戻す（いまの工場はスナップショットへ。残した工場は消さない）。 */
+  restoreBeforeReset(): boolean;
   destroy(): void;
 }
 
@@ -405,23 +474,32 @@ class Hud implements HudModel {
   welcome: OfflineReport | null = $state.raw(null);
   toasts: Toast[] = $state.raw([]);
   camera: CameraInfo | null = $state.raw(null);
+  machineHover: MachineHover | null = $state.raw(null);
   now: number = $state(0);
   mobile: boolean = $state(false);
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
+  balanceNotice: boolean = $state(false);
+  resetConfirm: boolean = $state(false);
+  resetKeepsEarlier: boolean = $state(false);
+  hasBeforeReset: boolean = $state(false);
+  restoreConfirm: boolean = $state(false);
 
   private readonly offs: (() => void)[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
   private nextToast = 1;
+  private placeLayer: string | null = null;
 
   constructor(
     readonly game: Game,
     readonly map: MapView,
-    private readonly saver: { saveNow(): void },
+    private readonly saver: HudSaver,
     private readonly getSaveStatus: () => SaveStatus | null,
   ) {
     this.refresh();
     // HUD より先に advance されていても「おかえり」を出す
     this.showWelcome(game.takeOfflineReport());
+    this.balanceNotice = game.state.balanceRev < BALANCE_REV;
+    this.hasBeforeReset = saver.beforeReset() !== null;
     this.offs.push(
       game.on("offline", () => this.showWelcome(game.takeOfflineReport())),
       game.on("layerUnlocked", (id) => {
@@ -430,16 +508,23 @@ class Hud implements HudModel {
       }),
       game.on("achievement", (id) => {
         const a = game.content.achievements.find((x) => x.id === id);
-        if (a) this.toast(t("ui.achievementGot", { name: t(a.nameKey) }));
+        if (a) this.achievementToast(t(a.nameKey));
       }),
+      game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
+      game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
+      game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
       map.onCameraChange((cam, v) => {
         this.camera = { y: cam.y, zoom: cam.zoom, viewH: v.h };
+      }),
+      map.onMachineHover((h) => {
+        this.machineHover = h;
       }),
     );
     if (typeof globalThis.matchMedia === "function") {
       const mq = globalThis.matchMedia(MOBILE_QUERY);
       const sync = () => {
         this.mobile = mq.matches;
+        map.setInsetRight(mq.matches ? 0 : MAP_INSET_RIGHT);
       };
       sync();
       mq.addEventListener("change", sync);
@@ -450,11 +535,25 @@ class Hud implements HudModel {
 
   refresh(): void {
     this.now = Date.now();
-    this.view = buildView(this.game);
+    this.view = buildView(this.game, this.placeLayer);
     this.saveStatus = this.getSaveStatus();
     if (this.toasts.some((x) => x.until <= this.now)) {
       this.toasts = this.toasts.filter((x) => x.until > this.now);
     }
+  }
+
+  setPlaceLayer(id: string): void {
+    this.placeLayer = id;
+    this.refresh();
+  }
+
+  relocate(): number {
+    // 移転の前の工場をスナップショットに残す（戻したくなったとき用）
+    this.saver.snapshotNow();
+    const n = this.act((g) => g.relocate());
+    // 移転後の工場を本体に書く（スナップショットのほうが新しいまま残らないように）
+    if (n > 0) this.saver.saveNow();
+    return n;
   }
 
   act<T>(f: (g: Game) => T): T {
@@ -473,7 +572,39 @@ class Hud implements HudModel {
 
   toast(text: string): void {
     const now = Date.now();
-    this.toasts = [...this.toasts, { id: this.nextToast++, text, until: now + TOAST_MS }].slice(-4);
+    this.push({ id: this.nextToast++, text, until: now + TOAST_MS });
+  }
+
+  private push(toast: Toast): void {
+    this.toasts = [...this.toasts, toast].slice(-MAX_TOASTS);
+  }
+
+  /** 実績のお知らせ。まだ出ているものがあれば「実績を3つ達成！」のように 1 つにまとめる。 */
+  private achievementToast(name: string): void {
+    const now = Date.now();
+    const cur = this.toasts.find((x) => x.kind === "achievement" && x.until > now);
+    if (!cur) {
+      this.push({
+        id: this.nextToast++,
+        text: t("ui.achievementGot", { name }),
+        until: now + TOAST_MS,
+        kind: "achievement",
+        names: [name],
+      });
+      return;
+    }
+    const names = [...(cur.names ?? []), name];
+    const rest = names.length - TOAST_NAMES;
+    const merged: Toast = {
+      ...cur,
+      names,
+      text: t("ui.achievementsGot", { n: names.length }),
+      detail:
+        names.slice(0, TOAST_NAMES).join("・") +
+        (rest > 0 ? ` ${t("ui.toast.more", { n: rest })}` : ""),
+      until: now + TOAST_MS,
+    };
+    this.toasts = this.toasts.map((x) => (x === cur ? merged : x));
   }
 
   exportText(): string {
@@ -502,11 +633,91 @@ class Hud implements HudModel {
         message: t("ui.import.error", { reason: t(`ui.import.reason.${r.reason}`) }),
       };
     }
+    // 読み込む前の状態をスナップショットに残す（別のタブが書いていたら読み込まない）
+    if (!this.saver.snapshotNow()) return { ok: false, message: t("ui.otherTab") };
     this.game.replaceState(r.state);
+    this.balanceNotice = r.state.balanceRev < BALANCE_REV;
     this.saver.saveNow();
     this.refresh();
     this.toast(t("ui.import.done"));
     return { ok: true };
+  }
+
+  dismissBalanceNotice(): void {
+    this.markBalanceRead();
+    this.saver.saveNow();
+  }
+
+  private markBalanceRead(): void {
+    this.balanceNotice = false;
+    if (this.game.state.balanceRev < BALANCE_REV) this.game.state.balanceRev = BALANCE_REV;
+  }
+
+  askReset(): void {
+    if (this.balanceNotice) this.dismissBalanceNotice();
+    const earlier = this.saver.beforeReset();
+    this.resetKeepsEarlier = !!earlier && slotIsAhead(earlier.state, this.game.state);
+    this.resetConfirm = true;
+  }
+
+  cancelReset(): void {
+    this.resetConfirm = false;
+  }
+
+  startOver(): boolean {
+    this.resetConfirm = false;
+    if (!this.canSave) return false;
+    // いまの工場を「はじめから」の前の工場として残す（間引かれない。「やり直す前の工場に戻す」で戻せる）。
+    // 残せなければ（別のタブが書いていた・保存できない）やり直さない
+    const kept = this.saver.keepBeforeReset();
+    if (kept === "otherTab" || kept === "failed") {
+      this.refresh();
+      this.toast(kept === "otherTab" ? t("ui.otherTab") : t("ui.reset.keepFailed"));
+      return false;
+    }
+    this.hasBeforeReset = true;
+    this.saver.snapshotNow();
+    this.game.replaceState(newGame(Date.now()));
+    // 前の工場の「おかえり」は新しいゲームには関係ない
+    this.welcome = null;
+    this.map.jumpToFrontier();
+    this.balanceNotice = false;
+    this.saver.saveNow();
+    this.refresh();
+    this.toast(t("ui.reset.done"));
+    return true;
+  }
+
+  askRestore(): void {
+    this.restoreConfirm = true;
+  }
+
+  cancelRestore(): void {
+    this.restoreConfirm = false;
+  }
+
+  restoreBeforeReset(): boolean {
+    this.restoreConfirm = false;
+    if (!this.canSave) return false;
+    const kept = this.saver.beforeReset();
+    if (!kept) {
+      this.hasBeforeReset = false;
+      return false;
+    }
+    // いまの工場はスナップショットへ（別のタブが書いていたら戻さない）
+    if (!this.saver.snapshotNow()) {
+      this.refresh();
+      this.toast(t("ui.otherTab"));
+      return false;
+    }
+    this.game.replaceState(kept.state);
+    this.welcome = null;
+    this.map.jumpToFrontier();
+    this.balanceNotice = kept.state.balanceRev < BALANCE_REV;
+    this.saver.saveNow();
+    this.refresh();
+    this.toast(t("ui.restore.done"));
+    return true;
   }
 
   destroy(): void {
@@ -519,7 +730,7 @@ class Hud implements HudModel {
 export function createHud(
   game: Game,
   map: MapView,
-  saver: { saveNow(): void },
+  saver: HudSaver,
   getSaveStatus: () => SaveStatus | null,
 ): HudModel {
   return new Hud(game, map, saver, getSaveStatus);

@@ -1,8 +1,12 @@
 import type { Content, MachineDef, Stage } from "../content/types";
-import type { GameState } from "../core/types";
+import type { GameState, MachineInstance } from "../core/types";
 
+/**
+ * 世界の幅は 1280px の PC でショップの左（拡大縮小の列まで）に収まる 896px。
+ * 左から：縦穴と最前線の岩 → 層の広間（採掘 → 運搬 → 精錬、右端に電力）。
+ */
 export const TILE = 16,
-  WORLD_W = 1920,
+  WORLD_W = 896,
   SURFACE_H = 192,
   LAYER_H = 384;
 export interface Rect {
@@ -19,21 +23,45 @@ export interface WorldLayout {
   shaftX: number;
   frontierY: number;
   digFace: Rect;
+  /** 最前線の岩の上の部屋（縦穴の底。掘削機が立つ）。 */
+  digChamber: Rect;
   slots: Map<number, Rect>;
   overflow: Array<{ layer: string; stage: string; count: number; at: Rect }>;
 }
 
 export const SLOT = 3 * TILE; // 48
-export const COLS = 6;
-export const ROWS = 3;
+/** 層の機械グリッドの段数（列数は工程ごと：ZONES）。 */
+export const ROWS = 4;
 export const SHAFT_X = 96;
-export const HQ_AREA: Rect = { x: 0, y: 0, w: 384, h: SURFACE_H };
-export const CAT_HOUSE: Rect = { x: 1536, y: 0, w: 384, h: SURFACE_H };
-/** 層の中の工程ごとの機械グリッド：x = ZONE_X0 + i*ZONE_W、幅 COLS*SLOT、層の上端から GRID_TOP。 */
-export const ZONE_X0 = 480;
-export const ZONE_W = 360;
+/** 地上の右端の猫の区画（猫小屋・自動給餌機・歩く猫）。 */
+export const CAT_HOUSE: Rect = { x: 624, y: 0, w: WORLD_W - 624, h: SURFACE_H };
+/** 層の中の工程。左から流れの順（採掘 → 運搬 → 精錬）、電力は流れの外なので右端。 */
 export const LAYER_STAGES = ["mine", "transport", "smelt", "power"] as const satisfies Stage[];
-export const GRID_TOP = 48;
+export type LayerStage = (typeof LAYER_STAGES)[number];
+/** 最初の区画（採掘）の左端と、区画どうしの隙間（工程の見出しの間に矢印を描く）。 */
+export const ZONE_X0 = 216;
+export const ZONE_GAP = 40;
+const ZONE_COLS: Record<LayerStage, number> = { mine: 3, transport: 3, smelt: 3, power: 2 };
+export interface Zone {
+  x0: number;
+  x1: number;
+  cols: number;
+}
+/** 工程ごとの機械グリッドの x 範囲（幅 = cols × SLOT）。 */
+export const ZONES: Readonly<Record<LayerStage, Zone>> = (() => {
+  const out = {} as Record<LayerStage, Zone>;
+  let x = ZONE_X0;
+  for (const st of LAYER_STAGES) {
+    const cols = ZONE_COLS[st];
+    out[st] = { x0: x, x1: x + cols * SLOT, cols };
+    x += cols * SLOT + ZONE_GAP;
+  }
+  return out;
+})();
+/** 層の上端から：層の名前の行、工程の見出しの行、機械グリッドの上端。 */
+export const NAME_Y = 22;
+export const HEADER_Y = 52;
+export const GRID_TOP = 72;
 
 /** 地上の地面の高さ（建物と地上の機械の足もと）。 */
 export const GROUND_Y = SURFACE_H - 12;
@@ -41,8 +69,8 @@ export const GROUND_Y = SURFACE_H - 12;
 const spot = (x: number): Rect => ({ x, y: GROUND_Y - 64, w: 64, h: 64 });
 export const SURFACE_SPOTS = {
   hq: spot(160),
-  depot: spot(256),
-  catHouse: spot(CAT_HOUSE.x + 128),
+  depot: spot(240),
+  catHouse: spot(CAT_HOUSE.x + 16),
 } as const;
 
 interface Grid {
@@ -58,7 +86,7 @@ export const SURFACE_GRID = {
   ship: {
     x: SURFACE_SPOTS.depot.x + SURFACE_SPOTS.depot.w + 16,
     y: GROUND_Y - SLOT,
-    cols: 16,
+    cols: 6,
     rows: 2,
     up: true,
   },
@@ -71,13 +99,16 @@ export const SURFACE_GRID = {
   },
 } as const satisfies Record<string, Grid>;
 
-/** 掘削の最前線の岩の大きさ。 */
-const FACE_W = 192;
-const FACE_H = 96;
+/** 掘削の最前線の岩の大きさ（縦穴の真下、中心が SHAFT_X）。 */
+export const FACE_W = 192;
+export const FACE_H = 96;
+/** 掘削機のグリッド：岩の上に 4 列、あふれたら上の段（2 段まで）。 */
+export const FRONTIER_COLS = 4;
+export const FRONTIER_ROWS = 2;
+/** 岩の上の部屋の高さ（掘削機 2 段と天井）。 */
+export const CHAMBER_H = FRONTIER_ROWS * SLOT + 16;
 /** 最前線の岩の下端の最小値：浅いうちも岩と掘削機の部屋が地上（空）にはみ出さないように。 */
-export const FACE_MIN_BOTTOM = SURFACE_H + 32 + FACE_H;
-/** 最前線の掘削機グリッド（岩の右、2 段）。 */
-export const FRONTIER_GRID_X = SHAFT_X + 112;
+export const FACE_MIN_BOTTOM = SURFACE_H + 16 + CHAMBER_H + FACE_H;
 
 /** 最終層（endDepth=Infinity）は 400m = LAYER_H の固定縮尺で下へ伸びる。 */
 const OPEN_LAYER_M = 400;
@@ -125,6 +156,7 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
   const height = c.layers.length === 0 ? SURFACE_H : lastTop + lastH;
   const faceBottom = Math.max(frontierY, FACE_MIN_BOTTOM);
   const digFace: Rect = { x: SHAFT_X - FACE_W / 2, y: faceBottom - FACE_H, w: FACE_W, h: FACE_H };
+  const digChamber: Rect = { x: digFace.x, y: digFace.y - CHAMBER_H, w: FACE_W, h: CHAMBER_H };
 
   const layers = c.layers.map((l, i) => ({
     id: l.id,
@@ -141,7 +173,13 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
 
   const gridFor = (layer: string, def: MachineDef): Grid | null => {
     if (layer === "frontier") {
-      return { x: FRONTIER_GRID_X, y: faceBottom - 2 * SLOT, cols: 4, rows: 2 };
+      return {
+        x: digFace.x,
+        y: digFace.y - SLOT,
+        cols: FRONTIER_COLS,
+        rows: FRONTIER_ROWS,
+        up: true,
+      };
     }
     if (layer === "surface") {
       if (def.stage === "ship") return SURFACE_GRID.ship;
@@ -149,12 +187,12 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
       return null;
     }
     const li = layerIndex.get(layer);
-    const zi = (LAYER_STAGES as readonly Stage[]).indexOf(def.stage);
-    if (li === undefined || zi < 0) return null;
+    if (li === undefined || !(LAYER_STAGES as readonly Stage[]).includes(def.stage)) return null;
+    const z = ZONES[def.stage as LayerStage];
     return {
-      x: ZONE_X0 + zi * ZONE_W,
+      x: z.x0,
       y: SURFACE_H + li * LAYER_H + GRID_TOP,
-      cols: COLS,
+      cols: z.cols,
       rows: ROWS,
     };
   };
@@ -203,7 +241,21 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
     shaftX: SHAFT_X,
     frontierY,
     digFace,
+    digChamber,
     slots,
     overflow,
   };
+}
+
+/** ワールド座標の点の下にある（マップに描かれている）機械。「×N」にまとめた分は当たらない。 */
+export function machineAt(
+  layout: WorldLayout,
+  s: GameState,
+  p: { x: number; y: number },
+): MachineInstance | null {
+  for (const m of s.machines) {
+    const r = layout.slots.get(m.id);
+    if (r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return m;
+  }
+  return null;
 }

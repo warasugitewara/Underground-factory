@@ -1,16 +1,26 @@
 // マップ描画の「決め事」だけを集めた純関数（pixi に依存しない。テスト対象）。
 import type { LayerLine } from "../core/rates";
 import type { Camera } from "./camera";
-import { COLS, LAYER_STAGES, SHAFT_X, SLOT, ZONE_W, ZONE_X0, type Rect } from "./world";
+import {
+  GRID_TOP,
+  HEADER_Y,
+  LAYER_STAGES,
+  ROWS,
+  SHAFT_X,
+  SLOT,
+  ZONES,
+  type LayerStage,
+  type Rect,
+} from "./world";
 
 /** ドット絵 1 ドットをワールドで何 px にするか（マップ上はすべてこの 1 種類）。 */
 export const PX = 2;
 
 // ---- 層の中の配置（world.ts の機械グリッドから求める） ----
 /** 工程ごとのグリッド範囲の x。 */
-export function zoneX(stage: (typeof LAYER_STAGES)[number]): { x0: number; x1: number } {
-  const x0 = ZONE_X0 + LAYER_STAGES.indexOf(stage) * ZONE_W;
-  return { x0, x1: x0 + COLS * SLOT };
+export function zoneX(stage: LayerStage): { x0: number; x1: number } {
+  const z = ZONES[stage];
+  return { x0: z.x0, x1: z.x1 };
 }
 
 export interface LayerGeometry {
@@ -22,7 +32,7 @@ export interface LayerGeometry {
   laneIn: { y: number; x0: number; x1: number };
   /** 製品が精錬→縦穴へ戻るベルト（左向き） */
   laneOut: { y: number; x0: number; x1: number };
-  /** 警告マークを置く y（グリッドの上） */
+  /** 警告マークを置く y（工程の見出しの行の中心） */
   warnY: number;
 }
 
@@ -30,15 +40,43 @@ export function layerGeometry(top: number): LayerGeometry {
   const mine = zoneX("mine");
   const smelt = zoneX("smelt");
   const power = zoneX("power");
-  const laneInY = top + 252;
-  const laneOutY = top + 300;
+  // グリッドの下に「×N」の行、その下に行きと帰りのベルト
+  const laneInY = top + GRID_TOP + ROWS * SLOT + 44;
+  const laneOutY = laneInY + 36;
+  const hallY = top + 16;
+  const hallBottom = laneOutY + 28;
+  const hallX = mine.x0 - 16;
+  const tunnelY = laneInY - 28;
   return {
-    hall: { x: mine.x0 - 32, y: top + 16, w: power.x1 + 32 - (mine.x0 - 32), h: 320 },
-    tunnel: { x: SHAFT_X + 32, y: laneInY - 24, w: mine.x0 - 32 - (SHAFT_X + 32), h: 96 },
+    hall: { x: hallX, y: hallY, w: power.x1 + 16 - hallX, h: hallBottom - hallY },
+    tunnel: { x: SHAFT_X + 32, y: tunnelY, w: hallX - (SHAFT_X + 32), h: hallBottom - tunnelY },
     laneIn: { y: laneInY, x0: mine.x0, x1: (smelt.x0 + smelt.x1) / 2 },
     laneOut: { y: laneOutY, x0: SHAFT_X + 16, x1: smelt.x1 },
-    warnY: top + 22,
+    warnY: top + HEADER_Y,
   };
+}
+
+/** 流れの順の工程（この間に矢印を描く）。 */
+const FLOW_STAGES: readonly LayerStage[] = ["mine", "transport", "smelt"];
+
+/** 層の広間の見出し（工程名）、工程の間の矢印、縦穴の脇の「出荷へ」の位置（どれも中心）。 */
+export function lineMarks(top: number): {
+  headers: Array<{ stage: LayerStage; x: number; y: number }>;
+  arrows: Array<{ x: number; y: number }>;
+  toShip: { x: number; y: number };
+} {
+  const y = top + HEADER_Y;
+  const headers = LAYER_STAGES.map((stage) => {
+    const z = ZONES[stage];
+    return { stage, x: (z.x0 + z.x1) / 2, y };
+  });
+  const arrows = FLOW_STAGES.slice(1).map((st, i) => ({
+    x: (ZONES[FLOW_STAGES[i]!].x1 + ZONES[st].x0) / 2,
+    y,
+  }));
+  const g = layerGeometry(top);
+  const toShip = { x: (SHAFT_X + 32 + g.hall.x) / 2, y: (g.tunnel.y + g.laneOut.y - 16) / 2 };
+  return { headers, arrows, toShip };
 }
 
 // ---- 流れるもの ----

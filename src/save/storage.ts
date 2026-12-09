@@ -9,23 +9,63 @@ export interface KeyValue {
 /** localStorage の本体セーブのキー。 */
 export const MAIN_SAVE_KEY = "ugf.save.main";
 const PREV = "ugf.save.prev";
+/**
+ * 「はじめから」の直前の工場。スナップショットのように間引かず、次の「はじめから」まで残す。
+ * 読み込み（loadBest）には使わない：戻すのは「やり直す前の工場に戻す」だけ。
+ */
+export const BEFORE_RESET_KEY = "ugf.save.beforeReset";
 
-function readValid(kv: KeyValue, key: string): { text: string; state: GameState } | null {
+export interface Valid {
+  text: string;
+  state: GameState;
+  savedAt: number;
+}
+
+function readValid(kv: KeyValue, key: string): Valid | null {
   try {
     const text = kv.get(key);
     if (text === null) return null;
     const r = decode(text);
-    return r.ok ? { text, state: r.state } : null;
+    return r.ok ? { text, state: r.state, savedAt: r.savedAt } : null;
   } catch {
     return null;
   }
 }
 
+/** 封筒だけを見て、書いた時刻とタブを返す（中身の検証はしない。読めなければ null）。 */
+function peek(text: string | null): { savedAt: number; tab: string | null } | null {
+  if (text === null) return null;
+  try {
+    const env: unknown = JSON.parse(text);
+    if (typeof env !== "object" || env === null) return null;
+    const { savedAt, tab } = env as { savedAt?: unknown; tab?: unknown };
+    if (typeof savedAt !== "number" || !Number.isFinite(savedAt)) return null;
+    return { savedAt, tab: typeof tab === "string" ? tab : null };
+  } catch {
+    return null;
+  }
+}
+
+export type SaveSource = "main" | "prev" | "snapshot";
+
+/**
+ * 「やり直す前の工場」の slot が、いまの工場より進んでいるか。進み具合は earnedAllTime
+ * （これまでに稼いだお金の合計。移転しても減らず、「はじめから」で 0 に戻る）で比べる。
+ * 進んでいれば、続けて「はじめから」をしても slot を上書きしない（せっかくの工場を空の工場で消さない）。
+ */
+export function slotIsAhead(slot: GameState, current: GameState): boolean {
+  return slot.earnedAllTime > current.earnedAllTime;
+}
+
 export class LocalSaveStore {
   constructor(private kv: KeyValue) {}
 
-  /** 書き込み失敗時は例外を投げる（呼び出し側が failed として扱う）。 */
+  /**
+   * 書き込み失敗時は例外を投げる（呼び出し側が failed として扱う）。
+   * 読み込めない文字列（壊れた状態から作ったもの）は書かずに例外にする。
+   */
   save(text: string): void {
+    if (!decode(text).ok) throw new Error("invalid save");
     // 読める main だけを prev に退避する（壊れた main で良い prev を潰さない）
     const cur = readValid(this.kv, MAIN_SAVE_KEY);
     if (cur) {
@@ -40,6 +80,36 @@ export class LocalSaveStore {
 
   load(): GameState | null {
     return readValid(this.kv, MAIN_SAVE_KEY)?.state ?? readValid(this.kv, PREV)?.state ?? null;
+  }
+
+  /** 読める本体と一つ前の版（どちらも無ければ空）。 */
+  candidates(): Array<Valid & { source: SaveSource }> {
+    const out: Array<Valid & { source: SaveSource }> = [];
+    const main = readValid(this.kv, MAIN_SAVE_KEY);
+    if (main) out.push({ ...main, source: "main" });
+    const prev = readValid(this.kv, PREV);
+    if (prev) out.push({ ...prev, source: "prev" });
+    return out;
+  }
+
+  /** 「はじめから」の直前の工場を書く。読めない文字列は書かずに例外（失敗も例外）。 */
+  saveBeforeReset(text: string): void {
+    if (!decode(text).ok) throw new Error("invalid save");
+    this.kv.set(BEFORE_RESET_KEY, text);
+  }
+
+  /** 「はじめから」の直前の工場（無い・読めなければ null）。 */
+  beforeReset(): Valid | null {
+    return readValid(this.kv, BEFORE_RESET_KEY);
+  }
+
+  /** 本体を最後に書いたタブと時刻（別のタブとの書き合いを見分けるため）。 */
+  peekMain(): { savedAt: number; tab: string | null } | null {
+    try {
+      return peek(this.kv.get(MAIN_SAVE_KEY));
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -116,20 +186,38 @@ export function createIndexedDbSnapshots(dbName = "ugf", keep = 10): SnapshotSto
   };
 }
 
-/** localStorage（main→prev）を優先し、駄目なら IndexedDB の最新スナップショット。 */
+/** これより先の時刻に保存されたものは、時計が進んでいたときのもの（ほかのものより後回し）。 */
+export const FUTURE_SAVE_MS = 60_000;
+
+/**
+ * 本体・一つ前の版・スナップショットのうち、読めて、いちばん新しく保存されたもの（封筒の savedAt）を使う。
+ * 同じ時刻なら本体 → 一つ前 → スナップショットの順。どこから読んだか（source）も返す。
+ * now より 1 分を超えて先の時刻のものは、ほかに読めるものがあれば使わない（時計を戻したあと、
+ * 進んでいた時計で取ったスナップショットが、そのあとの本体に勝たないように）。進み具合では比べない
+ * （進みの少ないセーブをわざと読み込んだのを、元に戻さないため）。
+ */
 export async function loadBest(
   local: LocalSaveStore,
   snaps: SnapshotStore,
-): Promise<GameState | null> {
-  const l = local.load();
-  if (l) return l;
+  now: number,
+): Promise<{ state: GameState; source: SaveSource } | null> {
+  const found: Array<{ state: GameState; savedAt: number; source: SaveSource }> =
+    local.candidates();
   try {
     for (const text of await snaps.all()) {
       const r = decode(text);
-      if (r.ok) return r.state;
+      if (r.ok) found.push({ state: r.state, savedAt: r.savedAt, source: "snapshot" });
     }
   } catch {
-    // 読めなければ新規扱い
+    // スナップショットが読めなくても、localStorage の分で続ける
   }
-  return null;
+  const future = (f: (typeof found)[number]) => f.savedAt > now + FUTURE_SAVE_MS;
+  let best: (typeof found)[number] | null = null;
+  for (const f of found) {
+    if (!best) best = f;
+    else if (future(f) !== future(best)) {
+      if (future(best)) best = f;
+    } else if (f.savedAt > best.savedAt) best = f;
+  }
+  return best ? { state: best.state, source: best.source } : null;
 }

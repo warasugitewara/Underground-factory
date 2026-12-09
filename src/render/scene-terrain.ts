@@ -3,16 +3,16 @@ import { Container, Graphics, Sprite, Text, Texture, TilingSprite } from "pixi.j
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { LayerLine } from "../core/rates";
-import { PX, layerGeometry, type LayerGeometry } from "./scene-logic";
+import { PX, layerGeometry, lineMarks, type LayerGeometry } from "./scene-logic";
 import type { SpriteTextures } from "./textures";
 import {
-  FRONTIER_GRID_X,
   GROUND_Y,
+  NAME_Y,
   SHAFT_X,
-  SLOT,
   SURFACE_H,
   SURFACE_SPOTS,
   WORLD_W,
+  ZONES,
   type Rect,
   type WorldLayout,
 } from "./world";
@@ -22,8 +22,40 @@ const SHAFT_W = 64;
 const SHAFT_LEFT = SHAFT_X - SHAFT_W / 2;
 /** 地上ベルト：縦穴の脇から固定の出荷所まで。 */
 export const SURFACE_BELT = { x0: SHAFT_X + 32, x1: SURFACE_SPOTS.depot.x + 24 };
-/** 掘削機が並ぶ最前線の部屋の右端。 */
-const CHAMBER_RIGHT = FRONTIER_GRID_X + 4 * SLOT + 16;
+/** 工程の見出しと矢印の色（流れの工程は琥珀、電力は青緑）。 */
+const LINE_COLOR = 0xffd98a;
+const POWER_COLOR = 0x8fe3dc;
+const OUTLINE = 0x120e09;
+
+/** 右向きの矢印のドット（中心からのドット単位の x, y, w, h）：軸と、7・5・3・1 段の先。 */
+const ARROW_RIGHT: ReadonlyArray<readonly [number, number, number, number]> = [
+  [-5, -1, 6, 2],
+  [1, -4, 1, 8],
+  [2, -3, 1, 6],
+  [3, -2, 1, 4],
+  [4, -1, 1, 2],
+];
+/** ドットの矢印（PX 倍、1 ドットの影付き）。(cx, cy) が中心。 */
+export function drawArrow(
+  g: Graphics,
+  cx: number,
+  cy: number,
+  dir: "right" | "up",
+  color: number,
+): void {
+  // 上向きは右向きを 90° 回す：(x, y) → (y, −x)
+  const cells = ARROW_RIGHT.map(([x, y, w, h]) =>
+    dir === "right" ? ([x, y, w, h] as const) : ([y, -(x + w), h, w] as const),
+  );
+  for (const [ox, fill] of [
+    [PX, OUTLINE],
+    [0, color],
+  ] as const) {
+    for (const [x, y, w, h] of cells) {
+      g.rect(cx + x * PX + ox, cy + y * PX + ox, w * PX, h * PX).fill(fill);
+    }
+  }
+}
 
 export function shade(rgb: number, f: number): number {
   const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
@@ -199,9 +231,10 @@ export class Terrain {
         14,
         0xefe6d8,
       );
-      // 広間の左上（機械グリッドの上）。左側は最前線の部屋と重なることがあるので避ける
-      name.position.set(geo.hall.x + 32, geo.hall.y + 10);
+      // 広間の左上（工程の見出しの上の行）
+      name.position.set(geo.hall.x + 8, l.rect.y + NAME_Y);
       this.dug.addChild(name);
+      this.dug.addChild(...this.lineMarkViews(l.rect.y));
 
       const belt = (x0: number, x1: number, y: number) => {
         const b = new TilingSprite({
@@ -220,6 +253,29 @@ export class Terrain {
     });
   }
 
+  /** 工程の見出し（採掘 → 運搬 → 精錬、電力）と、縦穴の脇の「↑出荷へ」。 */
+  private lineMarkViews(top: number): Array<Graphics | Text> {
+    const m = lineMarks(top);
+    const g = new Graphics();
+    const out: Array<Graphics | Text> = [g];
+    for (const h of m.headers) {
+      const tx = label(t(`stage.${h.stage}`), 14, h.stage === "power" ? POWER_COLOR : LINE_COLOR);
+      tx.anchor.set(0.5);
+      tx.position.set(h.x, h.y);
+      out.push(tx);
+    }
+    for (const a of m.arrows) drawArrow(g, a.x, a.y, "right", LINE_COLOR);
+    const ship = label(t("map.toShip"), 13, LINE_COLOR);
+    ship.anchor.set(0, 0.5);
+    // 矢印（幅 10 ドット）＋すき間＋文字を、まとめて toShip の中心に
+    const total = 10 * PX + 4 + ship.width;
+    const x0 = Math.round(m.toShip.x - total / 2);
+    drawArrow(g, x0 + 5 * PX, m.toShip.y, "up", LINE_COLOR);
+    ship.position.set(x0 + 10 * PX + 4, m.toShip.y);
+    out.push(ship);
+    return out;
+  }
+
   private hallGraphics(geo: LayerGeometry, colorAlt: number): Graphics {
     const g = new Graphics();
     const inside = shade(colorAlt, 0.55);
@@ -230,22 +286,28 @@ export class Terrain {
     g.rect(hall.x, hall.y, hall.w, 10).fill({ color: 0x000000, alpha: 0.25 });
     g.rect(hall.x, hall.y + hall.h - 8, hall.w, 8).fill(shade(colorAlt, 0.3));
     g.rect(tunnel.x, tunnel.y + tunnel.h - 8, tunnel.w, 8).fill(shade(colorAlt, 0.3));
-    // 支保工と明かり
-    for (let x = hall.x + 4; x < hall.x + hall.w; x += 360) {
+    // 支保工：広間の両端と、流れの工程と電力の境目（工程の間の矢印の場所は空けておく）
+    const pillars = [
+      hall.x + 2,
+      Math.round((ZONES.smelt.x1 + ZONES.power.x0) / 2) - 4,
+      hall.x + hall.w - 10,
+    ];
+    for (const x of pillars) {
       g.rect(x, hall.y, 8, hall.h - 8).fill(0x5a3a1e);
       g.rect(x + 1, hall.y, 2, hall.h - 8).fill(0x8a5a30);
     }
     g.rect(hall.x, hall.y, hall.w, 6).fill(0x5a3a1e);
-    // 明かりは柱の脇（工程の真上は警告マークの場所なので空けておく）
-    for (let x = hall.x + 20; x < hall.x + hall.w; x += 360) {
-      g.circle(x + 3, hall.y + 12, 30).fill({ color: 0xf2a33a, alpha: 0.08 });
-      g.rect(x, hall.y + 6, 6, 6).fill(0xffd98a);
+    // 明かりは天井の梁に、工程の区画の上ごとに 1 つ
+    for (const z of Object.values(ZONES)) {
+      const x = Math.round((z.x0 + z.x1) / 2) - 3;
+      g.circle(x + 3, hall.y + 10, 26).fill({ color: 0xf2a33a, alpha: 0.07 });
+      g.rect(x, hall.y + 6, 6, 4).fill(0xffd98a);
     }
     return g;
   }
 
   /** 縦穴と最前線の部屋。岩の位置が変わったときだけ描き直す。 */
-  private drawShaftAndChamber(face: Rect): void {
+  private drawShaftAndChamber(face: Rect, room: Rect): void {
     // 縦穴：地上から、最前線の岩の上まで（縦穴の一番下が掘削の最前線）
     const shaftTop = GROUND_Y + 2;
     const shaftBottom = Math.max(shaftTop, face.y);
@@ -259,12 +321,15 @@ export class Terrain {
       sg.rect(SHAFT_LEFT + 4, y, SHAFT_W - 8, 3).fill(0x3a3127);
     }
 
-    // 最前線の部屋（掘削機が並ぶ）
+    // 最前線の部屋（縦穴の底が広がったところ。掘削機が岩の上に立つ）
     const cg = this.chamber.clear();
-    cg.rect(SHAFT_LEFT, face.y - 16, CHAMBER_RIGHT - SHAFT_LEFT, face.h + 16).fill(0x1a140e);
-    cg.rect(SHAFT_LEFT, face.y - 16, CHAMBER_RIGHT - SHAFT_LEFT, 6).fill(0x5a3a1e);
-    cg.circle(CHAMBER_RIGHT - 40, face.y - 4, 34).fill({ color: 0xf2a33a, alpha: 0.1 });
-    cg.rect(CHAMBER_RIGHT - 43, face.y - 10, 6, 6).fill(0xffd98a);
+    cg.rect(room.x, room.y, room.w, room.h).fill(0x1a140e);
+    cg.rect(room.x, room.y, room.w, 6).fill(0x5a3a1e);
+    cg.rect(room.x, room.y, 6, room.h).fill(0x2b241b);
+    cg.rect(room.x + room.w - 6, room.y, 6, room.h).fill(0x2b241b);
+    const lx = room.x + room.w - 24;
+    cg.circle(lx + 3, room.y + 12, 30).fill({ color: 0xf2a33a, alpha: 0.1 });
+    cg.rect(lx, room.y + 6, 6, 6).fill(0xffd98a);
   }
 
   update(layout: WorldLayout, lines: Map<string, LayerLine>, time: number): void {
@@ -290,7 +355,7 @@ export class Terrain {
 
     if (face.y !== this.drawnFaceY) {
       this.drawnFaceY = face.y;
-      this.drawShaftAndChamber(face);
+      this.drawShaftAndChamber(face, layout.digChamber);
     }
 
     // 掘削の最前線（ホバーで枠が光る）

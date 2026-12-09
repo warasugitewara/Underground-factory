@@ -2,10 +2,17 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import { createAutosaver, type SaveStatus } from "./autosave";
 import { LocalSaveStore, type KeyValue, type SnapshotStore } from "./storage";
 import { newGame } from "../core/state";
+import { encode } from "./serialize";
 import { BALANCE } from "../content/balance";
 
-function setup(kvOverride?: Partial<KeyValue>) {
+function setup(
+  kvOverride?: Partial<KeyValue>,
+  before?: (m: Map<string, string>) => void,
+  knownMain?: { savedAt: number; tab: string | null } | null,
+  shape?: (s: ReturnType<typeof newGame>) => void,
+) {
   const m = new Map<string, string>();
+  before?.(m);
   const kv: KeyValue = {
     get: (k) => m.get(k) ?? null,
     set: (k, v) => void m.set(k, v),
@@ -25,15 +32,20 @@ function setup(kvOverride?: Partial<KeyValue>) {
   let t = 1_000;
   const statuses: SaveStatus[] = [];
   const a = createAutosaver({
-    getState: () => newGame(t),
+    getState: () => {
+      const s = newGame(t);
+      shape?.(s);
+      return s;
+    },
     local: new LocalSaveStore(kv),
     snaps,
     now: () => t,
     onStatus: (s) => statuses.push(s),
     tabId: "me",
     channel,
+    ...(knownMain !== undefined ? { knownMain } : {}),
   });
-  return { a, m, put, channel, statuses, advance: (ms: number) => (t += ms) };
+  return { a, m, put, channel, statuses, advance: (ms: number) => (t += ms), now: () => t };
 }
 
 describe("autosaver", () => {
@@ -107,6 +119,203 @@ describe("autosaver", () => {
     x.channel.onmessage?.({ data: null });
     x.channel.onmessage?.({ data: { type: "saved", tabId: "other", savedAt: "x" } });
     expect(x.statuses.length).toBe(n);
+  });
+
+  it("writes its tab id into the save", () => {
+    const x = setup();
+    x.a.saveNow();
+    expect(JSON.parse(x.m.get("ugf.save.main")!).tab).toBe("me");
+  });
+
+  it("snapshotNow takes a snapshot at once and restarts the snapshot timer", () => {
+    const x = setup();
+    x.advance(5);
+    x.a.snapshotNow();
+    expect(x.put).toHaveBeenCalledTimes(1);
+    expect(x.put.mock.calls[0]![1]).toBe(1_005);
+    x.advance(BALANCE.snapshotMs - 1);
+    x.a.tick();
+    expect(x.put).toHaveBeenCalledTimes(1);
+    x.advance(1);
+    x.a.tick();
+    expect(x.put).toHaveBeenCalledTimes(2);
+  });
+
+  it("a blocked tab takes no snapshots (its old state must not look newest)", () => {
+    const x = setup();
+    x.channel.onmessage?.({ data: { type: "saved", tabId: "other", savedAt: 9e12 } });
+    x.a.snapshotNow();
+    expect(x.put).not.toHaveBeenCalled();
+  });
+
+  it("does not overwrite main written by another tab since its load (no broadcast needed)", () => {
+    const x = setup();
+    x.a.saveNow();
+    expect(x.statuses.at(-1)?.kind).toBe("ok");
+    // 別のタブが書いた（BroadcastChannel は届かなかった）
+    const theirs = encode(newGame(1), 2_000, "other");
+    x.m.set("ugf.save.main", theirs);
+    x.advance(BALANCE.autosaveMs);
+    x.a.tick();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+    expect(x.m.get("ugf.save.main")).toBe(theirs);
+    x.a.saveNow();
+    expect(x.m.get("ugf.save.main")).toBe(theirs);
+  });
+
+  it("a main present at start (this tab's load) does not block; a later foreign write does", () => {
+    const loaded = encode(newGame(1), 500, "earlier-tab");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", loaded));
+    x.a.saveNow();
+    expect(x.statuses.at(-1)?.kind).toBe("ok");
+    expect(JSON.parse(x.m.get("ugf.save.main")!).tab).toBe("me");
+  });
+
+  it("uses the main peeked at load time: a write while the scene was being set up blocks (r2)", () => {
+    // 読み込んだときの本体
+    const atLoad = { savedAt: 500, tab: "earlier-tab" };
+    // 画面の準備をしているあいだに、別のタブが本体を書いた
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), atLoad);
+    x.a.saveNow();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+    expect(x.m.get("ugf.save.main")).toBe(theirs);
+  });
+
+  it("snapshotNow does not snapshot (and yields) when another tab wrote main since the load", () => {
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), { savedAt: 500, tab: "a" });
+    x.a.snapshotNow();
+    expect(x.put).not.toHaveBeenCalled();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+  });
+
+  it("knownMain null (nothing at load) blocks if a main appeared before the saver started", () => {
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), null);
+    x.a.saveNow();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+  });
+
+  it("an old-format main (no tab id) written after this tab's load also blocks", () => {
+    const x = setup();
+    x.a.saveNow();
+    x.m.set("ugf.save.main", encode(newGame(1), 3_000));
+    x.a.saveNow();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+  });
+
+  it("checkExternalWrite (the storage event) blocks at once on a foreign write and ignores its own", () => {
+    const x = setup();
+    x.a.saveNow();
+    x.a.checkExternalWrite();
+    expect(x.statuses.at(-1)?.kind).toBe("ok");
+    x.m.set("ugf.save.main", encode(newGame(1), 2_000, "other"));
+    x.a.checkExternalWrite();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+  });
+
+  it("reports failed and keeps main when the state does not encode to a valid save", () => {
+    let bad = false;
+    const m = new Map<string, string>();
+    const kv: KeyValue = { get: (k) => m.get(k) ?? null, set: (k, v) => void m.set(k, v) };
+    const statuses: SaveStatus[] = [];
+    const a = createAutosaver({
+      getState: () => {
+        const g = newGame(1);
+        if (bad) g.money = NaN; // JSON では null になり、読み込めない
+        return g;
+      },
+      local: new LocalSaveStore(kv),
+      snaps: {
+        put: async () => {},
+        latest: async () => null,
+        all: async () => [],
+        list: async () => [],
+      },
+      now: () => 10,
+      onStatus: (st) => statuses.push(st),
+      tabId: "me",
+    });
+    a.saveNow();
+    const good = m.get("ugf.save.main");
+    bad = true;
+    a.saveNow();
+    expect(statuses.at(-1)).toEqual({ kind: "failed", at: 10 });
+    expect(m.get("ugf.save.main")).toBe(good);
+  });
+
+  it("keepBeforeReset writes the current state to the before-reset slot", () => {
+    const x = setup();
+    expect(x.a.beforeReset()).toBeNull();
+    expect(x.a.keepBeforeReset()).toBe("ok");
+    const text = x.m.get("ugf.save.beforeReset")!;
+    expect(JSON.parse(text).tab).toBe("me");
+    expect(x.a.beforeReset()?.state.now).toBe(x.now());
+    // スナップショットとは別：put は呼ばれない
+    expect(x.put).not.toHaveBeenCalled();
+  });
+
+  it("keepBeforeReset does not overwrite a kept factory that is further along (Ruling AC)", () => {
+    const x = setup();
+    const ahead = newGame(1);
+    ahead.earnedAllTime = 1e6;
+    ahead.depth = 300;
+    const text = encode(ahead, 500);
+    x.m.set("ugf.save.beforeReset", text);
+    // いまの工場（新しいゲーム、earnedAllTime 0）では上書きしない
+    expect(x.a.keepBeforeReset()).toBe("keptEarlier");
+    expect(x.m.get("ugf.save.beforeReset")).toBe(text);
+    expect(x.a.beforeReset()?.state.depth).toBe(300);
+  });
+
+  it("keepBeforeReset overwrites a kept factory that is behind or level with the current one", () => {
+    const cases: Array<[kept: number, current: number]> = [
+      [100, 5_000], // いまのほうが進んでいる
+      [0, 0], // 同じ（新しいゲーム同士）：新しいほうで上書き
+    ];
+    for (const [kept, current] of cases) {
+      const old = newGame(1);
+      old.earnedAllTime = kept;
+      old.depth = 5;
+      const x = setup(
+        undefined,
+        (m) => m.set("ugf.save.beforeReset", encode(old, 500)),
+        undefined,
+        (s) => {
+          s.earnedAllTime = current;
+          s.depth = 42;
+        },
+      );
+      expect(x.a.keepBeforeReset()).toBe("ok");
+      expect(x.a.beforeReset()?.state.depth).toBe(42);
+    }
+  });
+
+  it("keepBeforeReset refuses (otherTab) when another tab wrote main, and writes nothing", () => {
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), { savedAt: 500, tab: "a" });
+    expect(x.a.keepBeforeReset()).toBe("otherTab");
+    expect(x.m.has("ugf.save.beforeReset")).toBe(false);
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+    expect(x.a.keepBeforeReset()).toBe("otherTab");
+  });
+
+  it("keepBeforeReset reports failed when localStorage throws", () => {
+    const x = setup({
+      set: () => {
+        throw new Error("quota");
+      },
+    });
+    expect(x.a.keepBeforeReset()).toBe("failed");
+  });
+
+  it("snapshotNow says whether it ran (false once the tab gave way)", () => {
+    const x = setup();
+    expect(x.a.snapshotNow()).toBe(true);
+    x.m.set("ugf.save.main", encode(newGame(1), 2_000, "other"));
+    expect(x.a.snapshotNow()).toBe(false);
+    expect(x.a.snapshotNow()).toBe(false);
   });
 
   it("stop() detaches the channel", () => {

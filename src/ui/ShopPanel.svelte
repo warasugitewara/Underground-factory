@@ -11,14 +11,11 @@
   let tab: Tab = $state("machines");
   /** スマホのシートが開いているか（PC では常に開いて見える）。 */
   let open = $state(false);
-  /** null は「最も深い解放済みの層」。 */
-  let pickedLayer: string | null = $state(null);
   let confirming = $state(false);
 
   const v = $derived(hud.view);
-  const layer = $derived(
-    v.layers.some((l) => l.id === pickedLayer) ? pickedLayer! : (v.layers.at(-1)?.id ?? ""),
-  );
+  /** 機械を置く層（値段と台数もこの層のもの）。 */
+  const layer = $derived(v.placeLayer);
   const bottleneck = $derived(bottleneckText(v.lines.find((l) => l.layer === layer)));
 
   function selectTab(next: Tab) {
@@ -32,7 +29,7 @@
   }
   function relocate() {
     confirming = false;
-    const n = hud.act((g) => g.relocate());
+    const n = hud.relocate();
     if (n > 0) hud.toast(t("ui.bp.gained", { n: formatCount(n) }));
   }
 </script>
@@ -94,7 +91,7 @@
       <div class="hud-layers" role="group" aria-label={t("ui.placeLayer")}>
         <span class="label">{t("ui.placeLayer")}</span>
         {#each v.layers as l (l.id)}
-          <button aria-pressed={l.id === layer} onclick={() => (pickedLayer = l.id)}>{l.name}</button>
+          <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}>{l.name}</button>
         {/each}
       </div>
       {@render rows(v.machines, buyMachine, (n) => t("ui.owned", { n }))}

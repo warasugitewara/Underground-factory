@@ -1,6 +1,6 @@
 import { BALANCE } from "../content";
 import type { Content } from "../content";
-import { accrueCatPoints, runAutoFeeder } from "./cat";
+import { accrueCatPoints, addPointProgress, hasAutoFeeder } from "./cat";
 import { advanceDepth } from "./dig";
 import { collectEffects, mult } from "./effects";
 import { computeRates } from "./rates";
@@ -16,6 +16,22 @@ export interface OfflineReport {
   catPoints: number;
   newLayers: string[];
   catFellAsleep: boolean;
+}
+
+/**
+ * 自動給餌機が留守のあいだにあげる餌（クールダウンごとに1回、[s.now, s.now + ms) の間）。
+ * 機嫌はそのあと呼び出し側でまとめて扱う。増えた猫ポイント数を返す。
+ */
+function feedWhileAway(s: GameState, c: Content, ms: number): number {
+  const cd = BALANCE.catFeedCooldownMs;
+  const first = s.cat.lastFedAt > 0 ? Math.max(s.now, s.cat.lastFedAt + cd) : s.now;
+  const end = s.now + ms;
+  if (!(first < end)) return 0;
+  const feeds = Math.floor((end - first - 1e-9) / cd) + 1;
+  s.cat.mood = Math.min(100, s.cat.mood + BALANCE.catFeedMood * feeds);
+  s.cat.lastFedAt = first + (feeds - 1) * cd;
+  const rate = mult(collectEffects(s, c), { kind: "catPointRate" });
+  return addPointProgress(s, feeds * BALANCE.catFeedPointProgress * rate);
 }
 
 export function offlineCapMs(s: GameState, c: Content): number {
@@ -46,8 +62,7 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     s.fever.active = [];
     const startDepth = s.depth;
     const startMood = s.cat.mood;
-    const stageOf = new Map(c.machines.map((m) => [m.id, m.stage]));
-    const feeder = s.machines.some((m) => stageOf.get(m.type) === "cat");
+    const feeder = hasAutoFeeder(s, c);
     const decayPerMs =
       (BALANCE.catMoodDecayPerHour * mult(collectEffects(s, c), { kind: "catMoodDecay" })) /
       HOUR_MS;
@@ -69,7 +84,7 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     };
 
     if (feeder) {
-      runAutoFeeder(s, c);
+      report.catPoints += feedWhileAway(s, c, applied);
       s.cat.mood = Math.max(s.cat.mood, BALANCE.catBonusThreshold);
       segment(applied);
     } else {
@@ -93,6 +108,8 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     report.meters = s.depth - startDepth;
   }
   s.now += elapsed;
+  // 猫が見つけてくるのは遊んでいるあいだだけ。予定は留守の分だけ後ろへずらす
+  s.cat.nextFindAt += elapsed;
   s.fever.active = keptFevers.filter((f) => f.endsAt > s.now);
   s.savedAt = s.now;
   return report;

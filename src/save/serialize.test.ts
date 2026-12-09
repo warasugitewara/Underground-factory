@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
-import { encode, decode } from "./serialize";
+import { NEWEST_READABLE_VERSION, checksum, decode, encode } from "./serialize";
+import { BALANCE } from "../content";
 import { migrate } from "./migrations";
 import { newGame } from "../core/state";
 import { SAVE_VERSION } from "../core/types";
@@ -12,7 +13,7 @@ describe("serialize", () => {
     s.machineLevels = { drill: 3 };
     s.machines = [{ id: 1, type: "drill", layer: "surface", slot: 0 }];
     const r = decode(encode(s, 5000));
-    expect(r).toEqual({ ok: true, state: s });
+    expect(r).toEqual({ ok: true, state: s, savedAt: 5000, tab: null });
   });
 
   it("detects checksum tampering", () => {
@@ -23,7 +24,7 @@ describe("serialize", () => {
 
   it("rejects a newer save version", () => {
     const env = JSON.parse(encode(newGame(1), 1));
-    env.v = SAVE_VERSION + 1;
+    env.v = NEWEST_READABLE_VERSION + 1;
     expect(decode(JSON.stringify(env))).toEqual({ ok: false, reason: "version" });
   });
 
@@ -62,7 +63,7 @@ describe("serialize", () => {
     const s = newGame(1);
     s.fever.spot = { layer: "surface", u: 0.1, v: 0.2, expiresAt: 5 };
     s.fever.active = [{ kind: "lucky", endsAt: 9 }];
-    expect(decode(encode(s, 1))).toEqual({ ok: true, state: s });
+    expect(decode(encode(s, 1))).toEqual({ ok: true, state: s, savedAt: 1, tab: null });
   });
 
   it("migrate applies steps in order from the old version", () => {
@@ -73,5 +74,24 @@ describe("serialize", () => {
     expect(migrate({ n: 1 }, 1, 3, table)).toEqual({ n: 20 });
     expect(migrate({ n: 1 }, 2, 3, table)).toEqual({ n: 10 });
     expect(migrate({ n: 1 }, 3, 3, table)).toEqual({ n: 1 });
+  });
+  it("records the writer tab and returns it with savedAt", () => {
+    const r = decode(encode(newGame(1), 42, "tab-a"));
+    expect(r.ok && r.savedAt).toBe(42);
+    expect(r.ok && r.tab).toBe("tab-a");
+  });
+
+  it("migrates a version 1 save: the cat's first find is scheduled from the save's clock", () => {
+    const s = newGame(10_000) as unknown as { cat: Record<string, unknown>; version: number };
+    delete s.cat.nextFindAt;
+    s.version = 1;
+    const data = JSON.stringify(s);
+    const env = { app: "underground-factory", v: 1, savedAt: 10_000, sum: checksum(data), data };
+    const r = decode(JSON.stringify(env));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.version).toBe(SAVE_VERSION);
+    expect(r.state.cat.nextFindAt).toBe(10_000 + BALANCE.catFindIntervalMs[0]);
+    expect(r.tab).toBeNull();
   });
 });

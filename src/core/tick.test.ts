@@ -10,6 +10,7 @@ const rng = () => 0.5;
 describe("tick", () => {
   it("with no machines only decays mood and advances time", () => {
     const s = newGame(0);
+    s.cat.nextFindAt = Infinity; // 猫の見つけものは別のテスト
     const ev = tick(s, CONTENT, 3_600_000, rng);
     expect(s.now).toBe(3_600_000);
     expect(s.stats.playMs).toBe(3_600_000);

@@ -73,6 +73,12 @@
   border-color: var(--amber);
   font-weight: 700;
 }
+.hud .btn-danger {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+  color: #ffd2c4;
+  font-weight: 700;
+}
 .hud .btn:disabled {
   background: var(--row);
   border-color: var(--line);
@@ -234,6 +240,7 @@
 .hud-save {
   padding: 0 6px 0 10px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 4px;
@@ -242,8 +249,9 @@
   border-bottom: 1px solid var(--line);
 }
 .hud-save .status {
-  flex: 1;
-  min-width: 0;
+  /* 状態の文が読める幅を残す：足りなければ操作のボタンが次の行に回る */
+  flex: 1 1 6em;
+  min-width: 6em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -261,6 +269,7 @@
   display: flex;
   gap: 2px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 .hud-save.other-tab {
   flex-direction: column;
@@ -573,7 +582,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 120px;
+  min-width: 120px;
   font-size: 12px;
 }
 .hud-cat .mood .meter {
@@ -590,6 +599,17 @@
 .hud-cat .mood.sad .meter i {
   background: #8f8370;
 }
+.hud-cat .mood .meter.point {
+  height: 4px;
+}
+.hud-cat .mood .meter.point i {
+  background: var(--teal);
+}
+.hud-cat .mood .next {
+  color: var(--sub);
+  font-size: 11px;
+  white-space: nowrap;
+}
 .hud-cat .feed {
   height: 44px;
   padding: 0 14px;
@@ -601,6 +621,75 @@
 .hud-cat .feed:disabled {
   border-color: var(--line);
   color: var(--sub);
+}
+
+/* マップの機械の説明（ホバー・タップ）。ポインタの近くに出し、ポインタは受けない */
+.hud .hud-machine-info {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(290px, calc(100vw - 16px));
+  padding: 10px 12px;
+  background: #17140fee;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px #0009;
+  font-size: 12px;
+  z-index: 5;
+}
+.hud-machine-info p,
+.hud-machine-info ul {
+  margin: 0;
+}
+.hud-machine-info .head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hud-machine-info .name {
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--amber);
+}
+.hud-machine-info .place {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--row);
+  color: var(--text);
+  white-space: nowrap;
+}
+.hud-machine-info .desc {
+  margin-top: 2px;
+  color: var(--sub);
+}
+.hud-machine-info .role {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--amber-soft);
+}
+.hud-machine-info .stage {
+  color: var(--text);
+  font-weight: 700;
+}
+.hud-machine-info ul {
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+}
+.hud-machine-info li.warn {
+  color: #ffb39c;
+}
+.hud-machine-info .bottleneck {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: #ffb39c;
+  font-weight: 700;
 }
 
 /* 上中央：おかえり・お知らせ */
@@ -661,15 +750,18 @@
     top: 0;
     gap: 6px;
   }
+  /* 幅 390px では 1 行に収まらないので、値の途中で切らずに 2 行へ折り返す */
   .hud-resources {
     width: 100%;
-    flex-wrap: nowrap;
-    gap: 10px;
-    padding: 6px 10px;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    row-gap: 0;
+    padding: 4px 10px;
     border-radius: 0;
     border-width: 0 0 1px;
-    overflow-x: auto;
-    scrollbar-width: none;
+  }
+  .hud-resources .bar {
+    width: 28px;
   }
   /* お金は「G」で分かるので見出しを省く。深さなどは見出しを残す（数字が続いて読めなくなるため） */
   .hud-resources .title,
@@ -719,6 +811,9 @@
   .hud-shop:not(.open) .hud-save .actions {
     display: none;
   }
+  .hud-shop:not(.open) .hud-save .status {
+    line-height: 24px;
+  }
   .hud-shop:not(.open) .hud-save .status.failed {
     white-space: nowrap;
   }
@@ -764,10 +859,34 @@
   }
 }
 
+/* お知らせ：左下、猫の上に積む（新しいものが下）。広間の真ん中と機械の説明カードを避ける */
 .hud .hud-toasts {
+  position: absolute;
+  left: 16px;
+  bottom: 104px;
+  max-width: 340px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   pointer-events: none;
+}
+.hud-toast .detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--sub);
+  font-size: 11px;
+}
+@media (max-width: 767px) {
+  /* スマホ：シートのタブの上、猫の顔と地図の操作のあいだ */
+  .hud .hud-toasts {
+    left: 72px;
+    right: 60px;
+    bottom: calc(var(--sheet-tabs) + 16px);
+    max-width: none;
+    align-items: center;
+  }
+  .hud:has(.hud-shop.open) .hud-toasts {
+    bottom: calc(62vh + 8px);
+  }
 }

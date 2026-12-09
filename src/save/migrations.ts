@@ -1,4 +1,7 @@
-/** v → v+1 の変換。初版は空。 */
+/**
+ * v → v+1 の変換。いまは空。欄を足すだけなら版を上げずに serialize の withDefaults で埋める
+ * （古いページが新しいセーブを読めるように）。形を変えるときだけここに足す。
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const migrations: Record<number, (raw: any) => any> = {};
 

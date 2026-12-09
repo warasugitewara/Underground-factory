@@ -7,14 +7,16 @@ describe("advanceDepth", () => {
   it("crosses layer boundaries using each layer hardness", () => {
     const s = newGame(0);
     s.depth = 45;
-    const r = advanceDepth(s, CONTENT, 25);
+    const [topsoil, bedrock] = CONTENT.layers.map((l) => l.hardness);
+    // 表土の残り5mと、岩盤の5m
+    const r = advanceDepth(s, CONTENT, 5 * topsoil! + 5 * bedrock!);
     expect(s.depth).toBeCloseTo(55);
     expect(r).toEqual(["bedrock"]);
   });
   it("stays within a layer and returns []", () => {
     const s = newGame(0);
     expect(advanceDepth(s, CONTENT, 10)).toEqual([]);
-    expect(s.depth).toBe(10);
+    expect(s.depth).toBe(10 / CONTENT.layers[0]!.hardness);
   });
   it("ignores non-finite or non-positive power", () => {
     const s = newGame(0);

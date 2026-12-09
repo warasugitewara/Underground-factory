@@ -93,6 +93,47 @@ describe("Game.advance", () => {
     expect(game.state.fever.spot).not.toBeNull();
   });
 
+  it("spawns veins inside the view hint it was given", () => {
+    const game = make((s) => {
+      s.fever.nextSpawnAt = T0 + 200;
+      s.depth = 10;
+    });
+    game.setViewHint(() => ({
+      u0: 0.6,
+      u1: 0.7,
+      layers: [{ layer: "topsoil", v0: 0.1, v1: 0.2 }],
+    }));
+    game.advance(T0);
+    game.advance(T0 + 300);
+    const sp = game.state.fever.spot!;
+    expect(sp.layer).toBe("topsoil");
+    expect(sp.u).toBeGreaterThanOrEqual(0.6);
+    expect(sp.u).toBeLessThanOrEqual(0.7);
+    expect(sp.v).toBeGreaterThanOrEqual(0.1);
+    expect(sp.v).toBeLessThanOrEqual(0.2);
+  });
+
+  it("emits catFind with the amount when the happy cat brings something", () => {
+    const game = make((s) => {
+      s.cat.nextFindAt = T0 + 200;
+    });
+    const finds = record(game, "catFind");
+    game.advance(T0);
+    game.advance(T0 + 300);
+    expect(finds).toEqual([10]);
+    expect(game.state.money).toBe(10);
+  });
+
+  it("emits catPoints when feeding completes a point", () => {
+    const game = make((s) => {
+      s.cat.pointProgress = 0.75;
+    });
+    const got = record(game, "catPoints");
+    expect(game.feedCat()).toBe(true);
+    expect(got).toEqual([1]);
+    expect(game.state.cat.points).toBe(1);
+  });
+
   it("emits achievement ids found during ticks", () => {
     const game = make((s) => {
       s.stats.clicks = 1;
@@ -219,6 +260,7 @@ describe("Game actions", () => {
     const next = newGame(oldNow);
     next.cat.lastFedAt = oldNow - 60_000;
     next.fever.nextSpawnAt = oldNow + 1_000_000;
+    next.cat.nextFindAt = oldNow + 700_000;
     next.fever.spot = { layer: FIRST.id, u: 0.5, v: 0.5, expiresAt: oldNow + 5_000 };
     next.fever.active = [{ kind: "frenzy", endsAt: oldNow + 30_000 }];
     const offline = record(game, "offline");
@@ -230,6 +272,7 @@ describe("Game actions", () => {
     expect(s.fever.nextSpawnAt - s.now).toBe(1_000_000);
     expect(s.fever.spot!.expiresAt - s.now).toBe(5_000);
     expect(s.fever.active[0]!.endsAt - s.now).toBe(30_000);
+    expect(s.cat.nextFindAt - s.now).toBe(700_000);
     game.advance(NOW + 2_100);
     expect(offline).toHaveLength(0);
     expect(s.stats.playMs).toBe(100);

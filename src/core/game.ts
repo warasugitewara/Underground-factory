@@ -7,10 +7,11 @@ import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { computeRates, type Rates } from "./rates";
 import { tick } from "./tick";
-import type { FeverKind, GameState, Rng } from "./types";
+import type { FeverKind, FeverViewHint, GameState, Rng } from "./types";
 
 /**
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
+ * 'catFind' は猫が見つけてきたお金の額、'catPoints' は増えた猫ポイントの数（オフラインの分は 'offline' の報告に入る）。
  */
 export type GameEvent =
   | "change"
@@ -18,7 +19,9 @@ export type GameEvent =
   | "achievement"
   | "feverSpawn"
   | "offline"
-  | "click";
+  | "click"
+  | "catFind"
+  | "catPoints";
 type Listener = (payload?: unknown) => void;
 
 const STEP_MS = 100;
@@ -45,6 +48,7 @@ export class Game {
   private lastRealNow: number | null = null;
   private pendingMs = 0;
   private offlineReport: OfflineReport | null = null;
+  private viewHint: (() => FeverViewHint | null) | undefined;
 
   constructor(o: { content: Content; state: GameState; rng?: Rng }) {
     this.content = o.content;
@@ -85,10 +89,12 @@ export class Game {
     while (this.pendingMs >= STEP_MS) {
       this.pendingMs -= STEP_MS;
       ticks++;
-      const ev = tick(s, this.content, STEP_MS, this.rng);
+      const ev = tick(s, this.content, STEP_MS, this.rng, this.viewHint);
       for (const id of ev.newLayers) this.emit("layerUnlocked", id);
       for (const id of ev.newAchievements) this.emit("achievement", id);
       if (ev.fever === "spawned") this.emit("feverSpawn", s.fever.spot);
+      if (ev.catFind > 0) this.emit("catFind", ev.catFind);
+      if (ev.catPoints > 0) this.emit("catPoints", ev.catPoints);
     }
     if (ticks > 0) {
       // セーブ本体は savedAt を書き換えないので、ここで「最後に進めた時刻」を持たせる。
@@ -129,7 +135,18 @@ export class Game {
   }
 
   feedCat(): boolean {
-    return this.mutate(feedCat(this.state));
+    const before = this.state.cat.points;
+    const fed = this.mutate(feedCat(this.state, this.content));
+    const gained = this.state.cat.points - before;
+    if (gained > 0) this.emit("catPoints", gained);
+    return fed;
+  }
+
+  /**
+   * 鉱脈を出す場所の目安（いま見えていて、掘った範囲）を返す関数を渡す。鉱脈が出るときだけ呼ばれる。
+   */
+  setViewHint(view: (() => FeverViewHint | null) | undefined): void {
+    this.viewHint = view;
   }
 
   claimFever(): FeverKind | null {
@@ -169,6 +186,7 @@ export class Game {
       s.now += delta;
       if (s.cat.lastFedAt > 0) s.cat.lastFedAt += delta;
       s.fever.nextSpawnAt += delta;
+      s.cat.nextFindAt += delta;
       if (s.fever.spot) s.fever.spot.expiresAt += delta;
       for (const f of s.fever.active) f.endsAt += delta;
     }

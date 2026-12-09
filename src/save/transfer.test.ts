@@ -13,9 +13,10 @@ describe("transfer", () => {
   it("accepts both raw envelope json and base64 share text", () => {
     const s = newGame(1);
     s.achievements = ["地下にもぐる猫"];
-    expect(importText(encode(s, 1))).toEqual({ ok: true, state: s });
-    expect(importText(toShareText(s, 1))).toEqual({ ok: true, state: s });
-    expect(importText("  \n" + toShareText(s, 1) + "\n ")).toEqual({ ok: true, state: s });
+    const ok = { ok: true, state: s, savedAt: 1, tab: null };
+    expect(importText(encode(s, 1))).toEqual(ok);
+    expect(importText(toShareText(s, 1))).toEqual(ok);
+    expect(importText("  \n" + toShareText(s, 1) + "\n ")).toEqual(ok);
   });
 
   it("rejects malformed import", () => {

@@ -52,12 +52,28 @@ const map: MapView = {
     listeners.add(cb);
     return () => listeners.delete(cb);
   },
+  viewHint: () => null,
+  setInsetRight: () => {},
+  // プレビューでは ?info を付けると、採掘ドリルの説明を出しておく
+  onMachineHover: (cb) => {
+    const m = s.machines.find((x) => x.type === "drill");
+    if (params.has("info") && m) {
+      cb({ id: m.id, type: m.type, layer: m.layer, stage: "mine", screen: { x: 420, y: 360 } });
+    }
+    return () => {};
+  },
   destroy: () => {},
 };
 
 const status: SaveStatus = { kind: "ok", at: now - 12_000 };
 const params = new URLSearchParams(location.search);
-const hud = createHud(game, map, { saveNow: () => {} }, () =>
+const saver = {
+  saveNow: () => {},
+  snapshotNow: () => true,
+  keepBeforeReset: () => "ok" as const,
+  beforeReset: () => null,
+};
+const hud = createHud(game, map, saver, () =>
   params.has("otherTab") ? { kind: "otherTab" } : status,
 );
 mount(Hud, { target: document.getElementById("app")!, props: { hud } });

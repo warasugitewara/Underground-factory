@@ -35,10 +35,34 @@ export interface GameState {
     pointProgress: number;
     lastFedAt: number;
     upgrades: string[];
+    /** 次に猫が何かを見つけてくる時刻（機嫌が良いときだけ見つける）。 */
+    nextFindAt: number;
   };
   blueprints: { total: number; unspent: number; upgrades: string[] };
   achievements: string[];
   fever: { nextSpawnAt: number; spot: FeverSpot | null; active: ActiveFever[] };
   stats: { clicks: number; relocations: number; feversClaimed: number; playMs: number };
+  /**
+   * どのバランスで始めた（または、お知らせを読んだ）セーブか。BALANCE_REV より小さければ、
+   * 大きな調整の前のセーブなので一度だけお知らせを出す。
+   */
+  balanceRev: number;
 }
+/**
+ * 鉱脈を出す場所の目安：いま画面に見えていて、もう掘った範囲。
+ * u は横（ワールドの幅に対する 0..1）、v は層ごとの縦（層の中の 0..1）。
+ */
+export interface FeverViewHint {
+  u0: number;
+  u1: number;
+  layers: Array<{ layer: string; v0: number; v1: number }>;
+  /** 出してはいけない箱（最前線の岩とその上の部屋など）。層の中の割合。 */
+  avoid?: Array<{ layer: string; u0: number; u1: number; v0: number; v1: number }>;
+}
+/**
+ * セーブの版。新しい欄（cat.nextFindAt など）は decode が既定値で埋めるので、版は上げない
+ * （キャッシュに残った古いページが、新しいセーブを「新しすぎる」と捨てないように）。
+ */
 export const SAVE_VERSION = 1;
+/** バランスの版。1 = 日単位の進み方への大きな調整（層ごとの値段など）。印の無い古いセーブは 0。 */
+export const BALANCE_REV = 1;

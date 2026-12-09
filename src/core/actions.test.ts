@@ -10,12 +10,45 @@ import {
   levelMachine,
   machineCost,
   machineLevelCost,
+  machinePrice,
+  ownedCount,
 } from "./actions";
 import { newGame } from "./state";
 
 describe("actions", () => {
   it("machine cost grows by costGrowth", () =>
     expect(machineCost({ baseCost: 10, costGrowth: 1.15 } as MachineDef, 2)).toBe(13));
+
+  it("machine cost applies a cost multiplier", () =>
+    expect(machineCost({ baseCost: 10, costGrowth: 1.15 } as MachineDef, 2, 8)).toBe(105));
+
+  it("machine price scales by the layer it is placed in and counts only that layer", () => {
+    const s = newGame(0);
+    s.depth = 60;
+    const drill = CONTENT.machines.find((m) => m.id === "drill")!;
+    const bedrock = CONTENT.layers.find((l) => l.id === "bedrock")!;
+    expect(bedrock.costMul).toBeGreaterThan(1);
+    expect(machinePrice(s, CONTENT, drill, "topsoil")).toBe(machineCost(drill, 0, 1));
+    expect(machinePrice(s, CONTENT, drill, "bedrock")).toBe(machineCost(drill, 0, bedrock.costMul));
+    s.money = 1e12;
+    for (let i = 0; i < 3; i++) expect(buyMachine(s, CONTENT, "drill", "topsoil")).toBe(true);
+    // 表土の台数は岩盤の値段に効かない
+    expect(machinePrice(s, CONTENT, drill, "bedrock")).toBe(machineCost(drill, 0, bedrock.costMul));
+    expect(machinePrice(s, CONTENT, drill, "topsoil")).toBe(machineCost(drill, 3, 1));
+    const before = s.money;
+    expect(buyMachine(s, CONTENT, "drill", "bedrock")).toBe(true);
+    expect(before - s.money).toBe(machineCost(drill, 0, bedrock.costMul));
+    expect(ownedCount(s, "drill")).toBe(4);
+    expect(ownedCount(s, "drill", "bedrock")).toBe(1);
+  });
+
+  it("surface and frontier machines use their total count and no layer multiplier", () => {
+    const s = newGame(0);
+    const depot = CONTENT.machines.find((m) => m.id === "ship-depot")!;
+    s.money = 1e6;
+    expect(buyMachine(s, CONTENT, "ship-depot", "surface")).toBe(true);
+    expect(machinePrice(s, CONTENT, depot, "surface")).toBe(machineCost(depot, 1));
+  });
 
   it("buyMachine spends money, assigns id/slot and layer", () => {
     const s = newGame(0);

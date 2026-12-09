@@ -3,7 +3,7 @@ import { mount } from "svelte";
 import { CONTENT, t } from "./content";
 import { Game } from "./core/game";
 import { newGame } from "./core/state";
-import type { MapView } from "./render/map-view";
+import type { MapView, ScreenCover } from "./render/map-view";
 import { createScene } from "./render/scene";
 import { layoutWorld, type WorldLayout } from "./render/world";
 import { createAutosaver, type SaveStatus } from "./save/autosave";
@@ -41,7 +41,8 @@ const storage: KeyValue = {
   get: (k) => localStorage.getItem(k),
   set: (k, v) => localStorage.setItem(k, v),
 };
-const realNow = () => performance.timeOrigin + performance.now();
+/** 時計は Date.now（端末の時計を合わせ直したら、それに従う）。 */
+const realNow = () => Date.now();
 
 async function start(): Promise<void> {
   // 消されにくい保存領域を頼む（断られても続ける）
@@ -49,7 +50,11 @@ async function start(): Promise<void> {
 
   const local = new LocalSaveStore(storage);
   const snaps = createIndexedDbSnapshots();
-  let state = await loadBest(local, snaps);
+  // 読み込む本体を覚えておく（loadBest は最初の await より前に localStorage を読むので、同じもの）。
+  // これより後に別のタブが本体を書いたら、こちらは書かずに譲る
+  const knownMain = local.peekMain();
+  const loaded = await loadBest(local, snaps, realNow());
+  let state = loaded?.state ?? null;
   let keptBroken = false;
   if (!state) {
     keptBroken = keepBrokenSave();
@@ -57,12 +62,11 @@ async function start(): Promise<void> {
   }
 
   const game = new Game({ content: CONTENT, state });
-  const mapHost = document.getElementById("map")!;
-  const map = await createScene(mapHost, game, CONTENT);
 
   let saveStatus: SaveStatus | null = null;
   let lastSavedAt = -Infinity;
-  // 別のタブが保存したら知らせてもらう（MessageEvent は data を持つので、そのまま渡せる）
+  // 別のタブが保存したら知らせてもらう（MessageEvent は data を持つので、そのまま渡せる）。
+  // 画面の準備（await）より前につなぐ：そのあいだの書き込みにも気づけるように
   const channel =
     typeof BroadcastChannel === "function"
       ? (new BroadcastChannel("ugf") as AutosaveChannel)
@@ -77,12 +81,28 @@ async function start(): Promise<void> {
       if (st.kind === "ok") lastSavedAt = st.at;
     },
     tabId: newTabId(),
+    knownMain,
     channel,
   });
+  // 別のタブが localStorage に書いたら、こちらは書くのをやめる
+  addEventListener("storage", (e) => {
+    if (e.key === MAIN_SAVE_KEY) saver.checkExternalWrite();
+  });
+  // 読み込めた状態をすぐスナップショットにも残す（このあと壊れても戻せるように）
+  if (loaded) saver.snapshotNow();
+
+  const mapHost = document.getElementById("map")!;
+  const map = await createScene(mapHost, game, CONTENT);
+  // 画面の準備のあいだに別のタブが書いていないか（storage イベントの取りこぼしにも備える）
+  saver.checkExternalWrite();
+
+  // 鉱脈は、いま見えている掘った範囲（HUD に隠れていないところ）に出す
+  game.setViewHint(() => map.viewHint(hudCover(mapHost)));
 
   const hud = createHud(game, map, saver, () => saveStatus);
   mount(Hud, { target: document.getElementById("hud")!, props: { hud } });
   if (keptBroken) hud.toast(t("ui.brokenSaveKept"));
+  if (loaded && loaded.source !== "main") hud.toast(t("ui.loadedFromBackup"));
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saver.saveNow();
@@ -110,6 +130,30 @@ async function start(): Promise<void> {
       };
     },
   };
+}
+
+/** HUD のうち、地図の端を隠しているもの。 */
+const HUD_COVER_SELECTOR = "#hud .hud-resources, #hud .hud-mapctl, #hud .hud-shop, #hud .hud-cat";
+
+/**
+ * HUD に隠れている地図の端の幅（画面の px）。縦長のもの（PC の店・地図の操作）は近いほうの左右から、
+ * 横長のもの（お金の帯・猫・スマホのシート）は近いほうの上下から隠すものとして数える。
+ */
+function hudCover(host: HTMLElement): ScreenCover {
+  const box = host.getBoundingClientRect();
+  const cover: ScreenCover = { top: 0, right: 0, bottom: 0, left: 0 };
+  for (const el of document.querySelectorAll<HTMLElement>(HUD_COVER_SELECTOR)) {
+    const b = el.getBoundingClientRect();
+    if (b.width === 0 || b.height === 0) continue;
+    if (b.height > b.width) {
+      if (b.left + b.width / 2 > box.left + box.width / 2) {
+        cover.right = Math.max(cover.right, box.right - b.left);
+      } else cover.left = Math.max(cover.left, b.right - box.left);
+    } else if (b.top + b.height / 2 < box.top + box.height / 2) {
+      cover.top = Math.max(cover.top, b.bottom - box.top);
+    } else cover.bottom = Math.max(cover.bottom, box.bottom - b.top);
+  }
+  return cover;
 }
 
 /** 本体のセーブが残っているのに読めなかったら、新しいゲームを始める前に別の場所へ写しておく。退避したら true。 */

@@ -1,5 +1,12 @@
-import { SAVE_VERSION, type GameState } from "../core/types";
+import { BALANCE } from "../content/balance";
+import { BALANCE_REV, SAVE_VERSION, type GameState } from "../core/types";
 import { migrate } from "./migrations";
+
+/**
+ * 読める版の上限。版2は短いあいだだけ書いていた、版1と同じ形（cat.nextFindAt 入り）のもの。
+ * 版1として読む。
+ */
+export const NEWEST_READABLE_VERSION = 2;
 
 export interface Envelope {
   app: "underground-factory";
@@ -7,10 +14,12 @@ export interface Envelope {
   savedAt: number;
   sum: string;
   data: string;
+  /** 書いたタブの識別子（無い古いセーブも読める。古いページは無視する）。 */
+  tab?: string;
 }
 
 /** FNV-1a 32bit（UTF-16 コードユニット単位）を16進8桁で返す。 */
-function fnv1a(s: string): string {
+export function checksum(s: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -19,20 +28,29 @@ function fnv1a(s: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-export function encode(s: GameState, savedAt: number): string {
+/** セーブの文字列を作る。tab は書いたタブ（別のタブとの書き合いを見分けるため）。 */
+export function encode(s: GameState, savedAt: number, tab?: string): string {
   const data = JSON.stringify(s);
   const env: Envelope = {
     app: "underground-factory",
     v: SAVE_VERSION,
     savedAt,
-    sum: fnv1a(data),
+    sum: checksum(data),
     data,
   };
+  if (tab !== undefined) env.tab = tab;
   return JSON.stringify(env);
 }
 
 export type DecodeResult =
-  | { ok: true; state: GameState }
+  | {
+      ok: true;
+      state: GameState;
+      /** セーブした時刻（封筒の savedAt）。 */
+      savedAt: number;
+      /** 書いたタブ（古いセーブや書き出しでは null）。 */
+      tab: string | null;
+    }
   | { ok: false; reason: "parse" | "app" | "checksum" | "version" | "shape" };
 
 const fail = (reason: "parse" | "app" | "checksum" | "version" | "shape"): DecodeResult => ({
@@ -56,11 +74,27 @@ const NUMS = [
   "depth",
   "oreMinedAllTime",
   "nextMachineId",
+  "balanceRev",
 ] as const;
 const FEVER_KINDS = ["frenzy", "drillRush", "lucky"];
 
 function hasNums(o: Obj, keys: readonly string[]): boolean {
   return keys.every((k) => isNum(o[k]));
+}
+
+/**
+ * 最初の版のあとで足した欄を、無ければ既定値で埋める（古いセーブも、壊れた値も、捨てずに読む）。
+ * 形がおかしいものは触らず、isGameState に任せる。
+ */
+function withDefaults(raw: unknown, fromVersion: number): unknown {
+  if (!isObj(raw)) return raw;
+  const out: Obj = { ...raw, version: SAVE_VERSION };
+  // バランスの印：無ければ調整より前のセーブ（0）。版2を書いたのは調整後の版だけ
+  if (!isNum(raw.balanceRev)) out.balanceRev = fromVersion >= 2 ? BALANCE_REV : 0;
+  if (isObj(raw.cat) && isNum(raw.now) && !isNum(raw.cat.nextFindAt)) {
+    out.cat = { ...raw.cat, nextFindAt: raw.now + BALANCE.catFindIntervalMs[0] };
+  }
+  return out;
 }
 
 /** 必須キーと型を検証する。成功すれば GameState として安全に扱える。 */
@@ -77,7 +111,7 @@ function isGameState(x: unknown): x is GameState {
   const cat = x.cat;
   if (
     !isObj(cat) ||
-    !hasNums(cat, ["mood", "points", "pointProgress", "lastFedAt"]) ||
+    !hasNums(cat, ["mood", "points", "pointProgress", "lastFedAt", "nextFindAt"]) ||
     !strArr(cat.upgrades)
   )
     return false;
@@ -109,9 +143,10 @@ export function decode(text: string): DecodeResult {
   if (!isObj(env)) return fail("parse");
   if (env.app !== "underground-factory") return fail("app");
   if (!isNum(env.v) || !Number.isInteger(env.v) || env.v < 1) return fail("version");
-  if (env.v > SAVE_VERSION) return fail("version");
+  if (env.v > NEWEST_READABLE_VERSION) return fail("version");
   if (!isStr(env.data) || !isStr(env.sum)) return fail("parse");
-  if (fnv1a(env.data) !== env.sum) return fail("checksum");
+  if (!isNum(env.savedAt)) return fail("parse");
+  if (checksum(env.data) !== env.sum) return fail("checksum");
   let raw: unknown;
   try {
     raw = JSON.parse(env.data);
@@ -120,10 +155,15 @@ export function decode(text: string): DecodeResult {
   }
   let migrated: unknown;
   try {
-    migrated = migrate(raw, env.v, SAVE_VERSION);
+    migrated = withDefaults(migrate(raw, Math.min(env.v, SAVE_VERSION), SAVE_VERSION), env.v);
   } catch {
     return fail("shape");
   }
   if (!isGameState(migrated)) return fail("shape");
-  return { ok: true, state: migrated };
+  return {
+    ok: true,
+    state: migrated,
+    savedAt: env.savedAt as number,
+    tab: isStr(env.tab) ? env.tab : null,
+  };
 }
