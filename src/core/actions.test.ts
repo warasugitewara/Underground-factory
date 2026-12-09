@@ -3,6 +3,7 @@ import { CONTENT } from "../content";
 import type { MachineDef } from "../content";
 import {
   buyBlueprintUpgrade,
+  canPlace,
   buyCatUpgrade,
   buyMachine,
   buyUpgrade,
@@ -13,6 +14,7 @@ import {
   machinePrice,
   ownedCount,
 } from "./actions";
+import { computeRates } from "./rates";
 import { newGame } from "./state";
 
 describe("actions", () => {
@@ -84,6 +86,57 @@ describe("actions", () => {
     expect(buyMachine(s, CONTENT, "nope", "topsoil")).toBe(false);
     expect(JSON.stringify(s)).toBe(snap2);
     expect(snap).not.toBe(snap2);
+  });
+
+  it("a machine bound to a layer is placed only there (others go anywhere)", () => {
+    const s = newGame(0);
+    s.depth = 900; // 地底湖・マグマ層まで開いている
+    s.money = 1e30;
+    const snap = JSON.stringify(s);
+    expect(buyMachine(s, CONTENT, "gen-geo", "topsoil")).toBe(false);
+    expect(buyMachine(s, CONTENT, "gen-geo", "lake")).toBe(false);
+    expect(buyMachine(s, CONTENT, "gen-hydro", "magma")).toBe(false);
+    expect(JSON.stringify(s)).toBe(snap);
+    expect(
+      canPlace(
+        CONTENT.machines.find((m) => m.id === "gen-geo")!,
+        "topsoil",
+      ),
+    ).toBe(false);
+    expect(
+      canPlace(
+        CONTENT.machines.find((m) => m.id === "gen-geo")!,
+        "magma",
+      ),
+    ).toBe(true);
+    expect(
+      canPlace(
+        CONTENT.machines.find((m) => m.id === "gen-coal")!,
+        "topsoil",
+      ),
+    ).toBe(true);
+    expect(buyMachine(s, CONTENT, "gen-geo", "magma")).toBe(true);
+    expect(buyMachine(s, CONTENT, "gen-hydro", "lake")).toBe(true);
+    expect(buyMachine(s, CONTENT, "gen-coal", "topsoil")).toBe(true);
+    expect(buyMachine(s, CONTENT, "gen-coal", "magma")).toBe(true);
+    expect(s.machines.map((m) => `${m.type}@${m.layer}`)).toEqual([
+      "gen-geo@magma",
+      "gen-hydro@lake",
+      "gen-coal@topsoil",
+      "gen-coal@magma",
+    ]);
+  });
+
+  it("bound machines already placed elsewhere (old saves) stay and keep counting", () => {
+    const s = newGame(0);
+    s.depth = 900;
+    s.money = 1e30;
+    s.machines.push({ id: 1, type: "gen-hydro", layer: "topsoil", slot: 0 });
+    s.nextMachineId = 2;
+    expect(buyMachine(s, CONTENT, "gen-hydro", "topsoil")).toBe(false);
+    expect(s.machines).toHaveLength(1);
+    expect(ownedCount(s, "gen-hydro", "topsoil")).toBe(1);
+    expect(computeRates(s, CONTENT).powerGen).toBeGreaterThan(0);
   });
 
   it("buyUpgrade checks owned/locked/money", () => {

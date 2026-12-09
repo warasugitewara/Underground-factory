@@ -43,12 +43,21 @@ export function machinePrice(s: GameState, c: Content, def: MachineDef, layer: s
   return machineCost(def, ownedCount(s, def.id, layer), costMul);
 }
 
+/**
+ * def を layer（層 id か 'surface' / 'frontier'）に置ける種類か。層が開いているかは見ない。
+ * homeLayer のある機械はその層にだけ置ける（前のセーブで他の層に置いたものはそのまま動く）。
+ */
+export function canPlace(def: MachineDef, layer: string): boolean {
+  if (def.placement !== "layer") return layer === def.placement;
+  return def.homeLayer === undefined || def.homeLayer === layer;
+}
+
 export function buyMachine(s: GameState, c: Content, type: string, layer: string): boolean {
   const def = c.machines.find((m) => m.id === type);
-  if (!def || !isUnlocked(def.unlock, s)) return false;
-  if (def.placement === "layer") {
-    if (!unlockedLayers(s, c).some((l) => l.id === layer)) return false;
-  } else if (layer !== def.placement) return false;
+  if (!def || !isUnlocked(def.unlock, s) || !canPlace(def, layer)) return false;
+  if (def.placement === "layer" && !unlockedLayers(s, c).some((l) => l.id === layer)) {
+    return false;
+  }
   const cost = machinePrice(s, c, def, layer);
   if (!(s.money >= cost)) return false;
   const stageOf = new Map(c.machines.map((m) => [m.id, m.stage]));

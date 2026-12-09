@@ -69,6 +69,7 @@ export const machines: MachineDef[] = [
     output: 400,
     powerUse: 120,
     sprite: "ancient-machine",
+    homeLayer: "ruins",
   },
   // transport
   {
@@ -203,6 +204,7 @@ export const machines: MachineDef[] = [
     output: 200,
     powerUse: 0,
     sprite: "gen-hydro",
+    homeLayer: "lake",
   },
   {
     id: "gen-geo",
@@ -216,6 +218,7 @@ export const machines: MachineDef[] = [
     output: 1_500,
     powerUse: 0,
     sprite: "gen-geo",
+    homeLayer: "magma",
   },
   // cat
   {

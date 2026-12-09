@@ -48,6 +48,11 @@ export interface MachineDef {
   output: number;
   powerUse: number;
   sprite: string;
+  /**
+   * その層にしか無い資源を使う機械は、その層にだけ置ける（placement が 'layer' のときだけ）。
+   * 文言 `machine.<id>.home` に理由（「地熱を使う」など）を置く。
+   */
+  homeLayer?: string;
 }
 export interface UpgradeDef {
   id: string;

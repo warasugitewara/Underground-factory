@@ -115,6 +115,21 @@ describe("content integrity", () => {
     };
     for (const m of c.machines) expect(m.placement, m.id).toBe(want[m.stage]);
   });
+  it("machines bound to a layer: hydro → lake, geothermal → magma, ancient → ruins", () => {
+    const home = Object.fromEntries(
+      c.machines.filter((m) => m.homeLayer !== undefined).map((m) => [m.id, m.homeLayer]),
+    );
+    expect(home).toEqual({ "gen-hydro": "lake", "gen-geo": "magma", "ancient-machine": "ruins" });
+    for (const m of c.machines) {
+      if (m.homeLayer === undefined) continue;
+      expect(m.placement, m.id).toBe("layer");
+      const layer = c.layers.find((l) => l.id === m.homeLayer);
+      expect(layer, m.id).toBeDefined();
+      // 解放された時には、置ける層も開いている
+      expect(m.unlock.depth ?? 0, m.id).toBeGreaterThanOrEqual(layer!.startDepth);
+      expect(ja[`machine.${m.id}.home`], m.id).toBeTruthy();
+    }
+  });
   it("machine numbers are sane and sprites come from the art list", () => {
     const sprites = [
       "hq",
