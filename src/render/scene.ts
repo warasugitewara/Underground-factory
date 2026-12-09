@@ -1,0 +1,275 @@
+// 全画面の工場マップ（PixiJS）。描画の部品を組み立て、カメラと入力をつなぐ。
+import { Application, Container, TextureSource, type Ticker } from "pixi.js";
+import { t } from "../content/strings";
+import type { Content } from "../content/types";
+import type { ClickResult } from "../core/actions";
+import { formatJa } from "../core/numbers";
+import type { LayerLine, Rates } from "../core/rates";
+import { centerOn, clampCamera, panBy, screenToWorld, zoomAt, type Camera } from "./camera";
+import { interpretWheel, PointerTracker, type Gesture } from "./input";
+import type { GameLike, MapView } from "./map-view";
+import { CatView, FeverSpotView } from "./scene-actors";
+import { Flow } from "./scene-flow";
+import { Fx } from "./scene-fx";
+import { contains, viewRect } from "./scene-logic";
+import { Machines } from "./scene-machines";
+import { Terrain } from "./scene-terrain";
+import { SpriteTextures } from "./textures";
+import { depthToY, layoutWorld, SHAFT_X, type WorldLayout } from "./world";
+
+export type { GameLike, MapView } from "./map-view";
+
+type Pt = { x: number; y: number };
+type View = { w: number; h: number };
+
+/** 生産レートは毎フレームでなくてよい（重い計算を間引く）。 */
+const RATES_EVERY_S = 0.25;
+const BACKGROUND = 0x17140f;
+
+async function fontsReady(): Promise<void> {
+  const fonts = document.fonts;
+  if (!fonts) return;
+  const timeout = new Promise<void>((r) => setTimeout(r, 2000));
+  await Promise.race([fonts.load('16px "DotGothic16"').then(() => undefined), timeout]).catch(
+    () => undefined,
+  );
+}
+
+export async function createScene(host: HTMLElement, game: GameLike, c: Content): Promise<MapView> {
+  TextureSource.defaultOptions.scaleMode = "nearest";
+  await fontsReady();
+
+  const app = new Application();
+  await app.init({
+    antialias: false,
+    resizeTo: host,
+    background: BACKGROUND,
+    roundPixels: true,
+    autoDensity: true,
+    resolution: Math.min(2, window.devicePixelRatio || 1),
+  });
+  const canvas = app.canvas;
+  canvas.style.display = "block";
+  canvas.style.touchAction = "none";
+  host.appendChild(canvas);
+
+  const tex = new SpriteTextures(c);
+  const terrain = new Terrain(c, tex);
+  const machines = new Machines(c, tex);
+  const flow = new Flow(tex);
+  const fever = new FeverSpotView(tex);
+  const cat = new CatView(tex);
+  const fx = new Fx();
+
+  const world = new Container();
+  world.addChild(
+    terrain.back,
+    terrain.dark,
+    terrain.dug,
+    terrain.belts,
+    terrain.surface,
+    machines.view,
+    flow.items.view,
+    terrain.face,
+    machines.labels,
+    flow.marks.view,
+    fever.view,
+    cat.sprite,
+    fx.world,
+  );
+  app.stage.addChild(world, fx.screen);
+
+  // ---- カメラ ----
+  let view: View = { w: app.screen.width, h: app.screen.height };
+  let layout: WorldLayout = layoutWorld(game.state, c);
+  const worldSize = () => ({ w: layout.width, h: layout.height });
+  let cam: Camera = clampCamera({ x: 0, y: layout.frontierY, zoom: 1 }, view, worldSize());
+  const camListeners = new Set<(cam: Camera, view: View) => void>();
+
+  const applyCamera = () => {
+    world.scale.set(cam.zoom);
+    world.position.set(
+      Math.round(view.w / 2 - cam.x * cam.zoom),
+      Math.round(view.h / 2 - cam.y * cam.zoom),
+    );
+  };
+  const setCamera = (next: Camera, force = false) => {
+    const clamped = clampCamera(next, view, worldSize());
+    const changed =
+      clamped.x !== cam.x || clamped.y !== cam.y || clamped.zoom !== cam.zoom || force;
+    cam = clamped;
+    if (!changed) return;
+    applyCamera();
+    for (const cb of camListeners) cb({ ...cam }, { ...view });
+  };
+  applyCamera();
+
+  const onResize = (w: number, h: number) => {
+    view = { w, h };
+    setCamera(cam, true);
+  };
+  app.renderer.on("resize", onResize);
+
+  const toScreen = (p: Pt): Pt => ({
+    x: (p.x - cam.x) * cam.zoom + view.w / 2,
+    y: (p.y - cam.y) * cam.zoom + view.h / 2,
+  });
+  const faceCenter = (): Pt => ({
+    x: layout.digFace.x + layout.digFace.w / 2,
+    y: layout.digFace.y + layout.digFace.h / 3,
+  });
+
+  // ---- クリック（掘る）とフィーバー ----
+  const shownClicks = new WeakSet<object>();
+  let tapAt: Pt | null = null;
+  const showClick = (r: ClickResult, at: Pt) => {
+    if (shownClicks.has(r)) return;
+    shownClicks.add(r);
+    fx.float(t("map.gain", { money: formatJa(r.money) }), at);
+  };
+  // HUD など別の場所からのクリックも、最前線から数字を出す（自分のタップは二重にしない）
+  const offClick = game.on("click", (r: unknown) => {
+    if (r && typeof r === "object") showClick(r as ClickResult, tapAt ?? faceCenter());
+  });
+
+  const tap = (screen: Pt) => {
+    const w = screenToWorld(cam, screen, view);
+    const spot = fever.hit(w);
+    if (spot) {
+      const kind = game.claimFever();
+      if (kind) fx.float(t(`fever.${kind}`), spot, 0xffd98a, 20);
+      return;
+    }
+    if (contains(layout.digFace, w)) {
+      tapAt = w;
+      try {
+        showClick(game.click(), w);
+      } finally {
+        tapAt = null;
+      }
+      fx.chipsAt(w, 0xa39c8c);
+    }
+  };
+
+  // ---- 入力 ----
+  const tracker = new PointerTracker();
+  const local = (e: { clientX: number; clientY: number }): Pt => {
+    const r = canvas.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  const apply = (g: Gesture | null) => {
+    if (!g) return;
+    if (g.kind === "pan") setCamera(panBy(cam, g.dx, g.dy));
+    else if (g.kind === "zoom") setCamera(zoomAt(cam, g.factor, g.at, view));
+    else tap(g.at);
+  };
+  const updateHover = (p: Pt | null) => {
+    const w = p && screenToWorld(cam, p, view);
+    const overFace = !!w && contains(layout.digFace, w);
+    const over = overFace || (!!w && !!fever.hit(w));
+    terrain.setHover(overFace);
+    canvas.style.cursor = over ? "pointer" : tracker.active > 0 ? "grabbing" : "grab";
+  };
+
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    canvas.setPointerCapture?.(e.pointerId);
+    const p = local(e);
+    apply(tracker.down(e.pointerId, p.x, p.y));
+  };
+  const onMove = (e: PointerEvent) => {
+    const p = local(e);
+    apply(tracker.move(e.pointerId, p.x, p.y));
+    if (e.pointerType === "mouse") updateHover(p);
+  };
+  const onUp = (e: PointerEvent) => {
+    const p = local(e);
+    apply(tracker.move(e.pointerId, p.x, p.y));
+    apply(tracker.up(e.pointerId));
+    if (e.pointerType === "mouse") updateHover(p);
+  };
+  const onCancel = (e: PointerEvent) => {
+    apply(tracker.cancel(e.pointerId));
+  };
+  const onLeave = () => updateHover(null);
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? view.h : 1;
+    const p = local(e);
+    apply(interpretWheel({ deltaY: e.deltaY * unit, ctrlKey: e.ctrlKey, x: p.x, y: p.y }));
+  };
+  canvas.addEventListener("pointerdown", onDown);
+  canvas.addEventListener("pointermove", onMove);
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onCancel);
+  canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.style.cursor = "grab";
+
+  // ---- 毎フレーム ----
+  let time = 0;
+  let ratesAge = Infinity;
+  let lines: LayerLine[] = [];
+  let lineMap = new Map<string, LayerLine>();
+  const frame = (ticker: Ticker) => {
+    const dt = Math.min(0.1, ticker.deltaMS / 1000);
+    time += dt;
+    const s = game.state;
+    layout = layoutWorld(s, c);
+    setCamera(cam); // 世界の高さは深さとともに変わる
+
+    ratesAge += dt;
+    if (ratesAge >= RATES_EVERY_S) {
+      ratesAge = 0;
+      const r: Rates = game.rates();
+      lines = r.lines;
+      lineMap = new Map(lines.map((l) => [l.layer, l]));
+    }
+
+    const vr = viewRect(cam, view, 32);
+    terrain.update(layout, lineMap, time);
+    machines.update(s, layout, vr, time);
+    flow.update(layout, lines, vr, time);
+    fever.update(s, layout, time);
+    cat.update(s, time, dt);
+    fx.update(dt, toScreen);
+  };
+  app.ticker.add(frame);
+
+  let destroyed = false;
+  return {
+    camera: () => ({ ...cam }),
+    jumpToDepth(depth) {
+      setCamera(centerOn(cam, depthToY(depth, c)));
+    },
+    jumpToFrontier() {
+      layout = layoutWorld(game.state, c);
+      setCamera({ ...cam, x: SHAFT_X, y: layout.digFace.y + layout.digFace.h / 2 });
+    },
+    zoomBy(f) {
+      setCamera(zoomAt(cam, f, { x: view.w / 2, y: view.h / 2 }, view));
+    },
+    /** 登録した時点の状態でも 1 回呼ぶ（ミニマップの初期表示のため）。 */
+    onCameraChange(cb) {
+      camListeners.add(cb);
+      cb({ ...cam }, { ...view });
+      return () => camListeners.delete(cb);
+    },
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      offClick();
+      camListeners.clear();
+      app.ticker.remove(frame);
+      app.renderer.off("resize", onResize);
+      canvas.removeEventListener("pointerdown", onDown);
+      canvas.removeEventListener("pointermove", onMove);
+      canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
+      canvas.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("wheel", onWheel);
+      app.destroy({ removeView: true }, { children: true });
+      tex.destroy();
+    },
+  };
+}

@@ -1,9 +1,7 @@
+import type { ClickResult } from "../core/actions";
+import type { Rates } from "../core/rates";
 import type { FeverKind, GameState } from "../core/types";
 import type { Camera } from "./camera";
-
-/** 仮の型。コントローラが core/rates・core/actions の実型に差し替える。 */
-export type RatesLike = unknown;
-export type ClickResultLike = unknown;
 
 export interface MapView {
   camera(): Camera;
@@ -15,8 +13,8 @@ export interface MapView {
 }
 export interface GameLike {
   state: GameState;
-  rates(): RatesLike;
-  click(): ClickResultLike;
+  rates(): Rates;
+  click(): ClickResult;
   claimFever(): FeverKind | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: string, cb: (...a: any[]) => void): () => void;

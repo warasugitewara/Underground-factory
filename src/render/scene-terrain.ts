@@ -1,0 +1,314 @@
+// 地形：空と地上、層ごとの地面、掘り抜いた広間・横穴・縦穴、ベルト、未到達の暗がり、掘削の最前線。
+import { Container, Graphics, Sprite, Text, Texture, TilingSprite } from "pixi.js";
+import { t } from "../content/strings";
+import type { Content } from "../content/types";
+import type { LayerLine } from "../core/rates";
+import { PX, layerGeometry, type LayerGeometry } from "./scene-logic";
+import type { SpriteTextures } from "./textures";
+import { CAT_HOUSE, SHAFT_X, SURFACE_H, WORLD_W, type Rect, type WorldLayout } from "./world";
+
+export const FONT = '"DotGothic16", monospace';
+const BUILDING_SCALE = 3;
+/** 地上の地面の高さ（建物の足もと）。 */
+export const GROUND_Y = SURFACE_H - 12;
+const SHAFT_W = 64;
+const SHAFT_LEFT = SHAFT_X - SHAFT_W / 2;
+/** 固定の出荷所（地上ベルトの終点）。 */
+export const DEPOT_X = 384;
+/** 掘削機が並ぶ最前線の部屋の右端。 */
+const CHAMBER_RIGHT = 416;
+
+export function shade(rgb: number, f: number): number {
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
+  return (ch((rgb >> 16) & 255) << 16) | (ch((rgb >> 8) & 255) << 8) | ch(rgb & 255);
+}
+
+function rectSprite(color: number, alpha = 1): Sprite {
+  const s = new Sprite(Texture.WHITE);
+  s.tint = color;
+  s.alpha = alpha;
+  return s;
+}
+function place(s: Sprite | TilingSprite, r: Rect): void {
+  s.position.set(r.x, r.y);
+  s.width = r.w;
+  s.height = r.h;
+}
+export function label(text: string, size: number, fill: number): Text {
+  const tx = new Text({
+    text,
+    style: {
+      fontFamily: FONT,
+      fontSize: size,
+      fill,
+      stroke: { color: 0x120e09, width: 4 },
+    },
+  });
+  tx.resolution = 2;
+  return tx;
+}
+
+interface LayerParts {
+  ground: TilingSprite;
+  belts: { inn: TilingSprite; out: TilingSprite } | null;
+  geo: LayerGeometry;
+}
+
+export class Terrain {
+  readonly back = new Container(); // 空・地面
+  readonly dark = new Container(); // 未到達の暗がり
+  readonly dug = new Container(); // 広間・横穴・縦穴・最前線の部屋
+  readonly belts = new Container();
+  readonly surface = new Container(); // 地上の建物
+  readonly face = new Container(); // 掘削の最前線（クリック対象）
+
+  private layers: LayerParts[] = [];
+  private reachedKey = "";
+  private belowFrontier = rectSprite(0x060504, 0.55);
+  private shaft = new Graphics();
+  private chamber = new Graphics();
+  private faceTiles: TilingSprite;
+  private faceGlow = new Graphics();
+  private surfaceBelt: TilingSprite;
+  private hover = false;
+
+  constructor(
+    private c: Content,
+    private tex: SpriteTextures,
+  ) {
+    this.buildSky();
+    this.faceTiles = new TilingSprite({
+      texture: tex.first("dig-face"),
+      width: 192,
+      height: 96,
+      tileScale: { x: PX, y: PX },
+    });
+    this.face.addChild(this.faceTiles, this.faceGlow);
+    this.surfaceBelt = new TilingSprite({
+      texture: tex.first("belt"),
+      width: DEPOT_X + 24 - (SHAFT_X + 32),
+      height: 16 * PX,
+      tileScale: { x: PX, y: PX },
+    });
+    this.surfaceBelt.position.set(SHAFT_X + 32, GROUND_Y - 16 * PX + 8);
+    this.buildSurface();
+    this.dug.addChild(this.shaft, this.chamber);
+  }
+
+  setHover(h: boolean): void {
+    this.hover = h;
+  }
+
+  private buildSky(): void {
+    const g = new Graphics();
+    const bands = [0x111620, 0x141a25, 0x18202b, 0x1d2430, 0x232834, 0x2a2b33];
+    const bh = Math.ceil(GROUND_Y / bands.length);
+    bands.forEach((col, i) => g.rect(0, i * bh, WORLD_W, bh).fill(col));
+    // 星（決まった位置）
+    let s = 12345;
+    const rnd = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
+    for (let i = 0; i < 70; i++) {
+      const x = Math.floor(rnd() * WORLD_W);
+      const y = Math.floor(rnd() * (GROUND_Y - 40));
+      g.rect(x, y, 2, 2).fill({ color: 0xefe6d8, alpha: 0.25 + rnd() * 0.5 });
+    }
+    // 地上の地面
+    g.rect(0, GROUND_Y, WORLD_W, SURFACE_H - GROUND_Y).fill(0x3b2a1c);
+    g.rect(0, GROUND_Y, WORLD_W, 2).fill(0x8a6a44);
+    this.back.addChild(g);
+  }
+
+  private buildSurface(): void {
+    // 縦穴のやぐら
+    const hf = new Graphics();
+    const top = GROUND_Y - 96;
+    hf.rect(SHAFT_LEFT - 6, top + 8, 8, GROUND_Y - top - 8).fill(0x8a5a30);
+    hf.rect(SHAFT_LEFT + SHAFT_W - 2, top + 8, 8, GROUND_Y - top - 8).fill(0x8a5a30);
+    for (let y = top + 28; y < GROUND_Y - 8; y += 28) {
+      hf.rect(SHAFT_LEFT - 6, y, SHAFT_W + 12, 4).fill(0x5a3a1e);
+    }
+    hf.rect(SHAFT_LEFT - 10, top, SHAFT_W + 20, 10).fill(0xb9814a);
+    hf.circle(SHAFT_X, top - 6, 14).fill(0x474a53);
+    hf.circle(SHAFT_X, top - 6, 8).fill(0x70757f);
+    hf.circle(SHAFT_X, top - 6, 3).fill(0x120e09);
+    hf.rect(SHAFT_X - 1, top - 6, 2, GROUND_Y - top + 6).fill({ color: 0x120e09, alpha: 0.6 });
+    // 小さな明かり
+    hf.rect(SHAFT_LEFT + SHAFT_W + 6, top + 14, 6, 6).fill(0xffd98a);
+    hf.circle(SHAFT_LEFT + SHAFT_W + 9, top + 17, 18).fill({ color: 0xf2a33a, alpha: 0.12 });
+
+    const building = (name: string, x: number) => {
+      const sp = new Sprite(this.tex.first(name));
+      sp.scale.set(BUILDING_SCALE);
+      sp.position.set(x, GROUND_Y + 4 - sp.height);
+      return sp;
+    };
+    const hq = building("hq", 176);
+    const depot = building("ship-depot", DEPOT_X);
+    const cat = building("cat-house", CAT_HOUSE.x + 128);
+    this.surface.addChild(hf, hq, depot, cat, this.surfaceBelt);
+  }
+
+  /** 到達した層が変わったときだけ作り直す部分。 */
+  private rebuildLayers(layout: WorldLayout): void {
+    for (const p of this.layers) p.ground.destroy();
+    this.layers = [];
+    // destroy() は親から外れるので、先に対象を別の配列へ取り出す
+    const stale = [
+      ...this.dark.children.filter((ch) => ch !== this.belowFrontier),
+      ...this.dug.children.filter((ch) => ch !== this.shaft && ch !== this.chamber),
+      ...this.belts.children,
+    ];
+    for (const ch of stale) ch.destroy();
+    this.dark.addChild(this.belowFrontier);
+
+    layout.layers.forEach((l, i) => {
+      const def = this.c.layers[i]!;
+      const ground = new TilingSprite({
+        texture: this.tex.groundOf(l.id),
+        width: l.rect.w,
+        height: l.rect.h,
+        tileScale: { x: PX, y: PX },
+      });
+      ground.position.set(l.rect.x, l.rect.y);
+      this.back.addChild(ground);
+      const geo = layerGeometry(l.rect.y);
+
+      if (!l.unlocked) {
+        const veil = rectSprite(0x060504, 0.78);
+        place(veil, l.rect);
+        const tx = label(t("map.unknownLayer", { depth: def.startDepth }), 28, 0xb4a792);
+        tx.anchor.set(0.5);
+        tx.position.set(WORLD_W / 2, l.rect.y + Math.min(l.rect.h, 384) / 2);
+        this.dark.addChild(veil, tx);
+        this.layers.push({ ground, belts: null, geo });
+        return;
+      }
+
+      this.dug.addChild(this.hallGraphics(geo, def.colorAlt));
+      const name = label(
+        t("map.layerLabel", { name: t(def.nameKey), depth: def.startDepth }),
+        14,
+        0xefe6d8,
+      );
+      // 広間の左上（機械グリッドの上）。左側は最前線の部屋と重なることがあるので避ける
+      name.position.set(geo.hall.x + 32, geo.hall.y + 10);
+      this.dug.addChild(name);
+
+      const belt = (x0: number, x1: number, y: number) => {
+        const b = new TilingSprite({
+          texture: this.tex.first("belt"),
+          width: Math.abs(x1 - x0),
+          height: 16 * PX,
+          tileScale: { x: PX, y: PX },
+        });
+        b.position.set(Math.min(x0, x1), y - 8 * PX);
+        this.belts.addChild(b);
+        return b;
+      };
+      const inn = belt(geo.laneIn.x0 - 16, geo.laneIn.x1 + 16, geo.laneIn.y);
+      const out = belt(geo.laneOut.x0, geo.laneOut.x1 + 16, geo.laneOut.y);
+      this.layers.push({ ground, belts: { inn, out }, geo });
+    });
+  }
+
+  private hallGraphics(geo: LayerGeometry, colorAlt: number): Graphics {
+    const g = new Graphics();
+    const inside = shade(colorAlt, 0.55);
+    const { hall, tunnel } = geo;
+    g.rect(tunnel.x, tunnel.y, tunnel.w + 8, tunnel.h).fill(inside);
+    g.rect(hall.x, hall.y, hall.w, hall.h).fill(inside);
+    // 奥の壁の陰影
+    g.rect(hall.x, hall.y, hall.w, 10).fill({ color: 0x000000, alpha: 0.25 });
+    g.rect(hall.x, hall.y + hall.h - 8, hall.w, 8).fill(shade(colorAlt, 0.3));
+    g.rect(tunnel.x, tunnel.y + tunnel.h - 8, tunnel.w, 8).fill(shade(colorAlt, 0.3));
+    // 支保工と明かり
+    for (let x = hall.x + 4; x < hall.x + hall.w; x += 360) {
+      g.rect(x, hall.y, 8, hall.h - 8).fill(0x5a3a1e);
+      g.rect(x + 1, hall.y, 2, hall.h - 8).fill(0x8a5a30);
+    }
+    g.rect(hall.x, hall.y, hall.w, 6).fill(0x5a3a1e);
+    // 明かりは柱の脇（工程の真上は警告マークの場所なので空けておく）
+    for (let x = hall.x + 20; x < hall.x + hall.w; x += 360) {
+      g.circle(x + 3, hall.y + 12, 30).fill({ color: 0xf2a33a, alpha: 0.08 });
+      g.rect(x, hall.y + 6, 6, 6).fill(0xffd98a);
+    }
+    return g;
+  }
+
+  update(layout: WorldLayout, lines: Map<string, LayerLine>, time: number): void {
+    const key = layout.layers.map((l) => (l.unlocked ? 1 : 0)).join("");
+    if (key !== this.reachedKey || this.layers.length !== layout.layers.length) {
+      this.reachedKey = key;
+      this.rebuildLayers(layout);
+    }
+    // 最終層は深さとともに伸びる
+    const last = layout.layers[layout.layers.length - 1];
+    const lastParts = this.layers[this.layers.length - 1];
+    if (last && lastParts) lastParts.ground.height = last.rect.h;
+
+    // 最前線より下は暗く
+    place(this.belowFrontier, {
+      x: 0,
+      y: layout.frontierY,
+      w: WORLD_W,
+      h: Math.max(0, layout.height - layout.frontierY),
+    });
+
+    // 縦穴：地上から、最前線の岩か一番深い広間の横穴の、深い方まで。
+    // 新しい層の広間は最前線より下に先にできることがあるので、昇降路はそこまで通す
+    // （最前線の岩はその手前に描かれる）。
+    const face = layout.digFace;
+    const shaftTop = GROUND_Y + 2;
+    let shaftBottom = Math.max(shaftTop, face.y);
+    for (const p of this.layers) {
+      if (p.belts) shaftBottom = Math.max(shaftBottom, p.geo.tunnel.y + p.geo.tunnel.h);
+    }
+    const sg = this.shaft.clear();
+    sg.rect(SHAFT_LEFT, shaftTop, SHAFT_W, shaftBottom - shaftTop).fill(0x0d0a07);
+    sg.rect(SHAFT_LEFT, shaftTop, 4, shaftBottom - shaftTop).fill(0x2b241b);
+    sg.rect(SHAFT_LEFT + SHAFT_W - 4, shaftTop, 4, shaftBottom - shaftTop).fill(0x2b241b);
+    sg.rect(SHAFT_X - 10, shaftTop, 2, shaftBottom - shaftTop).fill(0x474a53);
+    sg.rect(SHAFT_X + 8, shaftTop, 2, shaftBottom - shaftTop).fill(0x474a53);
+    for (let y = shaftTop + 24; y < shaftBottom; y += 48) {
+      sg.rect(SHAFT_LEFT + 4, y, SHAFT_W - 8, 3).fill(0x3a3127);
+    }
+
+    // 最前線の部屋（掘削機が並ぶ）
+    const cg = this.chamber.clear();
+    cg.rect(SHAFT_LEFT, face.y - 16, CHAMBER_RIGHT - SHAFT_LEFT, face.h + 16).fill(0x1a140e);
+    cg.rect(SHAFT_LEFT, face.y - 16, CHAMBER_RIGHT - SHAFT_LEFT, 6).fill(0x5a3a1e);
+    cg.circle(CHAMBER_RIGHT - 40, face.y - 4, 34).fill({ color: 0xf2a33a, alpha: 0.1 });
+    cg.rect(CHAMBER_RIGHT - 43, face.y - 10, 6, 6).fill(0xffd98a);
+
+    // 掘削の最前線（ホバーで枠が光る）
+    place(this.faceTiles, face);
+    const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+    const fg = this.faceGlow.clear();
+    if (this.hover) {
+      fg.rect(face.x + 2, face.y + 2, face.w - 4, face.h - 4).stroke({
+        width: 4,
+        color: 0xffd98a,
+        alpha: 0.75 + 0.25 * pulse,
+      });
+      fg.rect(face.x, face.y, face.w, face.h).fill({ color: 0xf2a33a, alpha: 0.12 });
+    } else {
+      fg.rect(face.x + 1, face.y + 1, face.w - 2, face.h - 2).stroke({
+        width: 2,
+        color: 0xf2a33a,
+        alpha: 0.25 + 0.25 * pulse,
+      });
+    }
+
+    // ベルトは流れているときだけ動く
+    this.layers.forEach((p, i) => {
+      if (!p.belts) return;
+      const line = lines.get(layout.layers[i]!.id);
+      const moving = !!line && line.ore + line.ingot > 0;
+      p.belts.inn.texture = moving ? this.tex.at("belt", time) : this.tex.first("belt");
+      p.belts.out.texture = moving ? this.tex.at("belt", time, true) : this.tex.first("belt");
+    });
+    let shipping = false;
+    for (const l of lines.values()) if (l.ore + l.ingot > 0) shipping = true;
+    this.surfaceBelt.texture = shipping ? this.tex.at("belt", time) : this.tex.first("belt");
+  }
+}

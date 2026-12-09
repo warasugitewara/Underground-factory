@@ -1,0 +1,112 @@
+import { describe, it, expect } from "vite-plus/test";
+import type { LayerLine } from "../core/rates";
+import {
+  CAT_EAT_MS,
+  MAX_ITEMS,
+  congestion,
+  contains,
+  intersects,
+  itemCount,
+  lanePositions,
+  layerGeometry,
+  newCatBrain,
+  stepCat,
+  viewRect,
+  zoneX,
+} from "./scene-logic";
+import { LAYER_H } from "./world";
+
+const line = (p: Partial<LayerLine>): LayerLine => ({
+  layer: "topsoil",
+  ore: 0,
+  ingot: 0,
+  moneyPerSec: 0,
+  bottleneck: null,
+  smeltShort: false,
+  ...p,
+});
+
+describe("items on belts", () => {
+  it("count grows with flow and is capped", () => {
+    expect(itemCount(0)).toBe(0);
+    expect(itemCount(Number.NaN)).toBe(0);
+    expect(itemCount(0.2)).toBe(1);
+    expect(itemCount(2)).toBeGreaterThan(itemCount(1));
+    expect(itemCount(1e9)).toBe(MAX_ITEMS);
+  });
+  it("positions are evenly spaced and wrap with phase, in either direction", () => {
+    expect(lanePositions(4, 0, 0, 100)).toEqual([0, 25, 50, 75]);
+    expect(lanePositions(2, 0.75, 0, 100)).toEqual([75, 25]);
+    expect(lanePositions(2, 0.25, 100, 0)).toEqual([75, 25]);
+    expect(lanePositions(0, 0.5, 0, 100)).toEqual([]);
+  });
+});
+
+describe("layer geometry", () => {
+  it("keeps hall, lanes and tunnel inside the layer and lanes below the machine grid", () => {
+    const top = 576;
+    const g = layerGeometry(top);
+    for (const y of [
+      g.hall.y,
+      g.hall.y + g.hall.h,
+      g.laneIn.y,
+      g.laneOut.y,
+      g.tunnel.y + g.tunnel.h,
+    ]) {
+      expect(y).toBeGreaterThan(top);
+      expect(y).toBeLessThan(top + LAYER_H);
+    }
+    expect(g.laneIn.y).toBeGreaterThan(top + 48 + 3 * 48 + 24); // グリッド＋「×N」の下
+    expect(g.laneIn.x0).toBe(zoneX("mine").x0);
+    expect(g.tunnel.x + g.tunnel.w).toBe(g.hall.x);
+  });
+});
+
+describe("congestion", () => {
+  it("warns on the bottleneck stage and piles ore before jammed stages", () => {
+    expect(congestion(line({}))).toEqual({ warn: null, pileBefore: [] });
+    expect(congestion(line({ bottleneck: "mine" }))).toEqual({ warn: "mine", pileBefore: [] });
+    expect(congestion(line({ bottleneck: "transport" }))).toEqual({
+      warn: "transport",
+      pileBefore: ["transport"],
+    });
+    expect(
+      congestion(line({ bottleneck: "ship", smeltShort: true, ore: 2, ingot: 1 })).pileBefore,
+    ).toEqual(["ship", "smelt"]);
+  });
+  it("does not pile before smelting when the layer has no smelter at all (raw ore is by design)", () => {
+    expect(congestion(line({ bottleneck: "mine", smeltShort: true, ore: 3, ingot: 0 }))).toEqual({
+      warn: "mine",
+      pileBefore: [],
+    });
+  });
+});
+
+describe("culling helpers", () => {
+  it("view rect follows camera and zoom", () => {
+    const r = viewRect({ x: 500, y: 400, zoom: 2 }, { w: 800, h: 600 });
+    expect(r).toEqual({ x: 300, y: 250, w: 400, h: 300 });
+    expect(intersects(r, { x: 690, y: 540, w: 20, h: 20 })).toBe(true);
+    expect(intersects(r, { x: 700, y: 540, w: 20, h: 20 })).toBe(false);
+    expect(contains(r, { x: 300, y: 250 })).toBe(true);
+    expect(contains(r, { x: 700, y: 250 })).toBe(false);
+  });
+});
+
+describe("cat brain", () => {
+  it("walks normally, sleeps when mood is near zero, eats briefly after being fed", () => {
+    let b = newCatBrain(80);
+    expect(b.pose).toBe("walk");
+    b = stepCat(b, 79.9, 1000);
+    expect(b.pose).toBe("walk");
+    b = stepCat(b, 5, 2000);
+    expect(b.pose).toBe("sleep");
+    b = stepCat(b, 45, 3000); // 餌で跳ね上がる
+    expect(b.pose).toBe("eat");
+    b = stepCat(b, 44.99, 3000 + CAT_EAT_MS - 1);
+    expect(b.pose).toBe("eat");
+    b = stepCat(b, 44.98, 3000 + CAT_EAT_MS);
+    expect(b.pose).toBe("walk");
+    expect(newCatBrain(3).pose).toBe("sleep");
+  });
+});
