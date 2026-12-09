@@ -104,7 +104,7 @@ export function machineInfo(
     }
   }
 
-  // 発電機の出力には機械ごとの倍率だけが掛かる（rates の powerStats と同じ）
+  // 発電機の出力には機械ごとの倍率だけが掛かる（rates の scanMachines と同じ）
   const m =
     mult(eff, { kind: "machine", id: def.id }) *
     (def.stage === "power" ? 1 : mult(eff, { kind: "stage", stage: def.stage }));
