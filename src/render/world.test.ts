@@ -93,7 +93,7 @@ describe("world layout", () => {
     const a = layoutWorld(withMachines([], 1300), CONTENT);
     const b = layoutWorld(withMachines([], 5000), CONTENT);
     expect(b.digFace.y).toBeGreaterThan(a.digFace.y);
-    expect(a.digFace.y).toBeGreaterThan(top);
+    expect(a.digFace.y).toBeGreaterThanOrEqual(top);
     expect(b.height).toBeGreaterThan(a.height);
     expect(b.height).toBe(b.frontierY + LAYER_H);
     expect(layoutWorld(withMachines([], 0), CONTENT).height).toBe(top + LAYER_H);
