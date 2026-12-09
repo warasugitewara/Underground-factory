@@ -378,7 +378,12 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     }
 
     const vr = viewRect(cam, view, 32);
-    terrain.update(layout, lineMap, time);
+    terrain.update(
+      layout,
+      lineMap,
+      time,
+      uncovered(viewRect(cam, view), { top: 0, right: insetRight, bottom: 0, left: 0 }, cam.zoom),
+    );
     machines.update(s, layout, vr, time);
     flow.update(layout, lines, vr, time);
     fever.update(s, layout, time);

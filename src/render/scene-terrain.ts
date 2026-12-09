@@ -11,7 +11,7 @@ import {
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { LayerLine } from "../core/rates";
-import { PX, layerGeometry, lineMarks, type LayerGeometry } from "./scene-logic";
+import { PX, layerGeometry, lineMarks, placeInView, type LayerGeometry } from "./scene-logic";
 import type { SpriteTextures } from "./textures";
 import {
   GROUND_Y,
@@ -86,6 +86,8 @@ export function shade(rgb: number, f: number): number {
  * （真っ黒の平らな帯に見えないように）。
  */
 const LOCKED_VEIL = 0.45;
+/** 「？？？ 50m」を見えている部分の端から離す幅（世界 px）。 */
+const LABEL_MARGIN = 16;
 
 /** 層の四角を、世界の右の外（と、いちばん下の層なら下の外）まで広げる。 */
 function outside(r: Rect, bottom: boolean): Rect {
@@ -157,6 +159,8 @@ export class Terrain {
   private surfaceBelt: TilingSprite;
   private hover = false;
   private starTile: Texture | null = null;
+  /** まだ届いていない層の「？？？ 50m」。見えている部分の中に置き直す。 */
+  private lockedLabels: Array<{ text: Text; home: { x: number; y: number }; layer: number }> = [];
   private drawnFaceY = Number.NaN;
 
   constructor(
@@ -257,6 +261,7 @@ export class Terrain {
   private rebuildLayers(layout: WorldLayout): void {
     for (const p of this.layers) p.ground.destroy();
     this.layers = [];
+    this.lockedLabels = [];
     // destroy() は親から外れるので、先に対象を別の配列へ取り出す
     const stale = [
       ...this.dark.children.filter((ch) => ch !== this.belowFrontier),
@@ -284,7 +289,9 @@ export class Terrain {
         place(veil, outside(l.rect, i === layout.layers.length - 1));
         const tx = label(t("map.unknownLayer", { depth: def.startDepth }), 28, 0xb4a792);
         tx.anchor.set(0.5);
-        tx.position.set(WORLD_W / 2, l.rect.y + Math.min(l.rect.h, 384) / 2);
+        const home = { x: WORLD_W / 2, y: l.rect.y + Math.min(l.rect.h, 384) / 2 };
+        tx.position.set(home.x, home.y);
+        this.lockedLabels.push({ text: tx, home, layer: i });
         this.dark.addChild(veil, tx);
         this.layers.push({ ground, belts: null, geo });
         return;
@@ -397,11 +404,21 @@ export class Terrain {
     cg.rect(lx, room.y + 6, 6, 6).fill(0xffd98a);
   }
 
-  update(layout: WorldLayout, lines: Map<string, LayerLine>, time: number): void {
+  /** visible：画面に見えている世界の四角（HUD に隠れた右端を除く）。 */
+  update(layout: WorldLayout, lines: Map<string, LayerLine>, time: number, visible?: Rect): void {
     const key = layout.layers.map((l) => (l.unlocked ? 1 : 0)).join("");
     if (key !== this.reachedKey || this.layers.length !== layout.layers.length) {
       this.reachedKey = key;
       this.rebuildLayers(layout);
+    }
+    // 「？？？ 50m」は層の見えている部分の中へ（スマホの狭い画面で、端に 1 文字だけ出ないように）
+    for (const lb of this.lockedLabels) {
+      const rect = layout.layers[lb.layer]?.rect;
+      if (!rect) continue;
+      const p = visible
+        ? placeInView(lb.home, { w: lb.text.width, h: lb.text.height }, rect, visible, LABEL_MARGIN)
+        : lb.home;
+      lb.text.position.set(Math.round(p.x), Math.round(p.y));
     }
     // 最終層は深さとともに伸びる（その下の外も続ける）
     const last = layout.layers[layout.layers.length - 1];

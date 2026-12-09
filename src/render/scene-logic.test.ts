@@ -10,6 +10,7 @@ import {
   intersects,
   itemCount,
   lanePositions,
+  placeInView,
   layerGeometry,
   lineMarks,
   newCatBrain,
@@ -153,5 +154,32 @@ describe("first-dig hint", () => {
     expect(Math.max(...xs)).toBeCloseTo(1, 2);
     expect(Math.min(...xs)).toBeGreaterThan(0.59);
     expect(Math.min(...xs)).toBeLessThan(0.65);
+  });
+});
+
+describe("placeInView (labels of layers not reached yet)", () => {
+  const layer = { x: 0, y: 576, w: 896, h: 384 };
+  const size = { w: 170, h: 36 };
+  const centre = { x: 448, y: 768 };
+  it("keeps the label where it is when it is fully visible", () => {
+    expect(placeInView(centre, size, layer, { x: 0, y: 0, w: 896, h: 1400 }, 16)).toEqual(centre);
+  });
+  it("moves it inside the visible part on a narrow phone screen (no lone glyph at the edge)", () => {
+    // 390px のスマホ・拡大率 1：世界の 0..390 だけが見える
+    const p = placeInView(centre, size, layer, { x: 0, y: 422, w: 390, h: 844 }, 16);
+    expect(p.x - size.w / 2).toBeGreaterThanOrEqual(16);
+    expect(p.x + size.w / 2).toBeLessThanOrEqual(390 - 16);
+    expect(p.y).toBe(768);
+  });
+  it("follows the visible part of the layer vertically", () => {
+    // 層の上の端だけが見えている
+    const p = placeInView(centre, size, layer, { x: 0, y: 0, w: 896, h: 700 }, 16);
+    expect(p.y - size.h / 2).toBeGreaterThanOrEqual(576 + 16);
+    expect(p.y + size.h / 2).toBeLessThanOrEqual(700 - 16);
+  });
+  it("centres it in the visible part when that is smaller than the label, and leaves it when hidden", () => {
+    const p = placeInView(centre, size, layer, { x: 0, y: 0, w: 100, h: 600 }, 16);
+    expect(p).toEqual({ x: 50, y: 588 });
+    expect(placeInView(centre, size, layer, { x: 0, y: 0, w: 896, h: 500 }, 16)).toEqual(centre);
   });
 });
