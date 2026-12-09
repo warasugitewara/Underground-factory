@@ -18,6 +18,18 @@ describe("formatJa", () => {
     expect(formatJa(1e16)).toBe("1.00京");
     expect(formatJa(1e68)).toBe("1.00無量大数");
   });
+  it("never rounds up across a display step (floor)", () => {
+    expect(formatJa(99999999.9)).toBe("9999万");
+    expect(formatJa(9.9999999999)).toBe("9.99");
+    expect(formatJa(99.99999999)).toBe("99.9");
+    expect(formatJa(0.999999999)).toBe("0.99");
+    expect(formatJa(99999.9999)).toBe("9.99万");
+    expect(formatJa(9.999999999e71)).toBe("9999無量大数");
+    expect(formatJa(9.99999999999e72)).toBe("9.99e72");
+  });
+  it("keeps exact decimal inputs despite float error", () => {
+    expect(formatJa(1.15)).toBe("1.15");
+  });
   it("switches to exponent at 1e72", () => {
     expect(formatJa(1.5e72)).toBe("1.50e72");
   });

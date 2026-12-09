@@ -19,14 +19,16 @@ const UNITS: readonly (readonly [string, number])[] = [
 ];
 
 const EXPONENT_FROM = 1e72;
-// Guards floor() against binary float error (e.g. 1.15 * 100 = 114.999...).
+// Tiny ABSOLUTE tolerance on the already-scaled value, so exact decimal inputs
+// survive binary float error (1.15 * 100 = 114.999...) without ever pushing a
+// value like 99.99999999 across a display step.
 const EPS = 1e-9;
 
 /** 3 significant digits, always floored (never overstate what the player can afford). */
 function fixed3(v: number): string {
   const d = v < 10 ? 2 : v < 100 ? 1 : 0;
   const p = 10 ** d;
-  return (Math.floor(v * p * (1 + EPS)) / p).toFixed(d);
+  return (Math.floor(v * p + EPS) / p).toFixed(d);
 }
 
 export function formatJa(n: number): string {
@@ -37,9 +39,10 @@ export function formatJa(n: number): string {
     return fixed3(n);
   }
   if (n >= EXPONENT_FROM) {
-    const [mant, exp] = n.toExponential(12).split("e");
-    const m = Math.floor(Number(mant) * 100 * (1 + EPS)) / 100;
-    return `${m.toFixed(2)}e${Number(exp)}`;
+    // toExponential(20) yields the double's digits beyond its precision, so it
+    // never rounds up; truncating the string (no float math) keeps it a floor.
+    const [mant = "0", exp = "0"] = n.toExponential(20).split("e");
+    return `${mant.slice(0, 4)}e${Number(exp)}`;
   }
   let name = "万";
   let size = 1e4;
