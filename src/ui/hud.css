@@ -264,6 +264,13 @@
   color: var(--sub);
   font-size: 18px;
 }
+/* 案内の帯はポインタを通す（下の地上の建物や機械に触れる）。受けるのは×だけ */
+.hud .hud-topleft > .hud-guide {
+  pointer-events: none;
+}
+.hud .hud-guide .close {
+  pointer-events: auto;
+}
 /* 掘削面に重なったら隠れる（掘削面はいつも見えるように） */
 .hud-guide.dodge {
   visibility: hidden;

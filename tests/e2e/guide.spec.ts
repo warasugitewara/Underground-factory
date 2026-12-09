@@ -69,6 +69,58 @@ test("a fresh game shows step 1; digging moves it to step 2 and points at the dr
   await expect(page.locator(".hud-row.guide-target")).toHaveCount(1);
 });
 
+test("the guide pill lets the pointer through to the map; only its × catches it", async ({
+  page,
+}) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const { game } = window.__ugf!;
+    game.state.money = 1000;
+    game.buyMachine("drill", "topsoil");
+  });
+  const guide = page.getByTestId("guide");
+  const pill = await boxOf(guide);
+  const close = await boxOf(page.getByRole("button", { name: "ガイドを隠す" }));
+  // 採掘ドリルが案内の帯の文字の下に来るよう、カメラを下げる（表土の中なので 50 m / 384 px）
+  await page.evaluate(
+    (targetY) => {
+      const u = window.__ugf!;
+      const m = u.game.state.machines.find((x) => x.type === "drill")!;
+      const r = u.layout().slots.get(m.id)!;
+      const cam = u.map.camera();
+      const camY = r.y + r.h / 2 - (targetY - innerHeight / 2) / cam.zoom;
+      u.map.jumpToDepth(((camY - 192) / 384) * 50);
+    },
+    pill.y + pill.height / 2,
+  );
+  const p = await page.evaluate(() => {
+    const u = window.__ugf!;
+    const m = u.game.state.machines.find((x) => x.type === "drill")!;
+    const r = u.layout().slots.get(m.id)!;
+    return u.toScreen({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  });
+  // ドリルは帯の中（×の外）にある
+  expect(p.x).toBeGreaterThan(pill.x);
+  expect(p.x).toBeLessThan(close.x);
+  expect(p.y).toBeGreaterThan(pill.y);
+  expect(p.y).toBeLessThan(pill.y + pill.height);
+  await expect(guide).toBeVisible();
+  expect(
+    await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null, p),
+  ).toBe("CANVAS");
+  await page.mouse.move(p.x, p.y);
+  const card = page.getByTestId("machine-info");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("採掘ドリル");
+  // ×はボタンとしてポインタを受ける
+  expect(
+    await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"),
+      { x: close.x + close.width / 2, y: close.y + close.height / 2 },
+    ),
+  ).toBe("ガイドを隠す");
+});
+
 test("hiding the guide survives a reload, and 「ガイドを表示」 brings it back", async ({
   page,
 }) => {
