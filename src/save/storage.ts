@@ -161,13 +161,20 @@ export function createIndexedDbSnapshots(dbName = "ugf", keep = 10): SnapshotSto
   };
 }
 
+/** これより先の時刻に保存されたものは、時計が進んでいたときのもの（ほかのものより後回し）。 */
+export const FUTURE_SAVE_MS = 60_000;
+
 /**
  * 本体・一つ前の版・スナップショットのうち、読めて、いちばん新しく保存されたもの（封筒の savedAt）を使う。
  * 同じ時刻なら本体 → 一つ前 → スナップショットの順。どこから読んだか（source）も返す。
+ * now より 1 分を超えて先の時刻のものは、ほかに読めるものがあれば使わない（時計を戻したあと、
+ * 進んでいた時計で取ったスナップショットが、そのあとの本体に勝たないように）。進み具合では比べない
+ * （進みの少ないセーブをわざと読み込んだのを、元に戻さないため）。
  */
 export async function loadBest(
   local: LocalSaveStore,
   snaps: SnapshotStore,
+  now: number,
 ): Promise<{ state: GameState; source: SaveSource } | null> {
   const found: Array<{ state: GameState; savedAt: number; source: SaveSource }> =
     local.candidates();
@@ -179,7 +186,13 @@ export async function loadBest(
   } catch {
     // スナップショットが読めなくても、localStorage の分で続ける
   }
+  const future = (f: (typeof found)[number]) => f.savedAt > now + FUTURE_SAVE_MS;
   let best: (typeof found)[number] | null = null;
-  for (const f of found) if (!best || f.savedAt > best.savedAt) best = f;
+  for (const f of found) {
+    if (!best) best = f;
+    else if (future(f) !== future(best)) {
+      if (future(best)) best = f;
+    } else if (f.savedAt > best.savedAt) best = f;
+  }
   return best ? { state: best.state, source: best.source } : null;
 }

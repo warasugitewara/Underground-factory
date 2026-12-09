@@ -50,7 +50,10 @@ async function start(): Promise<void> {
 
   const local = new LocalSaveStore(storage);
   const snaps = createIndexedDbSnapshots();
-  const loaded = await loadBest(local, snaps);
+  // 読み込む本体を覚えておく（loadBest は最初の await より前に localStorage を読むので、同じもの）。
+  // これより後に別のタブが本体を書いたら、こちらは書かずに譲る
+  const knownMain = local.peekMain();
+  const loaded = await loadBest(local, snaps, realNow());
   let state = loaded?.state ?? null;
   let keptBroken = false;
   if (!state) {
@@ -59,12 +62,11 @@ async function start(): Promise<void> {
   }
 
   const game = new Game({ content: CONTENT, state });
-  const mapHost = document.getElementById("map")!;
-  const map = await createScene(mapHost, game, CONTENT);
 
   let saveStatus: SaveStatus | null = null;
   let lastSavedAt = -Infinity;
-  // 別のタブが保存したら知らせてもらう（MessageEvent は data を持つので、そのまま渡せる）
+  // 別のタブが保存したら知らせてもらう（MessageEvent は data を持つので、そのまま渡せる）。
+  // 画面の準備（await）より前につなぐ：そのあいだの書き込みにも気づけるように
   const channel =
     typeof BroadcastChannel === "function"
       ? (new BroadcastChannel("ugf") as AutosaveChannel)
@@ -79,15 +81,21 @@ async function start(): Promise<void> {
       if (st.kind === "ok") lastSavedAt = st.at;
     },
     tabId: newTabId(),
+    knownMain,
     channel,
   });
-
-  // 読み込めた状態をすぐスナップショットにも残す（このあと壊れても戻せるように）
-  if (loaded) saver.snapshotNow();
   // 別のタブが localStorage に書いたら、こちらは書くのをやめる
   addEventListener("storage", (e) => {
     if (e.key === MAIN_SAVE_KEY) saver.checkExternalWrite();
   });
+  // 読み込めた状態をすぐスナップショットにも残す（このあと壊れても戻せるように）
+  if (loaded) saver.snapshotNow();
+
+  const mapHost = document.getElementById("map")!;
+  const map = await createScene(mapHost, game, CONTENT);
+  // 画面の準備のあいだに別のタブが書いていないか（storage イベントの取りこぼしにも備える）
+  saver.checkExternalWrite();
+
   // 鉱脈は、いま見えている掘った範囲（HUD に隠れていないところ）に出す
   game.setViewHint(() => map.viewHint(hudCover(mapHost)));
 

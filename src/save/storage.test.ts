@@ -87,6 +87,9 @@ describe("LocalSaveStore", () => {
   });
 });
 
+/** 読み込むときの「いま」（どのテストのセーブよりも後）。 */
+const NOW = 1_000_000;
+
 describe("IndexedDB snapshots", () => {
   it("stores, lists newest first, returns latest and prunes to keep", async () => {
     const snaps = createIndexedDbSnapshots("t1", 3);
@@ -99,18 +102,21 @@ describe("IndexedDB snapshots", () => {
   it("loadBest uses the newest valid save of main, prev and snapshots, and says which", async () => {
     const snaps = createIndexedDbSnapshots("t2");
     const local = new LocalSaveStore(mem());
-    expect(await loadBest(local, snaps)).toBeNull();
+    expect(await loadBest(local, snaps, NOW)).toBeNull();
     const g = newGame(1);
     g.money = 99;
     await snaps.put(encode(g, 1), 1);
-    expect(await loadBest(local, snaps)).toMatchObject({
+    expect(await loadBest(local, snaps, NOW)).toMatchObject({
       state: { money: 99 },
       source: "snapshot",
     });
     const l = newGame(1);
     l.money = 5;
     local.save(encode(l, 2));
-    expect(await loadBest(local, snaps)).toMatchObject({ state: { money: 5 }, source: "main" });
+    expect(await loadBest(local, snaps, NOW)).toMatchObject({
+      state: { money: 5 },
+      source: "main",
+    });
   });
 
   it("loadBest prefers a newer snapshot over a stale main (I1)", async () => {
@@ -122,7 +128,10 @@ describe("IndexedDB snapshots", () => {
     const newer = newGame(1);
     newer.money = 2;
     await snaps.put(encode(newer, 5_000), 5_000);
-    expect(await loadBest(local, snaps)).toMatchObject({ state: { money: 2 }, source: "snapshot" });
+    expect(await loadBest(local, snaps, NOW)).toMatchObject({
+      state: { money: 2 },
+      source: "snapshot",
+    });
   });
 
   it("loadBest prefers a newer prev over an older main and main on a tie", async () => {
@@ -135,9 +144,9 @@ describe("IndexedDB snapshots", () => {
     kv.set("ugf.save.prev", encode(b, 9_000));
     kv.set("ugf.save.main", encode(a, 3_000));
     const none = createIndexedDbSnapshots("t6");
-    expect(await loadBest(local, none)).toMatchObject({ state: { money: 2 }, source: "prev" });
+    expect(await loadBest(local, none, NOW)).toMatchObject({ state: { money: 2 }, source: "prev" });
     kv.set("ugf.save.main", encode(a, 9_000));
-    expect(await loadBest(local, none)).toMatchObject({ state: { money: 1 }, source: "main" });
+    expect(await loadBest(local, none, NOW)).toMatchObject({ state: { money: 1 }, source: "main" });
   });
 
   it("loadBest does not throw when snapshots fail", async () => {
@@ -151,7 +160,7 @@ describe("IndexedDB snapshots", () => {
         throw new Error("x");
       },
     };
-    expect(await loadBest(new LocalSaveStore(mem()), bad)).toBeNull();
+    expect(await loadBest(new LocalSaveStore(mem()), bad, NOW)).toBeNull();
   });
 
   it("loadBest skips a corrupt newest snapshot and uses an older valid one", async () => {
@@ -160,7 +169,7 @@ describe("IndexedDB snapshots", () => {
     g.money = 42;
     await snaps.put(encode(g, 1), 1);
     await snaps.put("corrupt", 2);
-    expect((await loadBest(new LocalSaveStore(mem()), snaps))?.state.money).toBe(42);
+    expect((await loadBest(new LocalSaveStore(mem()), snaps, NOW))?.state.money).toBe(42);
   });
 
   it("loadBest falls to a snapshot when main and prev are both corrupt", async () => {
@@ -171,6 +180,67 @@ describe("IndexedDB snapshots", () => {
     const g = newGame(1);
     g.money = 8;
     await snaps.put(encode(g, 1), 1);
-    expect((await loadBest(new LocalSaveStore(kv), snaps))?.state.money).toBe(8);
+    expect((await loadBest(new LocalSaveStore(kv), snaps, NOW))?.state.money).toBe(8);
+  });
+
+  it("loadBest ranks a save from more than a minute in the future below the rest (r1)", async () => {
+    const kv = mem();
+    const local = new LocalSaveStore(kv);
+    const main = newGame(1);
+    main.money = 1;
+    local.save(encode(main, NOW - 5_000));
+    const snaps = createIndexedDbSnapshots("t7");
+    const ahead = newGame(1);
+    ahead.money = 2;
+    // 時計が進んでいたときのスナップショット（いまより 61 秒先）
+    await snaps.put(encode(ahead, NOW + 61_000), NOW + 61_000);
+    expect(await loadBest(local, snaps, NOW)).toMatchObject({
+      state: { money: 1 },
+      source: "main",
+    });
+    // 1 分以内の先なら、ふつうに新しいほうを使う
+    const near = createIndexedDbSnapshots("t8");
+    await near.put(encode(ahead, NOW + 59_000), NOW + 59_000);
+    expect(await loadBest(local, near, NOW)).toMatchObject({ state: { money: 2 } });
+  });
+
+  it("loadBest still loads a future save when nothing else is readable, newest first", async () => {
+    const snaps = createIndexedDbSnapshots("t9");
+    const a = newGame(1);
+    a.money = 3;
+    const b = newGame(1);
+    b.money = 4;
+    await snaps.put(encode(a, NOW + 120_000), NOW + 120_000);
+    await snaps.put(encode(b, NOW + 240_000), NOW + 240_000);
+    expect(await loadBest(new LocalSaveStore(mem()), snaps, NOW)).toMatchObject({
+      state: { money: 4 },
+      source: "snapshot",
+    });
+  });
+
+  it("loadBest reads main before its first await, so a peek just before it sees the same main (r2)", async () => {
+    const kv = mem();
+    const local = new LocalSaveStore(kv);
+    const mine = newGame(1);
+    mine.money = 1;
+    local.save(encode(mine, 1_000, "earlier"));
+    const peeked = local.peekMain();
+    // スナップショットを待つあいだに、別のタブが本体を書く
+    const slow = {
+      put: async () => {},
+      list: async () => [],
+      latest: async () => null,
+      all: async () => {
+        const theirs = newGame(1);
+        theirs.money = 2;
+        kv.set("ugf.save.main", encode(theirs, 2_000, "other"));
+        return [];
+      },
+    };
+    const r = await loadBest(local, slow, NOW);
+    expect(r?.state.money).toBe(1);
+    expect(peeked).toEqual({ savedAt: 1_000, tab: "earlier" });
+    // 書かれたあとの本体は peeked と違う → 自動セーブは別のタブに譲る
+    expect(local.peekMain()).not.toEqual(peeked);
   });
 });

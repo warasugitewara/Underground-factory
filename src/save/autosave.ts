@@ -30,6 +30,11 @@ export function createAutosaver(o: {
   now: () => number;
   onStatus: (st: SaveStatus) => void;
   tabId: string;
+  /**
+   * 読み込んだときの本体（peekMain）。読み込みと自動セーブの開始のあいだに待ちがあるなら渡す。
+   * 省くと、作った時点の本体を読み込んだものとみなす。
+   */
+  knownMain?: { savedAt: number; tab: string | null } | null;
   channel?: {
     postMessage(m: unknown): void;
     onmessage: ((e: { data: any }) => void) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -41,7 +46,7 @@ export function createAutosaver(o: {
   let lastSavedAt = start;
   let blocked = false;
   // 読み込んだ時点の本体（これより後に別のタブが書いたら譲る）
-  let knownMain = o.local.peekMain();
+  let knownMain = o.knownMain !== undefined ? o.knownMain : o.local.peekMain();
 
   const block = () => {
     if (blocked) return;
@@ -94,6 +99,11 @@ export function createAutosaver(o: {
 
   function snapshotNow(): void {
     if (blocked) return;
+    // 別のタブが本体を書いていたら、こちらの古い状態を新しいスナップショットとして残さない
+    if (foreignWrite()) {
+      block();
+      return;
+    }
     const at = o.now();
     lastSnapAt = at;
     try {

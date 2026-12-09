@@ -5,7 +5,11 @@ import { newGame } from "../core/state";
 import { encode } from "./serialize";
 import { BALANCE } from "../content/balance";
 
-function setup(kvOverride?: Partial<KeyValue>, before?: (m: Map<string, string>) => void) {
+function setup(
+  kvOverride?: Partial<KeyValue>,
+  before?: (m: Map<string, string>) => void,
+  knownMain?: { savedAt: number; tab: string | null } | null,
+) {
   const m = new Map<string, string>();
   before?.(m);
   const kv: KeyValue = {
@@ -34,6 +38,7 @@ function setup(kvOverride?: Partial<KeyValue>, before?: (m: Map<string, string>)
     onStatus: (s) => statuses.push(s),
     tabId: "me",
     channel,
+    ...(knownMain !== undefined ? { knownMain } : {}),
   });
   return { a, m, put, channel, statuses, advance: (ms: number) => (t += ms), now: () => t };
 }
@@ -159,6 +164,32 @@ describe("autosaver", () => {
     x.a.saveNow();
     expect(x.statuses.at(-1)?.kind).toBe("ok");
     expect(JSON.parse(x.m.get("ugf.save.main")!).tab).toBe("me");
+  });
+
+  it("uses the main peeked at load time: a write while the scene was being set up blocks (r2)", () => {
+    // 読み込んだときの本体
+    const atLoad = { savedAt: 500, tab: "earlier-tab" };
+    // 画面の準備をしているあいだに、別のタブが本体を書いた
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), atLoad);
+    x.a.saveNow();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+    expect(x.m.get("ugf.save.main")).toBe(theirs);
+  });
+
+  it("snapshotNow does not snapshot (and yields) when another tab wrote main since the load", () => {
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), { savedAt: 500, tab: "a" });
+    x.a.snapshotNow();
+    expect(x.put).not.toHaveBeenCalled();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+  });
+
+  it("knownMain null (nothing at load) blocks if a main appeared before the saver started", () => {
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), null);
+    x.a.saveNow();
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
   });
 
   it("an old-format main (no tab id) written after this tab's load also blocks", () => {
