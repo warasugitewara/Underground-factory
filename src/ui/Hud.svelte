@@ -17,15 +17,18 @@
   <div class="hud-topleft">
     <ResourceBar {hud} />
     <EffectChips {hud} />
-    <!-- おかえり・お知らせはチップの下、上部中央に積む（重ならない） -->
+    <!-- おかえりはチップの下、上部中央 -->
     <div class="hud-top-center">
       <WelcomeBack {hud} />
-      <div class="hud-toasts" aria-live="polite">
-        {#each hud.toasts as toast (toast.id)}
-          <div class="hud-toast">{toast.text}</div>
-        {/each}
-      </div>
     </div>
+  </div>
+  <!-- お知らせは左下（猫の上）に積む：広間の真ん中と機械の説明カードを避ける -->
+  <div class="hud-toasts" aria-live="polite">
+    {#each hud.toasts as toast (toast.id)}
+      <div class="hud-toast">
+        {toast.text}{#if toast.detail}<span class="detail">{toast.detail}</span>{/if}
+      </div>
+    {/each}
   </div>
   <MapControls {hud} />
   <ShopPanel {hud} />

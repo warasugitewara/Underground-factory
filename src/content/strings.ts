@@ -401,6 +401,8 @@ export const ja: Record<string, string> = {
   "ui.import.reason.version": "新しすぎる版のセーブです",
   "ui.import.reason.shape": "中身が足りません",
   "ui.achievementGot": "実績「{name}」を達成！",
+  "ui.achievementsGot": "実績を{n}つ達成！",
+  "ui.toast.more": "ほか{n}つ",
 };
 
 export function t(key: string, vars?: Record<string, string | number>): string {

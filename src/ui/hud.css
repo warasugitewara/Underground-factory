@@ -847,10 +847,34 @@
   }
 }
 
+/* お知らせ：左下、猫の上に積む（新しいものが下）。広間の真ん中と機械の説明カードを避ける */
 .hud .hud-toasts {
+  position: absolute;
+  left: 16px;
+  bottom: 104px;
+  max-width: 340px;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   pointer-events: none;
+}
+.hud-toast .detail {
+  display: block;
+  margin-top: 2px;
+  color: var(--sub);
+  font-size: 11px;
+}
+@media (max-width: 767px) {
+  /* スマホ：シートのタブの上、猫の顔と地図の操作のあいだ */
+  .hud .hud-toasts {
+    left: 72px;
+    right: 60px;
+    bottom: calc(var(--sheet-tabs) + 16px);
+    max-width: none;
+    align-items: center;
+  }
+  .hud:has(.hud-shop.open) .hud-toasts {
+    bottom: calc(62vh + 8px);
+  }
 }

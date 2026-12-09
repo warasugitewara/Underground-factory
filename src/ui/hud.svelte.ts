@@ -20,6 +20,10 @@ const LOCKED_PREVIEW = 3;
 /** これより短い留守は「おかえり」を出さない（タブの切り替え程度）。 */
 const WELCOME_MIN_MS = 60_000;
 const TOAST_MS = 4_000;
+/** 一度に出すお知らせの数（古いものから消す）。 */
+export const MAX_TOASTS = 3;
+/** まとめた実績のお知らせに名前を出す数。 */
+const TOAST_NAMES = 2;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
 /**
@@ -382,7 +386,12 @@ export function bottleneckText(line: LineView | undefined): string | null {
 export interface Toast {
   id: number;
   text: string;
+  /** 2 行目（まとめた実績の名前など）。 */
+  detail?: string;
   until: number;
+  /** 実績のお知らせは、出ているあいだに来た分を 1 つにまとめる。 */
+  kind?: "achievement";
+  names?: string[];
 }
 export interface CameraInfo {
   y: number;
@@ -462,7 +471,7 @@ class Hud implements HudModel {
       }),
       game.on("achievement", (id) => {
         const a = game.content.achievements.find((x) => x.id === id);
-        if (a) this.toast(t("ui.achievementGot", { name: t(a.nameKey) }));
+        if (a) this.achievementToast(t(a.nameKey));
       }),
       game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
       game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
@@ -526,7 +535,39 @@ class Hud implements HudModel {
 
   toast(text: string): void {
     const now = Date.now();
-    this.toasts = [...this.toasts, { id: this.nextToast++, text, until: now + TOAST_MS }].slice(-4);
+    this.push({ id: this.nextToast++, text, until: now + TOAST_MS });
+  }
+
+  private push(toast: Toast): void {
+    this.toasts = [...this.toasts, toast].slice(-MAX_TOASTS);
+  }
+
+  /** 実績のお知らせ。まだ出ているものがあれば「実績を3つ達成！」のように 1 つにまとめる。 */
+  private achievementToast(name: string): void {
+    const now = Date.now();
+    const cur = this.toasts.find((x) => x.kind === "achievement" && x.until > now);
+    if (!cur) {
+      this.push({
+        id: this.nextToast++,
+        text: t("ui.achievementGot", { name }),
+        until: now + TOAST_MS,
+        kind: "achievement",
+        names: [name],
+      });
+      return;
+    }
+    const names = [...(cur.names ?? []), name];
+    const rest = names.length - TOAST_NAMES;
+    const merged: Toast = {
+      ...cur,
+      names,
+      text: t("ui.achievementsGot", { n: names.length }),
+      detail:
+        names.slice(0, TOAST_NAMES).join("・") +
+        (rest > 0 ? ` ${t("ui.toast.more", { n: rest })}` : ""),
+      until: now + TOAST_MS,
+    };
+    this.toasts = this.toasts.map((x) => (x === cur ? merged : x));
   }
 
   exportText(): string {

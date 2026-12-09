@@ -242,6 +242,46 @@ describe("createHud toasts", () => {
   });
 });
 
+describe("createHud toast bursts", () => {
+  const emit = (g: Game, ev: string, payload: unknown) =>
+    (g as unknown as { emit(e: string, p: unknown): void }).emit(ev, payload);
+
+  it("collapses a burst of achievements into one toast with a count and names", () => {
+    const g = game();
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    try {
+      const ids = g.content.achievements.slice(0, 3).map((a) => a.id);
+      const names = g.content.achievements.slice(0, 3).map((a) => t(a.nameKey));
+      emit(g, "achievement", ids[0]);
+      expect(hud.toasts.map((x) => x.text)).toEqual([t("ui.achievementGot", { name: names[0]! })]);
+      emit(g, "achievement", ids[1]);
+      emit(g, "achievement", ids[2]);
+      expect(hud.toasts).toHaveLength(1);
+      expect(hud.toasts[0]!.text).toBe(t("ui.achievementsGot", { n: 3 }));
+      expect(hud.toasts[0]!.detail).toBe(
+        `${names[0]}・${names[1]} ${t("ui.toast.more", { n: 1 })}`,
+      );
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("shows at most three toasts, dropping the oldest", () => {
+    const g = game();
+    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    try {
+      for (const text of ["a", "b", "c", "d", "e"]) hud.toast(text);
+      expect(hud.toasts.map((x) => x.text)).toEqual(["c", "d", "e"]);
+      // 実績のまとめも数に入る
+      emit(g, "achievement", g.content.achievements[0]!.id);
+      expect(hud.toasts.map((x) => x.text)).toHaveLength(3);
+      expect(hud.toasts.at(-1)!.kind).toBe("achievement");
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
 describe("createHud relocate", () => {
   it("takes a snapshot before relocating and saves right after", () => {
     const order: string[] = [];
