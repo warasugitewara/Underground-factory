@@ -13,7 +13,7 @@ import {
   type GuideLine,
   type GuideTarget,
 } from "../core/guide";
-import { formatJa } from "../core/numbers";
+import { formatCount } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
 import type { NodeStage } from "../core/graph";
@@ -133,10 +133,7 @@ export function clock(ms: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-/** 整数で数えるもの（個数・価格・ポイント）。100未満でも小数を出さない。 */
-export function formatCount(n: number): string {
-  return n < 100 ? String(Math.max(0, Math.floor(n))) : formatJa(n);
-}
+export { formatCount };
 const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
 
 function lockText(u: Unlock | undefined, c: Content): string {
@@ -261,7 +258,7 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
   if (s.achievements.length > 0) {
     out.push({
       key: "ach",
-      label: t("ui.chip.achievements", { pct: s.achievements.length }),
+      label: t("ui.chip.achievements", { pct: achievementPct(s.achievements.length) }),
       tone: "amber",
     });
   }
@@ -777,6 +774,9 @@ class Hud implements HudModel {
     this.game.replaceState(newGame(Date.now()));
     // 前の工場の「おかえり」は新しいゲームには関係ない
     this.welcome = null;
+    // はじめからの人には 1 台ずつの値段を見せる（案内のドリルの行が「×100」で押せない、とならないように）
+    this.buyAmount = 1;
+    saveBuyAmount(1);
     this.map.jumpToFrontier();
     this.balanceNotice = false;
     this.saver.saveNow();

@@ -3,7 +3,7 @@ import { t } from "../content";
 import type { Content, MachineDef, Placement } from "../content";
 import { bulkQuote, canPlace, ownedCount, type BuyAmount } from "../core/actions";
 import { unlockedLayers } from "../core/dig";
-import { formatJa } from "../core/numbers";
+import { formatCount } from "../core/numbers";
 import type { GameState } from "../core/types";
 
 /** その層にしか置けない機械（MachineDef.homeLayer）の案内。 */
@@ -38,9 +38,6 @@ export interface MachineRow {
   amountText?: string;
   home?: HomeInfo;
 }
-
-/** 数える数（100未満は小数を出さない）。hud.svelte の formatCount と同じ。 */
-const whole = (n: number) => (n < 100 ? String(Math.max(0, Math.floor(n))) : formatJa(n));
 
 function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): HomeInfo | undefined {
   const home = def.homeLayer;
@@ -77,7 +74,7 @@ export function machineRow(
     name: t(def.nameKey),
     desc: t(def.descKey),
     count: ownedCount(s, def.id, def.placement === "layer" ? place : undefined),
-    costText: t("ui.moneyValue", { n: whole(q.total) }),
+    costText: t("ui.moneyValue", { n: formatCount(q.total) }),
     affordable: q.affordable && canPlace(def, where),
     placement: def.placement,
     buyCount: q.count,

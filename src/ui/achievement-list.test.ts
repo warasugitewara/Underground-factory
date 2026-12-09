@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { BALANCE, CONTENT, t } from "../content";
 import { newGame } from "../core/state";
-import { achievementList } from "./achievement-list";
+import { achievementList, achievementPct } from "./achievement-list";
 
 const c = CONTENT;
 const row = (list: ReturnType<typeof achievementList>, id: string) =>
@@ -76,6 +76,13 @@ describe("achievementList", () => {
     expect(achievementList(s, c).rows.find((r) => r.id === "depth-300")!.progress).toBe(
       "300/300 m",
     );
+  });
+});
+
+describe("achievementPct", () => {
+  it("follows BALANCE.achievementBonus", () => {
+    expect(achievementPct(0)).toBe(0);
+    expect(achievementPct(3)).toBe(Math.round(BALANCE.achievementBonus * 100 * 3));
   });
 });
 

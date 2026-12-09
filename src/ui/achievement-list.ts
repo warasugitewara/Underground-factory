@@ -1,7 +1,7 @@
 // ショップの「実績」タブの中身（純粋。DOM に触らない）。
 import { BALANCE, t } from "../content";
 import type { AchievementDef, Content } from "../content";
-import { formatJa } from "../core/numbers";
+import { formatCount } from "../core/numbers";
 import type { GameState } from "../core/types";
 
 export interface AchievementRow {
@@ -24,8 +24,6 @@ export interface AchievementList {
 
 const HOUR_MS = 3_600_000;
 
-/** 数える数（100未満は小数を出さない）。 */
-const whole = (n: number) => (n < 100 ? String(Math.max(0, Math.floor(n))) : formatJa(n));
 /** 目標は切りのよい数なので、末尾の 0 を落とす（「1.00万」→「1万」）。 */
 const round = (text: string) => text.replace(/(\.\d*?)0+(?!\d)/, "$1").replace(/\.(?!\d)/, "");
 /** 時間（0.1時間きざみ、切り捨て）。 */
@@ -35,7 +33,7 @@ function progress(goal: NonNullable<AchievementDef["goal"]>, s: GameState): stri
   if (goal.need <= 1) return null;
   // まだ記録されていない達成（次のティックで付く）でも目標を超えて見せない
   const have = Math.min(goal.value(s), goal.need);
-  const fmt = goal.unit === "playMs" ? hours : whole;
+  const fmt = goal.unit === "playMs" ? hours : formatCount;
   return t(`ui.ach.progress.${goal.unit}`, { have: fmt(have), need: round(fmt(goal.need)) });
 }
 

@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vite-plus/test";
-import { formatJa, formatDuration } from "./numbers";
+import { formatCount, formatJa, formatDuration } from "./numbers";
+
+describe("formatCount", () => {
+  it("counts whole things: no decimals below 100, Japanese units above", () => {
+    expect(formatCount(0)).toBe("0");
+    expect(formatCount(15.9)).toBe("15");
+    expect(formatCount(-3)).toBe("0");
+    expect(formatCount(1234)).toBe(formatJa(1234));
+    expect(formatCount(12_345)).toBe("1.23万");
+  });
+});
 
 describe("formatJa", () => {
   it("below 1万 uses grouping and floors", () => {

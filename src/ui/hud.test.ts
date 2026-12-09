@@ -289,6 +289,27 @@ describe("createHud shop tab", () => {
     }
   });
 
+  it("「はじめから」 sets the buy amount back to ×1 (a new player sees single prices)", () => {
+    const hud = createHud(
+      game((s) => (s.money = 1e6)),
+      stubMap(),
+      stubSaver(),
+      () => ({
+        kind: "ok",
+        at: T0,
+      }),
+    );
+    try {
+      hud.setBuyAmount(100);
+      hud.askReset();
+      expect(hud.startOver()).toBe(true);
+      expect(hud.view.buyAmount).toBe(1);
+      expect(hud.view.machines.find((m) => m.id === "drill")!.buyCount).toBe(1);
+    } finally {
+      hud.destroy();
+    }
+  });
+
   it("buy amount changes the machine rows", () => {
     const hud = createHud(
       game((s) => (s.money = 1e6)),
