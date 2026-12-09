@@ -48,6 +48,7 @@ test("start over: confirm, new game; the old factory is kept and can be restored
     const s = window.__ugf!.game.state;
     s.money = 4321;
     s.depth = 77;
+    s.earnedAllTime = 9_999;
   });
   // 「やり直す前の工場」がまだ無ければ、戻す操作は出ない
   await page.getByRole("button", { name: "セーブのその他の操作" }).click();
@@ -80,6 +81,14 @@ test("start over: confirm, new game; the old factory is kept and can be restored
   // 前の工場は、間引かれない場所にも取ってある
   const kept = await page.evaluate(() => localStorage.getItem("ugf.save.beforeReset"));
   expect(JSON.parse(JSON.parse(kept!).data)).toMatchObject({ money: 4321, depth: 77 });
+
+  // すぐにもう一度「はじめから」をしても、取ってある工場（こちらのほうが進んでいる）は消えない
+  await saveMenu(page, "はじめから");
+  await expect(confirm).toContainText("そのまま取っておきます");
+  await confirm.getByRole("button", { name: "はじめからやり直す" }).click();
+  await expect(confirm).toBeHidden();
+  const stillKept = await page.evaluate(() => localStorage.getItem("ugf.save.beforeReset"));
+  expect(JSON.parse(JSON.parse(stillKept!).data)).toMatchObject({ money: 4321, depth: 77 });
 
   // 何度か読み込み直しても（読み込むたびにスナップショットが増える）、戻せる
   for (let i = 0; i < 3; i++) {

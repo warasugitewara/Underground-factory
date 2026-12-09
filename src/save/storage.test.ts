@@ -5,6 +5,7 @@ import {
   LocalSaveStore,
   createIndexedDbSnapshots,
   loadBest,
+  slotIsAhead,
   type KeyValue,
 } from "./storage";
 import { encode } from "./serialize";
@@ -277,5 +278,18 @@ describe("the before-reset slot (「はじめから」の直前の工場)", () =
     local.saveBeforeReset(encode(old, 2_000));
     const r = await loadBest(local, createIndexedDbSnapshots("t10"), NOW);
     expect(r).toMatchObject({ state: { money: 0 }, source: "main" });
+  });
+});
+
+describe("slotIsAhead (Ruling AC)", () => {
+  it("compares progress by earnedAllTime: only a strictly larger kept factory is ahead", () => {
+    const a = newGame(1);
+    const b = newGame(1);
+    a.earnedAllTime = 10;
+    b.earnedAllTime = 9;
+    expect(slotIsAhead(a, b)).toBe(true);
+    expect(slotIsAhead(b, a)).toBe(false);
+    b.earnedAllTime = 10;
+    expect(slotIsAhead(a, b)).toBe(false);
   });
 });

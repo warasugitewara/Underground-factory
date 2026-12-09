@@ -48,6 +48,15 @@ function peek(text: string | null): { savedAt: number; tab: string | null } | nu
 
 export type SaveSource = "main" | "prev" | "snapshot";
 
+/**
+ * 「やり直す前の工場」の slot が、いまの工場より進んでいるか。進み具合は earnedAllTime
+ * （これまでに稼いだお金の合計。移転しても減らず、「はじめから」で 0 に戻る）で比べる。
+ * 進んでいれば、続けて「はじめから」をしても slot を上書きしない（せっかくの工場を空の工場で消さない）。
+ */
+export function slotIsAhead(slot: GameState, current: GameState): boolean {
+  return slot.earnedAllTime > current.earnedAllTime;
+}
+
 export class LocalSaveStore {
   constructor(private kv: KeyValue) {}
 

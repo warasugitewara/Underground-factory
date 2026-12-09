@@ -14,6 +14,7 @@ import { BALANCE_REV, type GameState } from "../core/types";
 import type { MachineHover, MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { exportFileName, importText, toShareText } from "../save/transfer";
+import { slotIsAhead } from "../save/storage";
 import { encode } from "../save/serialize";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
@@ -406,7 +407,7 @@ export interface HudSaver {
   /** 別のタブに譲った（いま譲った）ときは何もせず false。 */
   snapshotNow(): boolean;
   /** 「はじめから」の前に、いまの工場を間引かれない場所に書く。 */
-  keepBeforeReset(): "ok" | "otherTab" | "failed";
+  keepBeforeReset(): "ok" | "keptEarlier" | "otherTab" | "failed";
   /** 「はじめから」の直前の工場（無ければ null）。 */
   beforeReset(): { state: GameState; savedAt: number } | null;
 }
@@ -447,6 +448,8 @@ export interface HudModel {
   dismissBalanceNotice(): void;
   /** 「はじめから」の確認を出しているか。 */
   readonly resetConfirm: boolean;
+  /** 「はじめから」をしても、取ってある（いまより進んだ）前の工場をそのまま残すか（確認の文を変える）。 */
+  readonly resetKeepsEarlier: boolean;
   /** 「はじめから」の確認を出す（お知らせからでも。お知らせは読んだことにする）。 */
   askReset(): void;
   cancelReset(): void;
@@ -477,6 +480,7 @@ class Hud implements HudModel {
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
   balanceNotice: boolean = $state(false);
   resetConfirm: boolean = $state(false);
+  resetKeepsEarlier: boolean = $state(false);
   hasBeforeReset: boolean = $state(false);
   restoreConfirm: boolean = $state(false);
 
@@ -651,6 +655,8 @@ class Hud implements HudModel {
 
   askReset(): void {
     if (this.balanceNotice) this.dismissBalanceNotice();
+    const earlier = this.saver.beforeReset();
+    this.resetKeepsEarlier = !!earlier && slotIsAhead(earlier.state, this.game.state);
     this.resetConfirm = true;
   }
 
@@ -664,7 +670,7 @@ class Hud implements HudModel {
     // いまの工場を「はじめから」の前の工場として残す（間引かれない。「やり直す前の工場に戻す」で戻せる）。
     // 残せなければ（別のタブが書いていた・保存できない）やり直さない
     const kept = this.saver.keepBeforeReset();
-    if (kept !== "ok") {
+    if (kept === "otherTab" || kept === "failed") {
       this.refresh();
       this.toast(kept === "otherTab" ? t("ui.otherTab") : t("ui.reset.keepFailed"));
       return false;

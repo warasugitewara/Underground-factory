@@ -9,6 +9,7 @@ function setup(
   kvOverride?: Partial<KeyValue>,
   before?: (m: Map<string, string>) => void,
   knownMain?: { savedAt: number; tab: string | null } | null,
+  shape?: (s: ReturnType<typeof newGame>) => void,
 ) {
   const m = new Map<string, string>();
   before?.(m);
@@ -31,7 +32,11 @@ function setup(
   let t = 1_000;
   const statuses: SaveStatus[] = [];
   const a = createAutosaver({
-    getState: () => newGame(t),
+    getState: () => {
+      const s = newGame(t);
+      shape?.(s);
+      return s;
+    },
     local: new LocalSaveStore(kv),
     snaps,
     now: () => t,
@@ -249,6 +254,42 @@ describe("autosaver", () => {
     expect(x.a.beforeReset()?.state.now).toBe(x.now());
     // スナップショットとは別：put は呼ばれない
     expect(x.put).not.toHaveBeenCalled();
+  });
+
+  it("keepBeforeReset does not overwrite a kept factory that is further along (Ruling AC)", () => {
+    const x = setup();
+    const ahead = newGame(1);
+    ahead.earnedAllTime = 1e6;
+    ahead.depth = 300;
+    const text = encode(ahead, 500);
+    x.m.set("ugf.save.beforeReset", text);
+    // いまの工場（新しいゲーム、earnedAllTime 0）では上書きしない
+    expect(x.a.keepBeforeReset()).toBe("keptEarlier");
+    expect(x.m.get("ugf.save.beforeReset")).toBe(text);
+    expect(x.a.beforeReset()?.state.depth).toBe(300);
+  });
+
+  it("keepBeforeReset overwrites a kept factory that is behind or level with the current one", () => {
+    const cases: Array<[kept: number, current: number]> = [
+      [100, 5_000], // いまのほうが進んでいる
+      [0, 0], // 同じ（新しいゲーム同士）：新しいほうで上書き
+    ];
+    for (const [kept, current] of cases) {
+      const old = newGame(1);
+      old.earnedAllTime = kept;
+      old.depth = 5;
+      const x = setup(
+        undefined,
+        (m) => m.set("ugf.save.beforeReset", encode(old, 500)),
+        undefined,
+        (s) => {
+          s.earnedAllTime = current;
+          s.depth = 42;
+        },
+      );
+      expect(x.a.keepBeforeReset()).toBe("ok");
+      expect(x.a.beforeReset()?.state.depth).toBe(42);
+    }
   });
 
   it("keepBeforeReset refuses (otherTab) when another tab wrote main, and writes nothing", () => {

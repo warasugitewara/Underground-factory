@@ -31,7 +31,7 @@ const stubSaver = (over: Partial<HudSaver> = {}) => {
   return {
     saveNow: vi.fn(),
     snapshotNow: vi.fn(() => true),
-    keepBeforeReset: vi.fn((): "ok" | "otherTab" | "failed" => "ok"),
+    keepBeforeReset: vi.fn((): "ok" | "keptEarlier" | "otherTab" | "failed" => "ok"),
     beforeReset: vi.fn(() => (slot ? { ...slot, state: structuredClone(slot.state) } : null)),
     setSlot(state: ReturnType<typeof newGame> | null) {
       slot = state ? { state, savedAt: state.now } : null;
@@ -384,6 +384,44 @@ describe("createHud start over (Ruling AB)", () => {
       expect(hud.toasts.map((x) => x.text)).toContain(t("ui.reset.keepFailed"));
     } finally {
       hud.destroy();
+    }
+  });
+});
+
+describe("createHud start over keeps a further-along earlier factory (Ruling AC)", () => {
+  it("the confirm says the earlier factory stays kept; the reset still happens", () => {
+    const earlier = newGame(T0);
+    earlier.earnedAllTime = 1e6;
+    const g = game((s) => (s.earnedAllTime = 50));
+    const saver = stubSaver({ keepBeforeReset: vi.fn(() => "keptEarlier" as const) });
+    saver.setSlot(earlier);
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      hud.askReset();
+      expect(hud.resetKeepsEarlier).toBe(true);
+      expect(hud.startOver()).toBe(true);
+      expect(g.state.earnedAllTime).toBe(0);
+      expect(hud.hasBeforeReset).toBe(true);
+      expect(hud.toasts.map((x) => x.text)).toContain(t("ui.reset.done"));
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("the confirm uses the normal text when the current factory is further along or no slot exists", () => {
+    const behind = newGame(T0);
+    behind.earnedAllTime = 10;
+    for (const slot of [behind, null]) {
+      const g = game((s) => (s.earnedAllTime = 500));
+      const saver = stubSaver();
+      saver.setSlot(slot);
+      const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+      try {
+        hud.askReset();
+        expect(hud.resetKeepsEarlier).toBe(false);
+      } finally {
+        hud.destroy();
+      }
     }
   });
 });

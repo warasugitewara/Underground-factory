@@ -47,7 +47,9 @@
     >
       <h2 id="hud-reset-title">{t("ui.reset.title")}</h2>
       <p id="hud-reset-body">{t("ui.reset.body")}</p>
-      <p class="sub">{t("ui.reset.backup")}</p>
+      <p class="sub">
+        {hud.resetKeepsEarlier ? t("ui.reset.backupEarlier") : t("ui.reset.backup")}
+      </p>
       <button class="btn" onclick={() => hud.downloadSave()}>{t("ui.reset.export")}</button>
       <div class="buttons">
         <button class="btn" onclick={() => hud.cancelReset()}>{t("ui.cancel")}</button>

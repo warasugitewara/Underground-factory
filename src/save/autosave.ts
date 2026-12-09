@@ -1,7 +1,7 @@
 import type { GameState } from "../core/types";
 import { BALANCE } from "../content/balance";
 import { decode, encode } from "./serialize";
-import type { LocalSaveStore, SnapshotStore } from "./storage";
+import { slotIsAhead, type LocalSaveStore, type SnapshotStore } from "./storage";
 
 export type SaveStatus =
   | { kind: "ok"; at: number }
@@ -18,8 +18,9 @@ export interface Autosaver {
   /**
    * 「はじめから」の前に、いまの工場を間引かれない場所（BEFORE_RESET_KEY）に書く。
    * 別のタブに譲ったときは otherTab、書けなかったら failed（どちらも、はじめからやり直してはいけない）。
+   * 取ってある工場のほうが進んでいれば（slotIsAhead）上書きせず keptEarlier（やり直してよい）。
    */
-  keepBeforeReset(): "ok" | "otherTab" | "failed";
+  keepBeforeReset(): "ok" | "keptEarlier" | "otherTab" | "failed";
   /** 「はじめから」の直前の工場（無ければ null）。 */
   beforeReset(): { state: GameState; savedAt: number } | null;
   /** 本体のセーブが外で書き換わったかもしれないとき（storage イベント）に呼ぶ。 */
@@ -126,12 +127,14 @@ export function createAutosaver(o: {
     return true;
   }
 
-  function keepBeforeReset(): "ok" | "otherTab" | "failed" {
+  function keepBeforeReset(): "ok" | "keptEarlier" | "otherTab" | "failed" {
     if (blocked) return "otherTab";
     if (foreignWrite()) {
       block();
       return "otherTab";
     }
+    const earlier = o.local.beforeReset();
+    if (earlier && slotIsAhead(earlier.state, o.getState())) return "keptEarlier";
     try {
       o.local.saveBeforeReset(encode(o.getState(), o.now(), o.tabId));
       return "ok";
