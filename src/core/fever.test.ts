@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
 import { collectEffects, globalMultiplier } from "./effects";
-import { claimFever, updateFever } from "./fever";
+import { claimFever, FEVER_FALLBACK_U, updateFever } from "./fever";
 import { seededRng } from "./game";
 import type { FeverViewHint } from "./types";
 import { newGame } from "./state";
@@ -112,6 +112,57 @@ describe("fever", () => {
         expect(sp.u).toBeGreaterThanOrEqual(0);
         expect(sp.u).toBeLessThanOrEqual(1);
       }
+    }
+  });
+  it("never places a spot inside the hint's avoid boxes (the dig face and its chamber)", () => {
+    const rng = seededRng(11);
+    const hint: FeverViewHint = {
+      u0: 0,
+      u1: 1,
+      layers: [{ layer: "bedrock", v0: 0, v1: 1 }],
+      avoid: [{ layer: "bedrock", u0: 0, u1: 0.5, v0: 0.4, v1: 1 }],
+    };
+    let below = 0;
+    for (let i = 0; i < 300; i++) {
+      const s = newGame(0);
+      s.depth = 200;
+      s.fever.nextSpawnAt = 0;
+      updateFever(s, CONTENT, rng, () => hint);
+      const sp = s.fever.spot!;
+      expect(sp.layer).toBe("bedrock");
+      const inside = sp.u >= 0 && sp.u <= 0.5 && sp.v >= 0.4 && sp.v <= 1;
+      expect(inside).toBe(false);
+      if (sp.v > 0.4) below++;
+    }
+    // 避ける箱の横（u > 0.5）には出る
+    expect(below).toBeGreaterThan(50);
+  });
+  it("falls back to the frontier region when the avoid boxes cover the whole hint", () => {
+    const rng = seededRng(5);
+    const hint: FeverViewHint = {
+      u0: 0.1,
+      u1: 0.3,
+      layers: [{ layer: "topsoil", v0: 0, v1: 1 }],
+      avoid: [{ layer: "topsoil", u0: 0, u1: 0.4, v0: 0, v1: 1 }],
+    };
+    for (let i = 0; i < 20; i++) {
+      const s = newGame(0);
+      s.depth = 100;
+      s.fever.nextSpawnAt = 0;
+      updateFever(s, CONTENT, rng, () => hint);
+      expect(s.fever.spot!.layer).toBe("bedrock");
+    }
+  });
+  it("keeps the fallback spot right of the shaft and dig face at the left edge", () => {
+    const rng = seededRng(9);
+    for (let i = 0; i < 100; i++) {
+      const s = newGame(0);
+      s.depth = i % 2 === 0 ? 0 : 100;
+      s.fever.nextSpawnAt = 0;
+      updateFever(s, CONTENT, rng);
+      const sp = s.fever.spot!;
+      expect(sp.u).toBeGreaterThanOrEqual(FEVER_FALLBACK_U[0]);
+      expect(sp.u).toBeLessThanOrEqual(FEVER_FALLBACK_U[1]);
     }
   });
 });

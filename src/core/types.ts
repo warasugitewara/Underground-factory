@@ -51,5 +51,7 @@ export interface FeverViewHint {
   u0: number;
   u1: number;
   layers: Array<{ layer: string; v0: number; v1: number }>;
+  /** 出してはいけない箱（最前線の岩とその上の部屋など）。層の中の割合。 */
+  avoid?: Array<{ layer: string; u0: number; u1: number; v0: number; v1: number }>;
 }
 export const SAVE_VERSION = 2;

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 import { CONTENT } from "../content";
 import { newGame } from "../core/state";
 import { clampCamera } from "./camera";
-import { feverViewHint, uncovered } from "./map-view";
+import { FEVER_FALLBACK_U, updateFever } from "../core/fever";
+import { seededRng } from "../core/game";
+import { feverViewHint, SPOT_CLEARANCE, uncovered } from "./map-view";
 import { viewRect } from "./scene-logic";
-import { layoutWorld, type WorldLayout } from "./world";
+import { layoutWorld, type Rect, type WorldLayout } from "./world";
 
 describe("fever hint on the real 896px world", () => {
   it("never reaches under the shop and map controls, with the camera's right inset", () => {
@@ -102,5 +104,58 @@ describe("uncovered", () => {
       1,
     );
     expect(r.w).toBe(0);
+  });
+});
+
+const grow = (r: Rect, m: number): Rect => ({
+  x: r.x - m,
+  y: r.y - m,
+  w: r.w + 2 * m,
+  h: r.h + 2 * m,
+});
+const inRect = (r: Rect, p: { x: number; y: number }) =>
+  p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+
+describe("fever spots stay off the dig face and its chamber", () => {
+  it("the hint lists the face and chamber (plus clearance) as boxes to avoid", () => {
+    const lay = layout(500, [true, true]);
+    lay.digFace = { x: 0, y: 400, w: 200, h: 100 };
+    lay.digChamber = { x: 0, y: 340, w: 200, h: 60 };
+    const h = feverViewHint(lay, { x: 0, y: 100, w: 1000, h: 900 }, 0)!;
+    const m = SPOT_CLEARANCE;
+    // l1 は y 300〜500。部屋と岩（340〜500）に余白を足すと 300〜500 を覆う
+    expect(h.avoid).toEqual([
+      { layer: "l1", u0: 0, u1: (200 + m) / 1000, v0: Math.max(0, (340 - m - 300) / 200), v1: 1 },
+    ]);
+  });
+
+  it("on the real world, spawned spots never touch the face or chamber (hint and fallback)", () => {
+    const rng = seededRng(21);
+    for (const depth of [0, 20, 49, 60, 140, 300, 1300]) {
+      const s = newGame(0);
+      s.depth = depth;
+      const lay = layoutWorld(s, CONTENT);
+      const keepOut = [grow(lay.digFace, SPOT_CLEARANCE), grow(lay.digChamber, SPOT_CLEARANCE)];
+      // 世界ぜんぶが見えているとき（ヒントあり）と、見えていないとき（ヒントなし）
+      const whole = { x: 0, y: 0, w: lay.width, h: lay.height };
+      for (const view of [() => feverViewHint(lay, whole), undefined]) {
+        for (let i = 0; i < 300; i++) {
+          s.fever.spot = null;
+          s.fever.nextSpawnAt = s.now;
+          updateFever(s, CONTENT, rng, view);
+          const sp = s.fever.spot!;
+          const r = lay.layers.find((l) => l.id === sp.layer)!.rect;
+          const p = { x: r.x + sp.u * r.w, y: r.y + sp.v * r.h };
+          for (const k of keepOut)
+            expect(inRect(k, p), `${depth} ${sp.layer} ${p.x},${p.y}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("the fallback's u range starts right of the face and chamber", () => {
+    const lay = layoutWorld(newGame(0), CONTENT);
+    const right = Math.max(lay.digFace.x + lay.digFace.w, lay.digChamber.x + lay.digChamber.w);
+    expect(FEVER_FALLBACK_U[0] * lay.width).toBeGreaterThanOrEqual(right + SPOT_CLEARANCE);
   });
 });

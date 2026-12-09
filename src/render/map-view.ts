@@ -53,6 +53,9 @@ export function uncovered(visible: Rect, cover: ScreenCover, zoom: number): Rect
   };
 }
 
+/** 最前線の岩とその上の部屋から、鉱脈の中心を離す幅（世界 px。光の輪の半径ほど）。 */
+export const SPOT_CLEARANCE = 40;
+
 /** 鉱脈の印が画面の端で切れないように、見えている範囲から内側へ寄せる幅（世界の px）。 */
 export const HINT_INSET = 40;
 
@@ -87,7 +90,34 @@ export function feverViewHint(
       v1: (bottom - l.rect.y) / l.rect.h,
     });
   }
-  return layers.length > 0 ? { u0, u1, layers } : null;
+  if (layers.length === 0) return null;
+  // 最前線の岩と掘削機の部屋には出さない（クリックが鉱脈に取られる・岩に隠れる）
+  const avoid: NonNullable<FeverViewHint["avoid"]> = [];
+  for (const box of [layout.digFace, layout.digChamber]) {
+    if (box.w <= 0 || box.h <= 0) continue;
+    const m = SPOT_CLEARANCE;
+    for (const l of open) {
+      const top = Math.max(box.y - m, l.rect.y);
+      const bottom = Math.min(box.y + box.h + m, l.rect.y + l.rect.h);
+      if (bottom <= top) continue;
+      const entry = {
+        layer: l.id,
+        u0: Math.max(0, (box.x - m - l.rect.x) / l.rect.w),
+        u1: Math.min(1, (box.x + box.w + m - l.rect.x) / l.rect.w),
+        v0: (top - l.rect.y) / l.rect.h,
+        v1: (bottom - l.rect.y) / l.rect.h,
+      };
+      // 岩と部屋は縦に並んでいるので、同じ層で横の範囲が同じなら 1 つにまとめる
+      const same = avoid.find(
+        (a) => a.layer === entry.layer && a.u0 === entry.u0 && a.u1 === entry.u1,
+      );
+      if (same) {
+        same.v0 = Math.min(same.v0, entry.v0);
+        same.v1 = Math.max(same.v1, entry.v1);
+      } else avoid.push(entry);
+    }
+  }
+  return avoid.length > 0 ? { u0, u1, layers, avoid } : { u0, u1, layers };
 }
 export interface GameLike {
   state: GameState;
