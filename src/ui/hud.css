@@ -202,6 +202,30 @@
   color: var(--amber-soft);
   white-space: nowrap;
 }
+/* 実績のチップは押せる：見た目はチップのまま、押せる範囲は上下に広げて 44px にする */
+.hud-chips li.action {
+  padding: 0;
+}
+.hud-chips li.action button {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.hud-chips li.action button::after {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
+.hud-chips li.action button:hover {
+  color: var(--text);
+}
 .hud-chips .teal {
   background: var(--teal-bg);
   color: var(--teal-soft);
@@ -473,6 +497,111 @@
 .hud-row .price:disabled {
   background: transparent;
   border: 1px dashed #5a4a38;
+  color: var(--sub);
+}
+/* まとめ買いの数：値段のボタンの上に「×37」 */
+.hud-row .price .n {
+  display: block;
+  font-size: 11px;
+  line-height: 1.1;
+}
+/* ほかの層専用の機械：買えない（置く層を切り替えるボタンだけ） */
+.hud-row.away .name {
+  color: var(--sub);
+}
+.hud-row .where.only {
+  color: var(--amber-soft);
+}
+.hud-row .price.go {
+  background: transparent;
+  color: var(--teal-soft);
+  border: 1px solid var(--teal);
+  font-family: inherit;
+  font-size: 12px;
+}
+.hud-row .price.go:disabled {
+  border-style: dashed;
+  color: var(--sub);
+}
+.hud-amount {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+.hud-amount .label {
+  color: var(--sub);
+  margin-right: 2px;
+}
+.hud-amount button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 4px;
+  background: var(--row);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: var(--num);
+  font-size: 13px;
+}
+.hud-amount button[aria-pressed="true"] {
+  border-color: var(--amber);
+  color: var(--amber-soft);
+  background: var(--amber-bg);
+}
+/* 実績の一覧 */
+.hud-ach-head {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+.hud-ach {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-ach li {
+  padding: 6px 10px;
+  border: 1px dashed #5a4a38;
+  border-radius: 8px;
+  color: var(--sub);
+}
+.hud-ach li.done {
+  background: var(--row);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.hud-ach .top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hud-ach .name {
+  font-weight: 700;
+  font-size: 13px;
+}
+.hud-ach .progress,
+.hud-ach .mark {
+  flex-shrink: 0;
+  font-family: var(--num);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hud-ach .mark {
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.hud-ach .desc {
+  font-size: 11px;
   color: var(--sub);
 }
 .hud-locked {

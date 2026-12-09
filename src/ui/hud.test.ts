@@ -199,6 +199,34 @@ describe("buildView", () => {
     expect(hidden.some((h) => v.chips.some((c) => c.label === h))).toBe(false);
   });
 
+  it("keeps the achievement chip (it opens the list) when chips collapse", () => {
+    const v = buildView(
+      game((s) => {
+        s.upgrades = CONTENT.upgrades.map((u) => u.id);
+        s.blueprints.upgrades = CONTENT.blueprintUpgrades.map((u) => u.id);
+        s.achievements = ["earn-1k", "depth-50"];
+      }),
+    );
+    expect(v.chips).toHaveLength(8);
+    expect(v.chips.at(-2)!.key).toBe("more");
+    expect(v.chips.at(-1)).toMatchObject({
+      key: "ach",
+      label: t("ui.chip.achievements", { pct: 2 }),
+    });
+    expect(v.chips.at(-2)!.title!.split("\n")).not.toContain(v.chips.at(-1)!.label);
+  });
+
+  it("prices machines for the buy amount and lists achievements", () => {
+    const g = game((s) => (s.money = 1e6));
+    const v = buildView(g, null, 10);
+    expect(v.buyAmount).toBe(10);
+    const drill = v.machines.find((m) => m.id === "drill")!;
+    expect(drill.buyCount).toBe(10);
+    expect(drill.amountText).toBe("×10");
+    expect(buildView(g).buyAmount).toBe(1);
+    expect(v.achievements.rows).toHaveLength(CONTENT.achievements.length);
+  });
+
   it("reports feeding cooldown", () => {
     const v = buildView(game((s) => (s.cat.lastFedAt = T0 - 60_000)));
     expect(v.canFeed).toBe(false);
@@ -241,6 +269,39 @@ describe("createHud welcome", () => {
       expect(hud.welcome?.elapsedMs).toBe(120_000);
       hud.dismissWelcome();
       expect(hud.welcome).toBeNull();
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
+describe("createHud shop tab", () => {
+  it("opens a tab (and the phone sheet) on request, e.g. from the achievement chip", () => {
+    const hud = createHud(game(), stubMap(), stubSaver(), () => null);
+    try {
+      expect(hud.shopTab).toBe("machines");
+      expect(hud.shopOpen).toBe(false);
+      hud.openShopTab("achievements");
+      expect(hud.shopTab).toBe("achievements");
+      expect(hud.shopOpen).toBe(true);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("buy amount changes the machine rows", () => {
+    const hud = createHud(
+      game((s) => (s.money = 1e6)),
+      stubMap(),
+      stubSaver(),
+      () => null,
+    );
+    try {
+      hud.setBuyAmount(100);
+      expect(hud.view.buyAmount).toBe(100);
+      expect(hud.view.machines.find((m) => m.id === "drill")!.buyCount).toBe(100);
+      hud.setBuyAmount(1);
+      expect(hud.view.machines.find((m) => m.id === "drill")!.buyCount).toBe(1);
     } finally {
       hud.destroy();
     }

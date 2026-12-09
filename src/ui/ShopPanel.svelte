@@ -1,16 +1,24 @@
 <script lang="ts">
   import { t } from "../content";
   import SaveStatus from "./SaveStatus.svelte";
-  import { bottleneckText, focusDialog, formatCount, type HudModel, type LockedRow, type ShopRow } from "./hud.svelte";
+  import { BUY_AMOUNTS } from "./buy-amount";
+  import {
+    bottleneckText,
+    focusDialog,
+    formatCount,
+    type HudModel,
+    type LockedRow,
+    type ShopRow,
+    type ShopTab,
+  } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
 
-  type Tab = "machines" | "effects" | "cat" | "prestige";
-  const TABS: Tab[] = ["machines", "effects", "cat", "prestige"];
+  const TABS: ShopTab[] = ["machines", "effects", "cat", "prestige", "achievements"];
 
-  let tab: Tab = $state("machines");
-  /** スマホのシートが開いているか（PC では常に開いて見える）。 */
-  let open = $state(false);
+  /** タブとスマホのシートの開閉は HUD が持つ（実績のチップからも開くため）。 */
+  const tab = $derived(hud.shopTab);
+  const open = $derived(hud.shopOpen);
   let confirming = $state(false);
 
   const v = $derived(hud.view);
@@ -20,14 +28,13 @@
   /** 案内が指している機械（ショップの行をそっと光らせる）。 */
   const guideMachine = $derived(v.guide?.target.kind === "machine" ? v.guide.target.id : null);
 
-  function selectTab(next: Tab) {
-    if (hud.mobile && open && tab === next) open = false;
-    else open = true;
-    tab = next;
+  function selectTab(next: ShopTab) {
+    hud.shopOpen = !(hud.mobile && open && tab === next);
+    hud.shopTab = next;
   }
   function buyMachine(row: ShopRow) {
     const where = row.placement === "layer" || !row.placement ? layer : row.placement;
-    hud.act((g) => g.buyMachine(row.id, where));
+    hud.act((g) => g.buyMachines(row.id, where, row.buyCount ?? 1));
   }
   function relocate() {
     confirming = false;
@@ -43,7 +50,8 @@
   target?: string | null,
 )}
   {#each list as row (row.id)}
-    <div class="hud-row" class:guide-target={target === row.id}>
+    {@const away = row.home !== undefined && !row.home.here}
+    <div class="hud-row" class:guide-target={target === row.id} class:away data-machine={row.id}>
       <div class="info">
         <div class="name">
           {row.name}{#if row.count !== undefined && countLabel}<span class="count"
@@ -51,16 +59,31 @@
             >{/if}
         </div>
         <div class="desc">{row.desc}</div>
-        {#if row.placement === "surface" || row.placement === "frontier"}
+        {#if row.home}
+          <div class="where" class:only={away}>{row.home.why}</div>
+        {:else if row.placement === "surface" || row.placement === "frontier"}
           <div class="where">{t(`ui.placement.${row.placement}`)}</div>
         {/if}
       </div>
-      <button
-        class="price"
-        disabled={!row.affordable}
-        aria-label={t("ui.buyFor", { name: row.name, cost: row.costText })}
-        onclick={() => buy(row)}>{row.costText}</button
-      >
+      {#if row.home && away}
+        <!-- ほかの層では買えない：置く層をその層へ切り替える -->
+        <button
+          class="price go"
+          disabled={!row.home.open}
+          aria-label={row.home.goLabel}
+          onclick={() => hud.setPlaceLayer(row.home!.layer)}>{row.home.go}</button
+        >
+      {:else}
+        <button
+          class="price"
+          disabled={!row.affordable}
+          aria-label={row.amountText
+            ? t("ui.buyForN", { name: row.name, n: row.buyCount ?? 1, cost: row.costText })
+            : t("ui.buyFor", { name: row.name, cost: row.costText })}
+          onclick={() => buy(row)}
+          >{#if row.amountText}<span class="n">{row.amountText}</span>{/if}{row.costText}</button
+        >
+      {/if}
     </div>
   {/each}
 {/snippet}
@@ -79,6 +102,7 @@
         role="tab"
         id="hud-tab-{id}"
         aria-selected={tab === id && (open || !hud.mobile)}
+        data-tab={id}
         class:guide-target={id === "machines" &&
           guideMachine !== null &&
           (tab !== "machines" || (hud.mobile && !open))}
@@ -87,7 +111,7 @@
       >
     {/each}
     {#if hud.mobile && open}
-      <button class="sheet-close" aria-label={t("ui.sheet.close")} onclick={() => (open = false)}
+      <button class="sheet-close" aria-label={t("ui.sheet.close")} onclick={() => (hud.shopOpen = false)}
         >▾</button
       >
     {/if}
@@ -95,6 +119,16 @@
 
   <div class="hud-shop-body" id="hud-shop-body" role="tabpanel" aria-labelledby="hud-tab-{tab}">
     {#if tab === "machines"}
+      <div class="hud-amount" role="group" aria-label={t("ui.amount")}>
+        <span class="label">{t("ui.amount")}</span>
+        {#each BUY_AMOUNTS as a (a)}
+          <button
+            aria-pressed={v.buyAmount === a}
+            title={a === "max" ? t("ui.amount.maxLabel") : undefined}
+            onclick={() => hud.setBuyAmount(a)}>{t(`ui.amount.${a}`)}</button
+          >
+        {/each}
+      </div>
       {#if bottleneck}
         <div class="hud-bottleneck">{bottleneck}</div>
       {/if}
@@ -131,6 +165,25 @@
         (row) => hud.act((g) => g.levelMachine(row.id)),
         (n) => t("ui.level.value", { n }),
       )}
+    {:else if tab === "achievements"}
+      <p class="hud-ach-head">{v.achievements.header}</p>
+      <ul class="hud-ach">
+        {#each v.achievements.rows as a (a.id)}
+          <li class:done={a.done} data-ach={a.id}>
+            <div class="top">
+              <span class="name">{a.name}</span>
+              {#if a.done}
+                <span class="mark">{t("ui.ach.done")}</span>
+              {:else if a.progress}
+                <span class="progress">{a.progress}</span>
+              {:else}
+                <span class="progress">{t("ui.ach.notYet")}</span>
+              {/if}
+            </div>
+            <div class="desc">{a.desc}</div>
+          </li>
+        {/each}
+      </ul>
     {:else}
       <div class="hud-big">{t("ui.bp.pending", { n: formatCount(v.blueprints.pending) })}</div>
       <p class="hud-note">

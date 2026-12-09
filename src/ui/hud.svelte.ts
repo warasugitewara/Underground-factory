@@ -1,6 +1,6 @@
 import { BALANCE, t } from "../content";
 import type { Content, Effect, EffectTarget, Placement, Unlock } from "../content";
-import { machineLevelCost, machinePrice, ownedCount } from "../core/actions";
+import { machineLevelCost, ownedCount, type BuyAmount } from "../core/actions";
 import { canFeed, feedsToNextPoint } from "../core/cat";
 import { isUnlocked, unlockedLayers } from "../core/dig";
 import { collectEffects, isCatHappy, mult } from "../core/effects";
@@ -25,7 +25,9 @@ import type { SaveStatus } from "../save/autosave";
 import { exportFileName, importText, toShareText } from "../save/transfer";
 import { slotIsAhead } from "../save/storage";
 import { encode } from "../save/serialize";
-import { achievementPct } from "./achievement-list";
+import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
+import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
+import { machineRow, type HomeInfo } from "./shop-rows";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
 const LOCKED_PREVIEW = 3;
@@ -63,6 +65,11 @@ export interface ShopRow {
   costText: string;
   affordable: boolean;
   placement?: Placement;
+  /** 機械：押したときに買う台数と、まとめ買いの「×37」。 */
+  buyCount?: number;
+  amountText?: string;
+  /** 機械：その層にしか置けない（置く層が別なら買えない）。 */
+  home?: HomeInfo;
 }
 export interface LockedRow {
   id: string;
@@ -95,6 +102,8 @@ export interface HudView {
   placeLayer: string;
   machines: ShopRow[];
   machinesLocked: LockedRow[];
+  /** 機械のまとめ買いの数（値段はその台数の合計）。 */
+  buyAmount: BuyAmount;
   upgrades: ShopRow[];
   upgradesLocked: LockedRow[];
   upgradesOwned: number;
@@ -109,7 +118,10 @@ export interface HudView {
   guide: GuideView | null;
   /** 案内を×で隠している（終わってはいない）。「ガイドを表示」を出す。 */
   guideHidden: boolean;
+  /** 「実績」タブ：すべての実績と特典。 */
+  achievements: AchievementList;
 }
+export type ShopTab = "machines" | "effects" | "cat" | "prestige" | "achievements";
 export interface GuideView {
   line: GuideLine;
   target: GuideTarget;
@@ -254,22 +266,32 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
     });
   }
   if (out.length <= MAX_CHIPS) return out;
-  const shown = out.slice(0, MAX_CHIPS - 1);
-  const rest = out.slice(MAX_CHIPS - 1);
+  // 実績のチップは押すと一覧が開くので、まとめずに最後に残す
+  const ach = out.find((x) => x.key === "ach");
+  const others = out.filter((x) => x !== ach);
+  const keep = MAX_CHIPS - 1 - (ach ? 1 : 0);
+  const shown = others.slice(0, keep);
+  const rest = others.slice(keep);
   shown.push({
     key: "more",
     label: t("ui.chip.more", { n: rest.length }),
     tone: "amber",
     title: rest.map((x) => x.label).join("\n"),
   });
+  if (ach) shown.push(ach);
   return shown;
 }
 
 /**
  * ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。
  * placeLayer は機械を置く層（解放済みでなければ、いちばん深い解放済みの層）。
+ * buyAmount は機械のまとめ買いの数。
  */
-export function buildView(game: Game, placeLayer?: string | null): HudView {
+export function buildView(
+  game: Game,
+  placeLayer?: string | null,
+  buyAmount: BuyAmount = 1,
+): HudView {
   const s = game.state;
   const c = game.content;
   const r = game.rates();
@@ -282,19 +304,7 @@ export function buildView(game: Game, placeLayer?: string | null): HudView {
 
   const machines: ShopRow[] = c.machines
     .filter((d) => isUnlocked(d.unlock, s))
-    .map((d) => {
-      const where = d.placement === "layer" ? place : d.placement;
-      const cost = machinePrice(s, c, d, where);
-      return {
-        id: d.id,
-        name: t(d.nameKey),
-        desc: t(d.descKey),
-        count: ownedCount(s, d.id, d.placement === "layer" ? place : undefined),
-        costText: money(cost),
-        affordable: s.money >= cost,
-        placement: d.placement,
-      };
-    });
+    .map((d) => machineRow(s, c, d, place, buyAmount));
 
   const upgrades: ShopRow[] = c.upgrades
     .filter((u) => !s.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
@@ -369,6 +379,7 @@ export function buildView(game: Game, placeLayer?: string | null): HudView {
     })),
     machines,
     machinesLocked: lockedPreview(c.machines, s, c),
+    buyAmount,
     upgrades,
     upgradesLocked: lockedPreview(
       c.upgrades.filter((u) => !s.upgrades.includes(u.id)),
@@ -393,6 +404,7 @@ export function buildView(game: Game, placeLayer?: string | null): HudView {
     feverSpot: s.fever.spot ? { layer: s.fever.spot.layer, v: s.fever.spot.v } : null,
     guide: guideView(s),
     guideHidden: s.guide.hidden && !guideFinished(s),
+    achievements: achievementList(s, c),
   };
 }
 
@@ -492,6 +504,14 @@ export interface HudModel {
   refresh(): void;
   /** 機械を置く層を選ぶ（値段と台数の表示もその層のものになる）。 */
   setPlaceLayer(id: string): void;
+  /** 機械のまとめ買いの数を選ぶ（この端末に覚えておく。セーブには入れない）。 */
+  setBuyAmount(amount: BuyAmount): void;
+  /** ショップで開いているタブ。 */
+  shopTab: ShopTab;
+  /** スマホのシートが開いているか（PC では常に開いて見える）。 */
+  shopOpen: boolean;
+  /** ショップのタブを開く（スマホではシートも開く）。実績のチップから。 */
+  openShopTab(tab: ShopTab): void;
   /** 移転する（前にスナップショットを取る）。得た設計図の枚数を返す。 */
   relocate(): number;
   /** ゲームを操作して、すぐに表示を更新する。 */
@@ -533,6 +553,8 @@ export interface HudModel {
 
 class Hud implements HudModel {
   view: HudView = $state.raw() as unknown as HudView;
+  shopTab: ShopTab = $state("machines");
+  shopOpen: boolean = $state(false);
   saveStatus: SaveStatus | null = $state.raw(null);
   welcome: OfflineReport | null = $state.raw(null);
   toasts: Toast[] = $state.raw([]);
@@ -551,6 +573,7 @@ class Hud implements HudModel {
   private readonly timer: ReturnType<typeof setInterval>;
   private nextToast = 1;
   private placeLayer: string | null = null;
+  private buyAmount: BuyAmount = loadBuyAmount();
 
   constructor(
     readonly game: Game,
@@ -598,7 +621,7 @@ class Hud implements HudModel {
 
   refresh(): void {
     this.now = Date.now();
-    this.view = buildView(this.game, this.placeLayer);
+    this.view = buildView(this.game, this.placeLayer, this.buyAmount);
     this.saveStatus = this.getSaveStatus();
     if (this.toasts.some((x) => x.until <= this.now)) {
       this.toasts = this.toasts.filter((x) => x.until > this.now);
@@ -608,6 +631,17 @@ class Hud implements HudModel {
   setPlaceLayer(id: string): void {
     this.placeLayer = id;
     this.refresh();
+  }
+
+  setBuyAmount(amount: BuyAmount): void {
+    this.buyAmount = amount;
+    saveBuyAmount(amount);
+    this.refresh();
+  }
+
+  openShopTab(tab: ShopTab): void {
+    this.shopTab = tab;
+    this.shopOpen = true;
   }
 
   relocate(): number {
