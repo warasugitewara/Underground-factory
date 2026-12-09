@@ -102,7 +102,6 @@
         role="tab"
         id="hud-tab-{id}"
         aria-selected={tab === id && (open || !hud.mobile)}
-        data-tab={id}
         class:guide-target={id === "machines" &&
           guideMachine !== null &&
           (tab !== "machines" || (hud.mobile && !open))}
