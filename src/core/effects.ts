@@ -1,0 +1,57 @@
+import { BALANCE } from "../content";
+import type { Content, Effect, EffectTarget } from "../content";
+import type { GameState } from "./types";
+
+function sameTarget(a: EffectTarget, b: EffectTarget): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "machine" && b.kind === "machine") return a.id === b.id;
+  if (a.kind === "stage" && b.kind === "stage") return a.stage === b.stage;
+  return true;
+}
+
+export function mult(effects: Effect[], target: EffectTarget): number {
+  let r = 1;
+  for (const e of effects) if (sameTarget(e.target, target)) r *= e.mul;
+  return r;
+}
+
+export function isCatHappy(s: GameState): boolean {
+  return s.cat.mood >= BALANCE.catBonusThreshold;
+}
+
+export function collectEffects(s: GameState, c: Content): Effect[] {
+  const out: Effect[] = [];
+  const own = (ids: string[], defs: { id: string; effects: Effect[] }[]) => {
+    for (const id of ids) {
+      const d = defs.find((x) => x.id === id);
+      if (d) out.push(...d.effects);
+    }
+  };
+  own(s.upgrades, c.upgrades);
+  own(s.cat.upgrades, c.catUpgrades);
+  own(s.blueprints.upgrades, c.blueprintUpgrades);
+  for (const [id, lvl] of Object.entries(s.machineLevels)) {
+    if (lvl > 0) out.push({ target: { kind: "machine", id }, mul: 1 + 0.01 * lvl });
+  }
+  if (s.blueprints.total > 0) {
+    out.push({ target: { kind: "global" }, mul: 1 + 0.01 * s.blueprints.total });
+  }
+  if (s.achievements.length > 0) {
+    out.push({ target: { kind: "global" }, mul: 1 + 0.01 * s.achievements.length });
+  }
+  if (isCatHappy(s)) {
+    out.push({
+      target: { kind: "global" },
+      mul: 1 + BALANCE.catBonusPct * mult(out, { kind: "catBonus" }),
+    });
+  }
+  for (const f of s.fever.active) {
+    if (f.kind === "frenzy") out.push({ target: { kind: "global" }, mul: 7 });
+    else if (f.kind === "drillRush") out.push({ target: { kind: "click" }, mul: 20 });
+  }
+  return out;
+}
+
+export function globalMultiplier(s: GameState, c: Content): number {
+  return mult(collectEffects(s, c), { kind: "global" });
+}

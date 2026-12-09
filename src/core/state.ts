@@ -1,0 +1,24 @@
+import { SAVE_VERSION, type GameState } from "./types";
+
+/** 新規ゲーム。nextMachineId は 1 から採番する。cat.lastFedAt = 0 は「未給餌」を表す。 */
+export function newGame(now: number): GameState {
+  return {
+    version: SAVE_VERSION,
+    now,
+    savedAt: now,
+    money: 0,
+    earnedThisRun: 0,
+    earnedAllTime: 0,
+    depth: 0,
+    oreMinedAllTime: 0,
+    machines: [],
+    nextMachineId: 1,
+    upgrades: [],
+    machineLevels: {},
+    cat: { mood: 100, points: 0, pointProgress: 0, lastFedAt: 0, upgrades: [] },
+    blueprints: { total: 0, unspent: 0, upgrades: [] },
+    achievements: [],
+    fever: { nextSpawnAt: now + 180_000, spot: null, active: [] },
+    stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
+  };
+}
