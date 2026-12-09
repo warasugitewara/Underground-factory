@@ -48,6 +48,9 @@ describe("computeFlows", () => {
     expect(ship.inflow).toBeCloseTo(10);
     expect(ship.ore).toBeCloseTo(5);
     expect(ship.utilization).toBeCloseTo(1);
+    const k = (ship.ore + ship.ingot) / ship.inflow;
+    expect(f.get("a:smelt")!.ore * k).toBeCloseTo(3);
+    expect(f.get("b:smelt")!.ore * k).toBeCloseTo(2);
   });
   it("zero capacity gives zero utilization and no NaN", () => {
     const g: ProductionGraph = {
