@@ -117,3 +117,15 @@ export function stepCat(b: CatBrain, mood: number, now: number): CatBrain {
   const pose: CatPose = now < eatUntil ? "eat" : mood < CAT_SLEEP_BELOW ? "sleep" : "walk";
   return { pose, lastMood: mood, eatUntil };
 }
+
+// ---- はじめての一掘りの案内 ----
+const HINT_PULSE_S = 1.2;
+/** まだ一度も掘っていなければ案内の文言キー（タッチ操作なら「タップ」）。掘ったら null。 */
+export function digHint(clicks: number, coarsePointer: boolean): string | null {
+  if (clicks > 0) return null;
+  return coarsePointer ? "map.digHint.tap" : "map.digHint.click";
+}
+/** 案内のゆっくりした明滅（0.6〜1。薄いときも読める濃さ）。 */
+export function digHintAlpha(time: number): number {
+  return 0.8 + 0.2 * Math.cos((time / HINT_PULSE_S) * 2 * Math.PI);
+}

@@ -5,7 +5,7 @@
 ## 遊び方
 
 - **掘る**：マップ左の「最前線」（掘削面）をクリック／タップするとお金が入り、少しずつ深く掘り進みます。深くなると新しい層が開きます。
-- **マップの移動**：ドラッグで動かし、ホイール・ピンチ・「＋／−」で拡大縮小。右のミニマップを押すとその深さへ、矢印のボタンで「採掘場へ移動」します。
+- **マップの移動**：ドラッグで動かします。ホイールで上下に移動、Ctrl＋ホイール・ピンチ・「＋／−」で拡大縮小。ミニマップを押すとその深さへ、矢印のボタンで「採掘場へ移動」します。
 - **機械**：ショップの「機械」タブで買います。採掘ドリルが鉱石を掘り出し、ベルトコンベアやトロッコが運び、精錬炉が延べ棒にし、地上の出荷所がお金に変えます。最前線の掘削機は自動で掘り進めます。電力が足りないと全体が遅くなるので発電機も。「いまのボトルネック」に足りない工程が出ます。
 - **効果**：「効果」タブのアップグレードで、機械やクリックがまとめて強くなります。いま効いている効果は左上のチップに並びます。
 - **猫**：地上の猫に餌をあげると、ごきげんな間は生産が上がり、猫ポイントがたまります。猫ポイントは「猫」タブで強化や機械のレベル上げに使えます。
@@ -28,9 +28,38 @@ bun install
 
 開発用のプレビュー画面（`art-preview.html`・`scene-preview.html`・`hud-preview.html`）は `bunx vp dev` で開けます。本番ビルドには入りません。
 
-## デプロイ（Cloudflare Workers の静的アセット）
+サイトのルート以外（`https://example.com/sub/` など）に置くときは、置き場所をビルド時に渡します。
 
-設定は `wrangler.jsonc`（`dist/` をそのまま配信）。Cloudflare へのログイン（`bunx wrangler login`）か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
+```bash
+BASE_PATH=/sub/ bunx vp build
+```
+
+## 公開（GitHub Pages）
+
+https://warasugitewara.github.io/Underground-factory/ で公開しています。中身は `gh-pages` ブランチ（`dist/` の中身と `.nojekyll` だけ）です。
+
+更新するときは、次のスクリプトを実行します。`BASE_PATH=/Underground-factory/` でビルドし、`dist/` だけを持つ親なしのコミットを作って `gh-pages` へ強制 push します（作業ツリーやいまのブランチには触れません）。
+
+```bash
+scripts/deploy-pages.sh
+```
+
+手で行う場合は次のとおりです。
+
+```bash
+BASE_PATH=/Underground-factory/ bunx vp build
+touch dist/.nojekyll
+export GIT_INDEX_FILE="$(mktemp -d)/index"
+git --work-tree=dist add --all --force .
+tree="$(git write-tree)"
+unset GIT_INDEX_FILE
+commit="$(git commit-tree "$tree" -m "deploy: $(git rev-parse --short HEAD)")"
+git push --force origin "$commit:refs/heads/gh-pages"
+```
+
+## 公開（Cloudflare Workers の静的アセット）
+
+設定は `wrangler.jsonc`（`dist/` をそのまま配信）。サイトのルートに置くので `BASE_PATH` は付けずにビルドします。Cloudflare へのログイン（`bunx wrangler login`）か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
 
 ```bash
 bunx vp build

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { MAIN_SAVE_KEY } from "../../src/save/storage";
 
 // 通しテスト：本番ビルド（vp build → vp preview）を実際のブラウザで動かす。
 // マップ（canvas）の中の位置だけは、main.ts が置く小さなデバッグ用の窓口 window.__ugf から求める。
@@ -12,7 +13,10 @@ interface Rect extends Pt {
   h: number;
 }
 
-const SAVE_KEY = "ugf.save.main";
+// Google Fonts には頼らない（届かない環境でも、代わりの字体で動くこと）
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.abort());
+});
 
 async function boot(page: Page): Promise<void> {
   await page.goto("/");
@@ -71,7 +75,12 @@ test("clicking the dig face earns money", async ({ page }) => {
   await boot(page);
   const shown = page.getByTestId("money");
   await expect(shown).toHaveText("0 G");
-  await digTimes(page, 5);
+  // はじめは掘削面に案内が出ていて、一度掘ると消える
+  const canvas = page.locator("#map canvas");
+  await expect(canvas).toHaveAttribute("data-hint", "ここをクリックして掘る");
+  await digTimes(page, 1);
+  await expect(canvas).not.toHaveAttribute("data-hint");
+  await digTimes(page, 4);
   expect(await money(page)).toBeGreaterThan(0);
   await expect(shown).not.toHaveText("0 G");
   expect(await page.evaluate(() => window.__ugf!.game.state.stats.clicks)).toBe(5);
@@ -122,14 +131,14 @@ test("reload keeps progress", async ({ page }) => {
   await digTimes(page, 6);
   const earned = await money(page);
   expect(earned).toBeGreaterThan(0);
-  expect(await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY)).toBeNull();
+  expect(await page.evaluate((k) => localStorage.getItem(k), MAIN_SAVE_KEY)).toBeNull();
 
   // タブが隠れたら、自動セーブの間隔を待たずに保存する
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  expect(await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY)).not.toBeNull();
+  expect(await page.evaluate((k) => localStorage.getItem(k), MAIN_SAVE_KEY)).not.toBeNull();
   await expect(page.getByTestId("save-status")).toContainText("自動セーブ済み");
   const shown = await page.getByTestId("money").textContent();
 
@@ -198,4 +207,26 @@ test("jump to frontier and minimap work without arrow buttons", async ({ page })
   expect(face.x).toBeLessThanOrEqual(1280);
   expect(face.y).toBeGreaterThanOrEqual(0);
   expect(face.y).toBeLessThanOrEqual(800);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("tapping the dig face earns money; save status and depth stay readable", async ({
+    page,
+  }) => {
+    await boot(page);
+    const canvas = page.locator("#map canvas");
+    await expect(canvas).toHaveAttribute("data-hint", "ここをタップして掘る");
+    // シートを閉じていても保存の状態が見え、上の帯の深さには見出しがある
+    await expect(page.getByTestId("save-status")).toBeVisible();
+    await expect(page.getByTestId("save-status")).toContainText("自動セーブ");
+    await expect(page.getByText("深さ", { exact: true })).toBeVisible();
+
+    const p = await facePoint(page);
+    for (let i = 0; i < 3; i++) await page.touchscreen.tap(p.x, p.y);
+    expect(await money(page)).toBeGreaterThan(0);
+    await expect(page.getByTestId("money")).not.toHaveText("0 G");
+    await expect(canvas).not.toHaveAttribute("data-hint");
+  });
 });

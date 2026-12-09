@@ -1,13 +1,19 @@
 // 起動：セーブを読み、ゲーム・マップ・HUD・自動セーブをつなぎ、毎フレーム進める。
 import { mount } from "svelte";
-import { CONTENT } from "./content";
+import { CONTENT, t } from "./content";
 import { Game } from "./core/game";
 import { newGame } from "./core/state";
 import type { MapView } from "./render/map-view";
 import { createScene } from "./render/scene";
 import { layoutWorld, type WorldLayout } from "./render/world";
 import { createAutosaver, type SaveStatus } from "./save/autosave";
-import { createIndexedDbSnapshots, loadBest, LocalSaveStore, type KeyValue } from "./save/storage";
+import {
+  createIndexedDbSnapshots,
+  loadBest,
+  LocalSaveStore,
+  MAIN_SAVE_KEY,
+  type KeyValue,
+} from "./save/storage";
 import Hud from "./ui/Hud.svelte";
 import { createHud } from "./ui/hud.svelte";
 
@@ -26,9 +32,10 @@ declare global {
   }
 }
 
-const MAIN_KEY = "ugf.save.main";
 /** 読めなかったセーブの退避先（自動セーブで上書きして消さないため）。 */
 const BROKEN_KEY = "ugf.save.broken";
+/** これより前に保存したばかりなら、ページを離れるときの保存は省く（一つ前の版を本当に古いものとして残す）。 */
+const PAGEHIDE_SKIP_MS = 1_000;
 
 const storage: KeyValue = {
   get: (k) => localStorage.getItem(k),
@@ -43,8 +50,9 @@ async function start(): Promise<void> {
   const local = new LocalSaveStore(storage);
   const snaps = createIndexedDbSnapshots();
   let state = await loadBest(local, snaps);
+  let keptBroken = false;
   if (!state) {
-    keepBrokenSave();
+    keptBroken = keepBrokenSave();
     state = newGame(Date.now());
   }
 
@@ -53,6 +61,7 @@ async function start(): Promise<void> {
   const map = await createScene(mapHost, game, CONTENT);
 
   let saveStatus: SaveStatus | null = null;
+  let lastSavedAt = -Infinity;
   // 別のタブが保存したら知らせてもらう（MessageEvent は data を持つので、そのまま渡せる）
   const channel =
     typeof BroadcastChannel === "function"
@@ -65,18 +74,22 @@ async function start(): Promise<void> {
     now: Date.now,
     onStatus: (st) => {
       saveStatus = st;
+      if (st.kind === "ok") lastSavedAt = st.at;
     },
-    tabId: crypto.randomUUID(),
+    tabId: newTabId(),
     channel,
   });
 
   const hud = createHud(game, map, saver, () => saveStatus);
   mount(Hud, { target: document.getElementById("hud")!, props: { hud } });
+  if (keptBroken) hud.toast(t("ui.brokenSaveKept"));
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saver.saveNow();
   });
-  addEventListener("pagehide", () => saver.saveNow());
+  addEventListener("pagehide", () => {
+    if (Date.now() - lastSavedAt >= PAGEHIDE_SKIP_MS) saver.saveNow();
+  });
 
   const loop = () => {
     game.advance(realNow());
@@ -99,14 +112,42 @@ async function start(): Promise<void> {
   };
 }
 
-/** 本体のセーブが残っているのに読めなかったら、新しいゲームを始める前に別の場所へ写しておく。 */
-function keepBrokenSave(): void {
+/** 本体のセーブが残っているのに読めなかったら、新しいゲームを始める前に別の場所へ写しておく。退避したら true。 */
+function keepBrokenSave(): boolean {
   try {
-    const text = storage.get(MAIN_KEY);
-    if (text !== null) storage.set(BROKEN_KEY, text);
+    const text = storage.get(MAIN_SAVE_KEY);
+    if (text === null) return false;
+    storage.set(BROKEN_KEY, text);
+    return true;
   } catch {
     // 退避できなくてもゲームは始める
+    return false;
   }
 }
 
-void start();
+/** タブの識別子。crypto.randomUUID は安全な接続（https・localhost）でしか使えない。 */
+function newTabId(): string {
+  const c: Partial<Crypto> | undefined = globalThis.crypto;
+  if (typeof c?.randomUUID === "function") return c.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** 起動に失敗したら、黒い画面のままにせず理由を出す。 */
+function showBootError(err: unknown): void {
+  console.error(err);
+  const box = document.createElement("div");
+  box.setAttribute("role", "alert");
+  box.style.cssText =
+    "position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#17140f;color:#efe6d8;font:16px 'Zen Kaku Gothic New',system-ui,sans-serif;text-align:center;z-index:100";
+  const msg = document.createElement("p");
+  msg.style.margin = "0";
+  msg.textContent = t("app.bootFailed");
+  const detail = document.createElement("p");
+  detail.style.cssText =
+    "margin:0;font-size:12px;color:#b4a792;max-width:40em;word-break:break-all";
+  detail.textContent = err instanceof Error ? err.message : String(err);
+  box.append(msg, detail);
+  document.body.append(box);
+}
+
+start().catch(showBootError);

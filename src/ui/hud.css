@@ -249,8 +249,13 @@
   text-overflow: ellipsis;
 }
 .hud-save .status.failed {
-  color: #ffb39c;
+  color: #ffd2c4;
+  font-weight: 700;
   white-space: normal;
+}
+/* 保存の失敗は目立たせる（見落とすと進み具合を失う） */
+.hud-save:has(.status.failed) {
+  background: var(--warn-bg);
 }
 .hud-save .actions {
   display: flex;
@@ -644,7 +649,8 @@
 @media (max-width: 767px) {
   .hud {
     font-size: 12px;
-    --sheet-tabs: 46px;
+    /* 閉じたシート：保存状態の1行（24px）＋タブ（46px） */
+    --sheet-tabs: 70px;
   }
   .hud:has(.hud-save.other-tab) {
     --sheet-tabs: 136px;
@@ -665,10 +671,10 @@
     overflow-x: auto;
     scrollbar-width: none;
   }
+  /* お金は「G」で分かるので見出しを省く。深さなどは見出しを残す（数字が続いて読めなくなるため） */
   .hud-resources .title,
   .hud-resources .money .label,
-  .hud-resources .money .sub,
-  .hud-resources .depth .label {
+  .hud-resources .money .sub {
     display: none;
   }
   .hud-resources .res b {
@@ -699,9 +705,22 @@
   .hud-shop.open {
     height: 62vh;
   }
-  .hud-shop:not(.open) .hud-save:not(.other-tab),
   .hud-shop:not(.open) .hud-shop-body {
     display: none;
+  }
+  /* 保存状態はいつも見せる：タブの上に1行。閉じている間は書き出し・読み込みを隠す */
+  .hud-shop .hud-save:not(.other-tab) {
+    order: -2;
+  }
+  .hud-shop:not(.open) .hud-save:not(.other-tab) {
+    box-sizing: border-box;
+    height: 24px;
+  }
+  .hud-shop:not(.open) .hud-save .actions {
+    display: none;
+  }
+  .hud-shop:not(.open) .hud-save .status.failed {
+    white-space: nowrap;
   }
   .hud-shop .hud-tabs {
     order: -1;

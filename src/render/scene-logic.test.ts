@@ -5,6 +5,8 @@ import {
   MAX_ITEMS,
   congestion,
   contains,
+  digHint,
+  digHintAlpha,
   intersects,
   itemCount,
   lanePositions,
@@ -108,5 +110,20 @@ describe("cat brain", () => {
     b = stepCat(b, 44.98, 3000 + CAT_EAT_MS);
     expect(b.pose).toBe("walk");
     expect(newCatBrain(3).pose).toBe("sleep");
+  });
+});
+
+describe("first-dig hint", () => {
+  it("shows only before the first click, worded for the pointer type", () => {
+    expect(digHint(0, false)).toBe("map.digHint.click");
+    expect(digHint(0, true)).toBe("map.digHint.tap");
+    expect(digHint(1, false)).toBeNull();
+    expect(digHint(5, true)).toBeNull();
+  });
+  it("pulses between dim and full but never vanishes", () => {
+    const xs = Array.from({ length: 60 }, (_, i) => digHintAlpha(i * 0.05));
+    expect(Math.max(...xs)).toBeCloseTo(1, 2);
+    expect(Math.min(...xs)).toBeGreaterThan(0.59);
+    expect(Math.min(...xs)).toBeLessThan(0.65);
   });
 });

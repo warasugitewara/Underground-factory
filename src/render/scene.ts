@@ -22,9 +22,9 @@ import type { GameLike, MapView } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
-import { contains, viewRect } from "./scene-logic";
+import { contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
-import { Terrain } from "./scene-terrain";
+import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
 import { depthToY, layoutWorld, SHAFT_X, type WorldLayout } from "./world";
 
@@ -89,7 +89,13 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     cat.sprite,
     fx.world,
   );
-  app.stage.addChild(world, fx.screen);
+  // はじめての一掘りの案内（画面座標。掘削面の上に付いていく）
+  const hint = label("", 18, 0xffd98a);
+  hint.anchor.set(0.5, 1);
+  hint.visible = false;
+  app.stage.addChild(world, fx.screen, hint);
+  const coarse = window.matchMedia?.("(pointer: coarse)");
+  let hintKey: string | null = null;
 
   // ---- カメラ ----
   let view: View = { w: app.screen.width, h: app.screen.height };
@@ -250,6 +256,28 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.style.cursor = "grab";
 
+  const HINT_MARGIN = 8;
+  const updateHint = () => {
+    const key = digHint(game.state.stats.clicks, !!coarse?.matches);
+    if (key !== hintKey) {
+      hintKey = key;
+      // canvas の中身は DOM から見えないので、いまの案内を属性にも写す（通しテスト用）
+      if (key) canvas.dataset.hint = hint.text = t(key);
+      else delete canvas.dataset.hint;
+    }
+    const f = layout.digFace;
+    const p = toScreen({ x: f.x + f.w / 2, y: f.y });
+    // 掘削面が画面の上へ外れたら出さない（下へ外れたときは案内も一緒に画面外）
+    hint.visible = !!key && p.y - HINT_MARGIN >= hint.height;
+    if (!hint.visible) return;
+    const half = hint.width / 2 + HINT_MARGIN;
+    hint.position.set(
+      Math.round(Math.max(half, Math.min(view.w - half, p.x))),
+      Math.round(p.y - HINT_MARGIN),
+    );
+    hint.alpha = digHintAlpha(time);
+  };
+
   // ---- 毎フレーム ----
   let time = 0;
   let ratesAge = Infinity;
@@ -277,6 +305,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     fever.update(s, layout, time);
     cat.update(s, time, dt);
     fx.update(dt, toScreen);
+    updateHint();
   };
   app.ticker.add(frame);
 

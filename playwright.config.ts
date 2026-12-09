@@ -21,7 +21,7 @@ export default defineConfig({
   webServer: {
     command: `bunx vp build && bunx vp preview --port ${PORT} --strictPort`,
     port: PORT,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

@@ -6,7 +6,8 @@ export interface KeyValue {
   set(k: string, v: string): void;
 }
 
-const MAIN = "ugf.save.main";
+/** localStorage の本体セーブのキー。 */
+export const MAIN_SAVE_KEY = "ugf.save.main";
 const PREV = "ugf.save.prev";
 
 function readValid(kv: KeyValue, key: string): { text: string; state: GameState } | null {
@@ -26,7 +27,7 @@ export class LocalSaveStore {
   /** 書き込み失敗時は例外を投げる（呼び出し側が failed として扱う）。 */
   save(text: string): void {
     // 読める main だけを prev に退避する（壊れた main で良い prev を潰さない）
-    const cur = readValid(this.kv, MAIN);
+    const cur = readValid(this.kv, MAIN_SAVE_KEY);
     if (cur) {
       try {
         this.kv.set(PREV, cur.text);
@@ -34,11 +35,11 @@ export class LocalSaveStore {
         // prev の退避に失敗しても main の保存は試みる
       }
     }
-    this.kv.set(MAIN, text);
+    this.kv.set(MAIN_SAVE_KEY, text);
   }
 
   load(): GameState | null {
-    return readValid(this.kv, MAIN)?.state ?? readValid(this.kv, PREV)?.state ?? null;
+    return readValid(this.kv, MAIN_SAVE_KEY)?.state ?? readValid(this.kv, PREV)?.state ?? null;
   }
 }
 
