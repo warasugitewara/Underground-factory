@@ -9,12 +9,14 @@ import type { GameState } from "../core/types";
 import {
   centerOn,
   clampCamera,
+  fitZoom,
   panBy,
   screenToWorld,
   snapZoom,
   stepZoom,
   wheelZoomStep,
   zoomAt,
+  zoomStops,
   type Camera,
 } from "./camera";
 import { interpretWheel, PointerTracker, type Gesture } from "./input";
@@ -32,7 +34,7 @@ import { contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
-import { depthToY, layoutWorld, machineAt, SHAFT_X, type WorldLayout } from "./world";
+import { depthToY, layoutWorld, machineAt, SHAFT_X, WORLD_W, type WorldLayout } from "./world";
 
 export type { GameLike, MachineHover, MapView } from "./map-view";
 
@@ -42,6 +44,11 @@ type View = { w: number; h: number };
 /** 生産レートは毎フレームでなくてよい（重い計算を間引く）。 */
 const RATES_EVERY_S = 0.25;
 const BACKGROUND = 0x17140f;
+/** 層のラベルを置かない画面の右端・下端の幅（画面 px。スマホの地図の操作の列と、閉じたシート）。 */
+const LABEL_CLEAR = { right: 64, bottom: 96 };
+
+/** 画面の密度（2 より上は 2 として描く：重くなりすぎないように）。 */
+const deviceRatio = () => Math.min(2, window.devicePixelRatio || 1);
 
 async function fontsReady(): Promise<void> {
   const fonts = document.fonts;
@@ -63,7 +70,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     background: BACKGROUND,
     roundPixels: true,
     autoDensity: true,
-    resolution: Math.min(2, window.devicePixelRatio || 1),
+    resolution: deviceRatio(),
   });
   const canvas = app.canvas;
   canvas.style.display = "block";
@@ -104,7 +111,10 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   let hintKey: string | null = null;
 
   // ---- カメラ ----
-  let view: View = { w: app.screen.width, h: app.screen.height };
+  let view: View = {
+    w: host.clientWidth || app.screen.width,
+    h: host.clientHeight || app.screen.height,
+  };
   let layout: WorldLayout = layoutWorld(game.state, c);
   // 配置は深さか機械が変わったときだけ計算し直す
   let layoutOf: { s: GameState; key: string } = { s: game.state, key: "" };
@@ -118,7 +128,12 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const worldSize = () => ({ w: layout.width, h: layout.height });
   // 右に浮かぶショップなどに隠れる幅（HUD が setInsetRight で知らせる）
   let insetRight = 0;
-  let cam: Camera = clampCamera({ x: 0, y: layout.frontierY, zoom: 1 }, view, worldSize());
+  // 既定の拡大率は「画面に合わせる」（Ruling AD）：世界の幅が、ショップの左の見えている幅にちょうど収まる。
+  // 手で拡大縮小するまでは、画面の大きさが変わるたびに合わせ直す
+  let fit = fitZoom(view.w, insetRight, WORLD_W);
+  let stops = zoomStops(fit);
+  let autoFit = true;
+  let cam: Camera = clampCamera({ x: 0, y: layout.frontierY, zoom: fit }, view, worldSize());
   const camListeners = new Set<(cam: Camera, view: View) => void>();
 
   // ---- 機械の説明（ホバー・タップ） ----
@@ -132,11 +147,15 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     for (const cb of hoverListeners) cb(h);
   };
 
+  // 画面に合わせた拡大率は小数になる。ドット絵は nearest のまま描く（小数倍のぼかしより、ときどき
+  // 1px 太い列が出るほうが目立たない：Ruling AD の記録を参照）。世界の原点は機器の整数 px に置き、
+  // ドットの並びがパンで揺れないようにする
   const applyCamera = () => {
+    const r = app.renderer.resolution;
     world.scale.set(cam.zoom);
     world.position.set(
-      Math.round(view.w / 2 - cam.x * cam.zoom),
-      Math.round(view.h / 2 - cam.y * cam.zoom),
+      Math.round((view.w / 2 - cam.x * cam.zoom) * r) / r,
+      Math.round((view.h / 2 - cam.y * cam.zoom) * r) / r,
     );
   };
   const setCamera = (next: Camera, force = false) => {
@@ -152,14 +171,30 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   };
   applyCamera();
 
-  const onResize = (w: number, h: number) => {
-    view = { w, h };
-    setCamera(cam, true);
+  /** 画面の大きさ・右の HUD の幅が変わったとき：合わせた拡大率を測り直し、手で変えていなければ合わせる。 */
+  const refit = () => {
+    fit = fitZoom(view.w, insetRight, WORLD_W);
+    stops = zoomStops(fit);
+    setCamera(autoFit ? { ...cam, zoom: fit } : cam, true);
+  };
+  // 大きさは host の CSS px で持つ（renderer の screen は解像度で割った端数を含むことがある）
+  const hostSize = (): View => ({
+    w: host.clientWidth || app.screen.width,
+    h: host.clientHeight || app.screen.height,
+  });
+  const onResize = () => {
+    view = hostSize();
+    refit();
   };
   app.renderer.on("resize", onResize);
 
-  /** 拡大率は段（ZOOM_STEPS）の値ちょうどにする。at（画面座標）の下の点は動かさない。 */
+  /**
+   * 拡大率は段（zoomStops：ZOOM_STEPS と画面に合わせた倍率）の値ちょうどにする。at（画面座標）の下の点は
+   * 動かさない。合わせた倍率に戻ったら、また画面の大きさに合わせて付いていく。いちばん小さい段から
+   * さらに縮小すると合わせた倍率へ戻る（stepZoom の fit）。
+   */
   const zoomTo = (z: number, at: Pt) => {
+    autoFit = Math.abs(z - fit) < 1e-9;
     const next = zoomAt(cam, z / cam.zoom, at, view);
     setCamera({ ...next, zoom: z });
   };
@@ -230,10 +265,13 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   // ピンチ中は連続で拡大縮小し、指を離したらいちばん近い段にそろえる
   let pinchAt: Pt | null = null;
   const applyPointer = (g: Gesture | null) => {
-    if (g?.kind === "zoom") pinchAt = g.at;
+    if (g?.kind === "zoom") {
+      pinchAt = g.at;
+      autoFit = false;
+    }
     apply(g);
     if (pinchAt && tracker.active < 2) {
-      zoomTo(snapZoom(cam.zoom), pinchAt);
+      zoomTo(snapZoom(cam.zoom, stops), pinchAt);
       pinchAt = null;
     }
   };
@@ -288,7 +326,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     // Ctrl＋ホイールは 1 ノッチで 1 段
     const r = wheelZoomStep(wheelAcc, deltaY);
     wheelAcc = r.acc;
-    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step), g.at);
+    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step, stops, fit), g.at);
   };
   let wheelAcc = 0;
   canvas.addEventListener("pointerdown", onDown);
@@ -321,6 +359,17 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     hint.alpha = digHintAlpha(time);
   };
 
+  /**
+   * 「？？？ 50m」を置かない画面の端（画面 px）。右はショップと地図の操作（PC は insetRight）、スマホでも
+   * 地図の操作の列（44px＋余白）は避ける。下は閉じたシートのタブと猫の顔。
+   */
+  const labelCover = () => ({
+    top: 0,
+    right: Math.max(insetRight, LABEL_CLEAR.right),
+    bottom: LABEL_CLEAR.bottom,
+    left: 0,
+  });
+
   // ---- 毎フレーム ----
   let time = 0;
   let ratesAge = Infinity;
@@ -342,7 +391,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     }
 
     const vr = viewRect(cam, view, 32);
-    terrain.update(layout, lineMap, time);
+    terrain.update(layout, lineMap, time, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
     machines.update(s, layout, vr, time);
     flow.update(layout, lines, vr, time);
     fever.update(s, layout, time);
@@ -365,7 +414,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     /** 段を 1 つ動かす（f > 1 で拡大、f < 1 で縮小）。 */
     zoomBy(f) {
       if (f === 1) return;
-      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1), { x: view.w / 2, y: view.h / 2 });
+      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1, stops, fit), { x: view.w / 2, y: view.h / 2 });
     },
     viewHint(cover) {
       refreshLayout();
@@ -381,7 +430,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     setInsetRight(px) {
       if (px === insetRight) return;
       insetRight = px;
-      setCamera(cam, true);
+      refit();
     },
     onMachineHover(cb) {
       hoverListeners.add(cb);

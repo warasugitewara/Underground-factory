@@ -1,4 +1,5 @@
 import { BALANCE } from "../content";
+import { finishGuide } from "./guide";
 import { newGame } from "./state";
 import type { GameState } from "./types";
 
@@ -26,5 +27,7 @@ export function relocate(s: GameState): number {
   s.blueprints.total += gained;
   s.blueprints.unspent += gained;
   s.stats.relocations++;
+  // 移転しても、はじめての案内は出し直さない
+  finishGuide(s);
   return gained;
 }

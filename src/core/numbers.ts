@@ -31,6 +31,11 @@ function fixed3(v: number): string {
   return (Math.floor(v * p + EPS) / p).toFixed(d);
 }
 
+/** 整数で数えるもの（個数・価格・ポイント）。100未満でも小数を出さない。 */
+export function formatCount(n: number): string {
+  return n < 100 ? String(Math.max(0, Math.floor(n))) : formatJa(n);
+}
+
 export function formatJa(n: number): string {
   if (Number.isNaN(n) || n <= 0) return "0";
   if (n === Infinity) return formatJa(EXPONENT_FROM);

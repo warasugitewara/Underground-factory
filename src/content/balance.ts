@@ -18,6 +18,8 @@ export const BALANCE = {
   feverSpotLifetimeMs: 15_000,
   offlineCapHours: 8,
   blueprintDivisor: 5e12,
+  /** 実績1つごとの全体の生産の上乗せ（0.01 = +1%）。 */
+  achievementBonus: 0.01,
   autosaveMs: 30_000,
   snapshotMs: 600_000,
   snapshotKeep: 10,

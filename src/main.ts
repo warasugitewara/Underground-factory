@@ -15,6 +15,7 @@ import {
   type KeyValue,
 } from "./save/storage";
 import Hud from "./ui/Hud.svelte";
+import { saveBuyAmount } from "./ui/buy-amount";
 import { createHud } from "./ui/hud.svelte";
 
 type Pt = { x: number; y: number };
@@ -59,6 +60,8 @@ async function start(): Promise<void> {
   if (!state) {
     keptBroken = keepBrokenSave();
     state = newGame(Date.now());
+    // 新しいゲームでは 1 台ずつの値段から（前の工場で選んだまとめ買いの数は持ち越さない）
+    saveBuyAmount(1);
   }
 
   const game = new Game({ content: CONTENT, state });

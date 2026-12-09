@@ -12,9 +12,13 @@ import {
   buildView,
   clock,
   createHud,
+  faceOnScreen,
   formatCount,
+  guideText,
+  overlaps,
   type HudSaver,
 } from "./hud.svelte";
+import { GUIDE_END, GUIDE_FINISHED } from "../core/guide";
 
 const T0 = 1_000_000;
 const game = (mut?: (s: ReturnType<typeof newGame>) => void) => {
@@ -195,6 +199,34 @@ describe("buildView", () => {
     expect(hidden.some((h) => v.chips.some((c) => c.label === h))).toBe(false);
   });
 
+  it("keeps the achievement chip (it opens the list) when chips collapse", () => {
+    const v = buildView(
+      game((s) => {
+        s.upgrades = CONTENT.upgrades.map((u) => u.id);
+        s.blueprints.upgrades = CONTENT.blueprintUpgrades.map((u) => u.id);
+        s.achievements = ["earn-1k", "depth-50"];
+      }),
+    );
+    expect(v.chips).toHaveLength(8);
+    expect(v.chips.at(-2)!.key).toBe("more");
+    expect(v.chips.at(-1)).toMatchObject({
+      key: "ach",
+      label: t("ui.chip.achievements", { pct: 2 }),
+    });
+    expect(v.chips.at(-2)!.title!.split("\n")).not.toContain(v.chips.at(-1)!.label);
+  });
+
+  it("prices machines for the buy amount and lists achievements", () => {
+    const g = game((s) => (s.money = 1e6));
+    const v = buildView(g, null, 10);
+    expect(v.buyAmount).toBe(10);
+    const drill = v.machines.find((m) => m.id === "drill")!;
+    expect(drill.buyCount).toBe(10);
+    expect(drill.amountText).toBe("×10");
+    expect(buildView(g).buyAmount).toBe(1);
+    expect(v.achievements.rows).toHaveLength(CONTENT.achievements.length);
+  });
+
   it("reports feeding cooldown", () => {
     const v = buildView(game((s) => (s.cat.lastFedAt = T0 - 60_000)));
     expect(v.canFeed).toBe(false);
@@ -243,6 +275,60 @@ describe("createHud welcome", () => {
   });
 });
 
+describe("createHud shop tab", () => {
+  it("opens a tab (and the phone sheet) on request, e.g. from the achievement chip", () => {
+    const hud = createHud(game(), stubMap(), stubSaver(), () => null);
+    try {
+      expect(hud.shopTab).toBe("machines");
+      expect(hud.shopOpen).toBe(false);
+      hud.openShopTab("achievements");
+      expect(hud.shopTab).toBe("achievements");
+      expect(hud.shopOpen).toBe(true);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("「はじめから」 sets the buy amount back to ×1 (a new player sees single prices)", () => {
+    const hud = createHud(
+      game((s) => (s.money = 1e6)),
+      stubMap(),
+      stubSaver(),
+      () => ({
+        kind: "ok",
+        at: T0,
+      }),
+    );
+    try {
+      hud.setBuyAmount(100);
+      hud.askReset();
+      expect(hud.startOver()).toBe(true);
+      expect(hud.view.buyAmount).toBe(1);
+      expect(hud.view.machines.find((m) => m.id === "drill")!.buyCount).toBe(1);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("buy amount changes the machine rows", () => {
+    const hud = createHud(
+      game((s) => (s.money = 1e6)),
+      stubMap(),
+      stubSaver(),
+      () => null,
+    );
+    try {
+      hud.setBuyAmount(100);
+      expect(hud.view.buyAmount).toBe(100);
+      expect(hud.view.machines.find((m) => m.id === "drill")!.buyCount).toBe(100);
+      hud.setBuyAmount(1);
+      expect(hud.view.machines.find((m) => m.id === "drill")!.buyCount).toBe(1);
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
 describe("createHud toasts", () => {
   it("announces a vein, a cat find and a new cat point", () => {
     const g = game((s) => {
@@ -276,11 +362,16 @@ describe("createHud toast bursts", () => {
       const ids = g.content.achievements.slice(0, 3).map((a) => a.id);
       const names = g.content.achievements.slice(0, 3).map((a) => t(a.nameKey));
       emit(g, "achievement", ids[0]);
-      expect(hud.toasts.map((x) => x.text)).toEqual([t("ui.achievementGot", { name: names[0]! })]);
+      expect(hud.toasts.map((x) => x.text)).toEqual([
+        t("ui.achievementGot", { name: names[0]!, pct: 1 }),
+      ]);
+      // 特典（生産 +1%）も添える
+      expect(hud.toasts[0]!.text).toBe(`実績「${names[0]}」を達成！ 生産 +1%`);
       emit(g, "achievement", ids[1]);
       emit(g, "achievement", ids[2]);
       expect(hud.toasts).toHaveLength(1);
-      expect(hud.toasts[0]!.text).toBe(t("ui.achievementsGot", { n: 3 }));
+      expect(hud.toasts[0]!.text).toBe(t("ui.achievementsGot", { n: 3, pct: 3 }));
+      expect(hud.toasts[0]!.text).toBe("実績を3つ達成！ 生産 +3%");
       expect(hud.toasts[0]!.detail).toBe(
         `${names[0]}・${names[1]} ${t("ui.toast.more", { n: 1 })}`,
       );
@@ -335,6 +426,9 @@ describe("createHud start over (Ruling AB)", () => {
       expect(g.state.depth).toBe(0);
       expect(g.state.machines).toEqual([]);
       expect(g.state.balanceRev).toBe(BALANCE_REV);
+      // 新しいゲームなので、案内も 1 段目から
+      expect(g.state.guide).toEqual({ step: "dig", hidden: false, closeAt: 0 });
+      expect(hud.view.guide?.line).toMatchObject({ kind: "step", index: 0 });
       expect(hud.welcome).toBeNull();
       expect(hud.resetConfirm).toBe(false);
       expect(hud.toasts.map((x) => x.text)).toContain(t("ui.reset.done"));
@@ -634,5 +728,85 @@ describe("createHud import", () => {
     } finally {
       hud.destroy();
     }
+  });
+});
+
+describe("first-play guide in the HUD", () => {
+  it("shows the current step with its target, and nothing once hidden or finished", () => {
+    const v = buildView(game());
+    expect(v.guide).toEqual({
+      line: { kind: "step", index: 0, total: 8, id: "dig" },
+      target: { kind: "dig" },
+    });
+    expect(v.guideHidden).toBe(false);
+
+    const hidden = buildView(game((s) => (s.guide.hidden = true)));
+    expect(hidden.guide).toBeNull();
+    expect(hidden.guideHidden).toBe(true);
+
+    // 終わった案内は「ガイドを表示」でも出せないので、隠しているとは数えない
+    const done = buildView(
+      game((s) => (s.guide = { step: GUIDE_FINISHED, hidden: true, closeAt: 0 })),
+    );
+    expect(done.guide).toBeNull();
+    expect(done.guideHidden).toBe(false);
+  });
+
+  it("words each line in short Japanese with a counter, for desktop and phone", () => {
+    const step = (index: number, id: string) => ({ kind: "step" as const, index, total: 8, id });
+    expect(guideText(step(0, "dig"), false, CONTENT)).toEqual({
+      label: "次にやること 1/8",
+      text: "掘削面をクリックして掘ろう",
+    });
+    expect(guideText(step(0, "dig"), true, CONTENT).text).toBe("掘削面をタップして掘ろう");
+    expect(guideText(step(1, "drill"), false, CONTENT).text).toBe(
+      "右のショップで採掘ドリルを買おう",
+    );
+    expect(guideText(step(1, "drill"), true, CONTENT).text).toBe(
+      "下のショップで採掘ドリルを買おう",
+    );
+    expect(guideText(step(6, "bedrock"), false, CONTENT).text).toContain("50 m");
+    expect(guideText({ kind: "closing" }, false, CONTENT)).toEqual({
+      label: null,
+      text: "あとは自由に。放置しても工場は動きます",
+    });
+    for (const id of ["belt", "depot", "feed", "digger", "smelter"]) {
+      const { text } = guideText(step(2, id), false, CONTENT);
+      expect(text).not.toContain("ui.guide");
+      expect(text.length).toBeLessThanOrEqual(24);
+    }
+  });
+
+  it("hides and shows the guide, saving each time", () => {
+    const g = game();
+    const saver = stubSaver();
+    const hud = createHud(g, stubMap(), saver, () => null);
+    try {
+      hud.hideGuide();
+      expect(g.state.guide.hidden).toBe(true);
+      expect(hud.view.guide).toBeNull();
+      expect(hud.view.guideHidden).toBe(true);
+      expect(saver.saveNow).toHaveBeenCalledTimes(1);
+      hud.showGuide();
+      expect(g.state.guide.hidden).toBe(false);
+      expect(hud.view.guide).not.toBeNull();
+      expect(saver.saveNow).toHaveBeenCalledTimes(2);
+      // 締めの一行を×で閉じたら終わり
+      g.state.guide = { step: GUIDE_END, hidden: false, closeAt: Number.MAX_SAFE_INTEGER };
+      hud.hideGuide();
+      expect(g.state.guide.step).toBe(GUIDE_FINISHED);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("finds the dig face on screen, to keep the guide off it", () => {
+    const g = game();
+    const f = faceOnScreen(g.state, CONTENT, { x: 448, y: 400, zoom: 2, viewW: 1000, viewH: 800 });
+    // 掘削面は世界の (0, 320)–(192, 416)
+    expect(f).toEqual({ x: 500 - 448 * 2, y: 400 - 80 * 2, w: 384, h: 192 });
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 9, y: 9, w: 5, h: 5 })).toBe(true);
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 5, h: 5 })).toBe(false);
+    expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 11, w: 5, h: 5 })).toBe(false);
   });
 });

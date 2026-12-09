@@ -12,6 +12,9 @@ import {
   ZOOM_MAX,
   ZOOM_STEPS,
   WHEEL_NOTCH,
+  FIT_MIN,
+  fitZoom,
+  zoomStops,
 } from "./camera";
 
 const view = { w: 800, h: 600 };
@@ -114,5 +117,61 @@ describe("camera", () => {
     expect(r).toEqual({ acc: 0, step: 1 });
     // 向きが変わったら溜めた分は捨てる
     expect(wheelZoomStep(-40, 10)).toEqual({ acc: 10, step: 0 });
+  });
+});
+
+describe("fit zoom (Ruling AD)", () => {
+  const W = 896;
+  it("fills the width left of the shop, fractional, within [1, 4]", () => {
+    // 1280px：ショップの左にちょうど 896px
+    expect(fitZoom(1280, 384, W)).toBe(1);
+    // 利用者の画面（1760px）・1920px：はみ出しも余りもない
+    expect(fitZoom(1760, 384, W)).toBeCloseTo(1376 / 896, 12);
+    expect(fitZoom(1920, 384, W) * W).toBeCloseTo(1920 - 384, 9);
+    // 1024px とスマホ（右の列なし）は下限の 1：世界は見える幅より広く、横に動かせる
+    expect(FIT_MIN).toBe(1);
+    expect(fitZoom(1024, 384, W)).toBe(1);
+    expect(fitZoom(390, 0, W)).toBe(1);
+    // とても広い画面は上限
+    expect(fitZoom(8000, 384, W)).toBe(ZOOM_MAX);
+    // 変な値でも壊れない
+    expect(fitZoom(0, 384, W)).toBe(1);
+    expect(fitZoom(Number.NaN, 0, W)).toBe(1);
+    expect(fitZoom(1000, 2000, W)).toBe(1);
+  });
+  it("at the fit zoom the camera shows the world from the left edge to the shop", () => {
+    const v = { w: 1760, h: 862 };
+    const zoom = fitZoom(v.w, 384, W);
+    const c = clampCamera({ x: 0, y: 0, zoom }, v, { w: W, h: 4000 }, 384);
+    expect(screenToWorld(c, { x: 0, y: 0 }, v).x).toBeCloseTo(0, 9);
+    expect(screenToWorld(c, { x: v.w - 384, y: 0 }, v).x).toBeCloseTo(W, 9);
+  });
+  it("adds the fit zoom as a stop and drops rungs too close to it", () => {
+    expect(zoomStops(1)).toEqual([0.5, 1, 1.5, 2, 3, 4]);
+    const f = 1376 / 896; // 1.536：1.5 は近すぎるので落とす
+    expect(zoomStops(f)).toEqual([0.5, 1, f, 2, 3, 4]);
+    const g = 1536 / 896; // 1.714：1.5 は落とし、2 は残す
+    expect(zoomStops(g)).toEqual([0.5, 1, g, 2, 3, 4]);
+    expect(zoomStops(2.5)).toEqual([0.5, 1, 1.5, 2, 2.5, 3, 4]);
+    // 段を一つずつ動いて、合わせた拡大率を通る（戻ってこられる）
+    const stops = zoomStops(f);
+    expect(stepZoom(1, 1, stops)).toBe(f);
+    expect(stepZoom(f, 1, stops)).toBe(2);
+    expect(stepZoom(2, -1, stops)).toBe(f);
+    expect(stepZoom(f, -1, stops)).toBe(1);
+    expect(snapZoom(1.6, stops)).toBe(f);
+    expect(snapZoom(1.45, stops)).toBe(f);
+  });
+  it("zooming out at the smallest stop goes back to the fit zoom (the way back to fit)", () => {
+    const f = 1376 / 896;
+    const stops = zoomStops(f);
+    expect(stepZoom(1, -1, stops, f)).toBe(0.5);
+    expect(stepZoom(0.5, -1, stops, f)).toBe(f);
+    // 合わせた倍率が下限（1）のときも同じ：0.5 からもう一度縮小で 1 に戻る
+    expect(stepZoom(0.5, -1, zoomStops(1), 1)).toBe(1);
+    // 合わせる先を渡さなければ、これまでどおり端で止まる
+    expect(stepZoom(0.5, -1, stops)).toBe(0.5);
+    // 拡大側の端は止まるだけ
+    expect(stepZoom(4, 1, stops, f)).toBe(4);
   });
 });

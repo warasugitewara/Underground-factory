@@ -38,17 +38,77 @@ export function ownedCount(s: GameState, type: string, layer?: string): number {
  * （深い層ほど高いが、浅い層の台数では値上がりしない）。地上・最前線の機械は全体の台数だけで決まる。
  */
 export function machinePrice(s: GameState, c: Content, def: MachineDef, layer: string): number {
-  if (def.placement !== "layer") return machineCost(def, ownedCount(s, def.id));
+  const { owned, costMul } = priceBasis(s, c, def, layer);
+  return machineCost(def, owned, costMul);
+}
+
+/** 値段を決める台数と倍率（machinePrice の中身。まとめ買いで k 台目は owned + k）。 */
+function priceBasis(s: GameState, c: Content, def: MachineDef, layer: string) {
+  if (def.placement !== "layer") return { owned: ownedCount(s, def.id), costMul: 1 };
   const costMul = c.layers.find((l) => l.id === layer)?.costMul ?? 1;
-  return machineCost(def, ownedCount(s, def.id, layer), costMul);
+  return { owned: ownedCount(s, def.id, layer), costMul };
+}
+
+/** まとめ買いの数。'max' は買えるだけ（MAX_BULK まで）。 */
+export type BuyAmount = 1 | 10 | 100 | "max";
+/** 一度にまとめて買える上限（「最大」でお金が尽きないときの止め）。 */
+export const MAX_BULK = 1_000;
+
+export interface BulkQuote {
+  /** 買う台数（'max' で1台も買えないときは 1）。 */
+  count: number;
+  /** count 台の合計の値段。 */
+  total: number;
+  /** count 台ぶん、いまのお金で払えるか。 */
+  affordable: boolean;
+}
+
+/**
+ * def を layer に amount 台（整数。'max' は買えるだけ）置くときの見積もり（お金だけを見る。置けるかどうかは buyMachines が見る）。
+ * 1台ずつ買ったときと同じ順に値段を足し、同じ比べ方で払えるかを決める。
+ * 'max' で1台も買えなければ、1台の値段を払えないものとして返す。
+ */
+export function bulkQuote(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  layer: string,
+  amount: number | "max",
+): BulkQuote {
+  const { owned, costMul } = priceBasis(s, c, def, layer);
+  const limit = amount === "max" ? MAX_BULK : amount;
+  let money = s.money;
+  let total = 0;
+  let paid = 0;
+  for (let k = 0; k < limit; k++) {
+    const cost = machineCost(def, owned + k, costMul);
+    // 値段は台数とともに上がるので、一度払えなければその先も払えない
+    if (money >= cost) {
+      money -= cost;
+      paid++;
+    } else if (amount === "max") break;
+    total += cost;
+  }
+  if (amount !== "max") return { count: amount, total, affordable: paid === amount };
+  if (paid > 0) return { count: paid, total, affordable: true };
+  return { count: 1, total: machineCost(def, owned, costMul), affordable: false };
+}
+
+/**
+ * def を layer（層 id か 'surface' / 'frontier'）に置ける種類か。層が開いているかは見ない。
+ * homeLayer のある機械はその層にだけ置ける（前のセーブで他の層に置いたものはそのまま動く）。
+ */
+export function canPlace(def: MachineDef, layer: string): boolean {
+  if (def.placement !== "layer") return layer === def.placement;
+  return def.homeLayer === undefined || def.homeLayer === layer;
 }
 
 export function buyMachine(s: GameState, c: Content, type: string, layer: string): boolean {
   const def = c.machines.find((m) => m.id === type);
-  if (!def || !isUnlocked(def.unlock, s)) return false;
-  if (def.placement === "layer") {
-    if (!unlockedLayers(s, c).some((l) => l.id === layer)) return false;
-  } else if (layer !== def.placement) return false;
+  if (!def || !isUnlocked(def.unlock, s) || !canPlace(def, layer)) return false;
+  if (def.placement === "layer" && !unlockedLayers(s, c).some((l) => l.id === layer)) {
+    return false;
+  }
   const cost = machinePrice(s, c, def, layer);
   if (!(s.money >= cost)) return false;
   const stageOf = new Map(c.machines.map((m) => [m.id, m.stage]));
@@ -58,6 +118,25 @@ export function buyMachine(s: GameState, c: Content, type: string, layer: string
   s.money -= cost;
   s.machines.push({ id: s.nextMachineId++, type, layer, slot });
   return true;
+}
+
+/**
+ * type を layer に n 台まとめて買う（1つの操作）。n 台ぶん払えるときだけ買い、買った台数を返す
+ * （払えない・置けないときは 0 で、何も変えない）。結果は buyMachine を n 回続けたのと同じ。
+ */
+export function buyMachines(
+  s: GameState,
+  c: Content,
+  type: string,
+  layer: string,
+  n: number,
+): number {
+  if (!Number.isInteger(n) || n < 1 || n > MAX_BULK) return 0;
+  const def = c.machines.find((m) => m.id === type);
+  if (!def || !bulkQuote(s, c, def, layer, n).affordable) return 0;
+  let bought = 0;
+  while (bought < n && buyMachine(s, c, type, layer)) bought++;
+  return bought;
 }
 
 export function buyUpgrade(s: GameState, c: Content, id: string): boolean {

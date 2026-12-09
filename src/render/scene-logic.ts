@@ -125,6 +125,29 @@ export function viewRect(cam: Camera, view: { w: number; h: number }, margin = 0
     h: h + 2 * margin,
   };
 }
+/**
+ * ラベル（中心 center・大きさ size）を、層 layer の見えている部分（visible との重なり）の中に、
+ * 端から margin 離して置く。見えている部分のほうが小さければ、その真ん中。層が見えていなければそのまま。
+ */
+export function placeInView(
+  center: { x: number; y: number },
+  size: { w: number; h: number },
+  layer: Rect,
+  visible: Rect,
+  margin: number,
+): { x: number; y: number } {
+  const x0 = Math.max(layer.x, visible.x);
+  const x1 = Math.min(layer.x + layer.w, visible.x + visible.w);
+  const y0 = Math.max(layer.y, visible.y);
+  const y1 = Math.min(layer.y + layer.h, visible.y + visible.h);
+  if (x1 <= x0 || y1 <= y0) return center;
+  const axis = (c: number, a0: number, a1: number, len: number) => {
+    const lo = a0 + len / 2 + margin;
+    const hi = a1 - len / 2 - margin;
+    return lo <= hi ? Math.min(hi, Math.max(lo, c)) : (a0 + a1) / 2;
+  };
+  return { x: axis(center.x, x0, x1, size.w), y: axis(center.y, y0, y1, size.h) };
+}
 export function intersects(a: Rect, b: Rect): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }

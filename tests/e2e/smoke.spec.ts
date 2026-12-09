@@ -274,6 +274,63 @@ test.describe("on a 1024px desktop", () => {
   });
 });
 
+test.describe("on the playtester's 1760x862 screen (Ruling AD)", () => {
+  test.use({ viewport: { width: 1760, height: 862 } });
+
+  test("the world fills the map area: its right edge meets the map controls' side", async ({
+    page,
+  }) => {
+    await boot(page);
+    const cam = await page.evaluate(() => window.__ugf!.map.camera());
+    // 既定は画面に合わせた小数の拡大率（右の 384px はショップと地図の操作）
+    expect(cam.zoom).toBeCloseTo((1760 - 384) / 896, 6);
+    const edges = await page.evaluate(() => {
+      const u = window.__ugf!;
+      return {
+        left: u.toScreen({ x: 0, y: 0 }).x,
+        right: u.toScreen({ x: u.layout().width, y: 0 }).x,
+      };
+    });
+    expect(edges.left).toBeCloseTo(0, 0);
+    expect(Math.abs(edges.right - (1760 - 384))).toBeLessThanOrEqual(2);
+    const ctl = (await page.getByRole("navigation", { name: "マップの操作" }).boundingBox())!;
+    expect(edges.right).toBeLessThanOrEqual(ctl.x);
+    expect(ctl.x - edges.right).toBeLessThan(16);
+
+    // 拡大・縮小のボタンは段を動き、合わせた拡大率を通って戻ってこられる
+    const zoom = () => page.evaluate(() => window.__ugf!.map.camera().zoom);
+    await page.getByRole("button", { name: "拡大" }).click();
+    expect(await zoom()).toBe(2);
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBe(1);
+    // いちばん小さい段からもう一度縮小すると、画面に合わせた倍率に戻る（また画面に付いていく）
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBe(0.5);
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
+    await page.setViewportSize({ width: 1700, height: 862 });
+    await expect.poll(zoom).toBeCloseTo((1700 - 384) / 896, 6);
+    await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBe(1);
+
+    // 手で変えた拡大率は、画面の大きさが変わっても保つ
+    await page.setViewportSize({ width: 1600, height: 862 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1600);
+    await page.waitForTimeout(200);
+    expect(await zoom()).toBe(1);
+  });
+
+  test("before any manual zoom, resizing re-fits the world to the new width", async ({ page }) => {
+    await boot(page);
+    await page.setViewportSize({ width: 1500, height: 862 });
+    await expect
+      .poll(() => page.evaluate(() => window.__ugf!.map.camera().zoom))
+      .toBeCloseTo((1500 - 384) / 896, 6);
+  });
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

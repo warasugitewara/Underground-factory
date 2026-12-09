@@ -1,4 +1,5 @@
 import { BALANCE } from "../content/balance";
+import { guideFromSave } from "../core/guide";
 import { BALANCE_REV, SAVE_VERSION, type GameState } from "../core/types";
 import { migrate } from "./migrations";
 
@@ -78,6 +79,9 @@ const NUMS = [
 ] as const;
 const FEVER_KINDS = ["frenzy", "drillRush", "lucky"];
 
+const isGuide = (g: unknown): boolean =>
+  isObj(g) && isStr(g.step) && typeof g.hidden === "boolean" && isNum(g.closeAt);
+
 function hasNums(o: Obj, keys: readonly string[]): boolean {
   return keys.every((k) => isNum(o[k]));
 }
@@ -94,6 +98,9 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
   if (isObj(raw.cat) && isNum(raw.now) && !isNum(raw.cat.nextFindAt)) {
     out.cat = { ...raw.cat, nextFindAt: raw.now + BALANCE.catFindIntervalMs[0] };
   }
+  // はじめての案内：無い（古いセーブ）・壊れていれば最初から、公開前の添字は段の id へ。済んだ段は
+  // 読み込んだあとに黙って済む
+  out.guide = guideFromSave(raw.guide);
   return out;
 }
 
@@ -130,6 +137,7 @@ function isGameState(x: unknown): x is GameState {
   const st = x.stats;
   if (!isObj(st) || !hasNums(st, ["clicks", "relocations", "feversClaimed", "playMs"]))
     return false;
+  if (!isGuide(x.guide)) return false;
   return true;
 }
 

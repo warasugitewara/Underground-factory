@@ -47,6 +47,17 @@ export interface GameState {
    * 大きな調整の前のセーブなので一度だけお知らせを出す。
    */
   balanceRev: number;
+  /** はじめての遊び方の案内（「次にやること」）。core/guide.ts。 */
+  guide: GuideState;
+}
+/**
+ * 案内の進み具合。step は今の段の id（GUIDE_STEPS の id。"closing" は締めの一行、"done" は終わり）。
+ * hidden は×で隠した。closeAt は締めの一行を消す時刻。
+ */
+export interface GuideState {
+  step: string;
+  hidden: boolean;
+  closeAt: number;
 }
 /**
  * 鉱脈を出す場所の目安：いま画面に見えていて、もう掘った範囲。

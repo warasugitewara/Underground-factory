@@ -37,7 +37,10 @@ export function collectEffects(s: GameState, c: Content): Effect[] {
     out.push({ target: { kind: "global" }, mul: 1 + 0.01 * s.blueprints.total });
   }
   if (s.achievements.length > 0) {
-    out.push({ target: { kind: "global" }, mul: 1 + 0.01 * s.achievements.length });
+    out.push({
+      target: { kind: "global" },
+      mul: 1 + BALANCE.achievementBonus * s.achievements.length,
+    });
   }
   if (isCatHappy(s)) {
     out.push({

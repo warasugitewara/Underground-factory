@@ -1,7 +1,7 @@
 // バランス確認用の「ふつうに遊ぶ人」の真似（テスト専用。ゲーム本体からは使わない）。
 // 決まった手順で買い物・クリック・餌やりをし、放置は applyOffline でまとめて進める。
 import type { Content, LayerDef, MachineDef } from "../content";
-import { buyCatUpgrade, buyMachine, buyUpgrade, machineCost } from "./actions";
+import { buyCatUpgrade, buyMachine, buyUpgrade, canPlace, machineCost } from "./actions";
 import { canFeed, feedCat } from "./cat";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
@@ -150,12 +150,13 @@ function price(s: GameState, c: Content, m: Model, d: MachineDef, place: string)
 
 type Item = [MachineDef, string];
 
-/** 電力がいちばん安く手に入る発電機と、その置き場。 */
+/** 電力がいちばん安く手に入る発電機と、その置き場（homeLayer のある発電機はその層だけ）。 */
 function bestGen(s: GameState, c: Content, m: Model): { item: Item; perPower: number } | null {
   let best: { item: Item; perPower: number } | null = null;
   for (const g of c.machines) {
     if (g.stage !== "power" || !isUnlocked(g.unlock, s)) continue;
     for (const l of m.layers.values()) {
+      if (!canPlace(g, l.def.id)) continue;
       const per = price(s, c, m, g, l.def.id) / m.genUnit(g);
       if (!best || per < best.perPower) best = { item: [g, l.def.id], perPower: per };
     }
@@ -199,7 +200,7 @@ function trial(s: GameState, c: Content, m: Model, base: Gain, items: Item[]): O
   };
 }
 
-/** 置き場で、出力あたりの値段（電力の分の発電機代も足す）がいちばん安い機械。 */
+/** 置き場で、出力あたりの値段（電力の分の発電機代も足す）がいちばん安い機械（その置き場に置けるものだけ）。 */
 function cheapestOf(
   s: GameState,
   c: Content,
@@ -211,6 +212,7 @@ function cheapestOf(
   let best: MachineDef | undefined;
   let bestR = Infinity;
   for (const d of defs) {
+    if (!canPlace(d, place)) continue;
     const power = d.powerUse > 0 ? d.powerUse * perPower : 0;
     const r = (price(s, c, m, d, place) + power) / d.output;
     if (r < bestR) {
