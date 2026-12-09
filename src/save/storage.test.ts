@@ -1,6 +1,12 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect } from "vite-plus/test";
-import { LocalSaveStore, createIndexedDbSnapshots, loadBest, type KeyValue } from "./storage";
+import {
+  BEFORE_RESET_KEY,
+  LocalSaveStore,
+  createIndexedDbSnapshots,
+  loadBest,
+  type KeyValue,
+} from "./storage";
 import { encode } from "./serialize";
 import { newGame } from "../core/state";
 
@@ -242,5 +248,34 @@ describe("IndexedDB snapshots", () => {
     expect(peeked).toEqual({ savedAt: 1_000, tab: "earlier" });
     // 書かれたあとの本体は peeked と違う → 自動セーブは別のタブに譲る
     expect(local.peekMain()).not.toEqual(peeked);
+  });
+});
+
+describe("the before-reset slot (「はじめから」の直前の工場)", () => {
+  it("keeps a valid save under its own key, apart from main and prev, and refuses junk", () => {
+    const kv = mem();
+    const local = new LocalSaveStore(kv);
+    expect(local.beforeReset()).toBeNull();
+    const old = newGame(1);
+    old.money = 4321;
+    local.saveBeforeReset(encode(old, 7_000));
+    expect(local.beforeReset()).toMatchObject({ state: { money: 4321 }, savedAt: 7_000 });
+    expect(() => local.saveBeforeReset("junk")).toThrow();
+    expect(local.beforeReset()?.state.money).toBe(4321);
+    // 本体の保存（何度でも）では消えない
+    for (let i = 0; i < 5; i++) local.save(encode(newGame(1), 8_000 + i));
+    expect(JSON.parse(kv.get(BEFORE_RESET_KEY)!).savedAt).toBe(7_000);
+  });
+
+  it("is never what loadBest picks, even when it is the newest", async () => {
+    const kv = mem();
+    const local = new LocalSaveStore(kv);
+    const fresh = newGame(1);
+    local.save(encode(fresh, 1_000));
+    const old = newGame(1);
+    old.money = 9;
+    local.saveBeforeReset(encode(old, 2_000));
+    const r = await loadBest(local, createIndexedDbSnapshots("t10"), NOW);
+    expect(r).toMatchObject({ state: { money: 0 }, source: "main" });
   });
 });

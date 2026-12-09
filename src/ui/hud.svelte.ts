@@ -403,7 +403,12 @@ export type ImportOutcome = { ok: true } | { ok: false; message: string };
 /** HUD が使う保存の操作。 */
 export interface HudSaver {
   saveNow(): void;
-  snapshotNow(): void;
+  /** 別のタブに譲った（いま譲った）ときは何もせず false。 */
+  snapshotNow(): boolean;
+  /** 「はじめから」の前に、いまの工場を間引かれない場所に書く。 */
+  keepBeforeReset(): "ok" | "otherTab" | "failed";
+  /** 「はじめから」の直前の工場（無ければ null）。 */
+  beforeReset(): { state: GameState; savedAt: number } | null;
 }
 
 export interface HudModel {
@@ -445,8 +450,18 @@ export interface HudModel {
   /** 「はじめから」の確認を出す（お知らせからでも。お知らせは読んだことにする）。 */
   askReset(): void;
   cancelReset(): void;
-  /** はじめからやり直す：いまの工場をスナップショットに残し、新しいゲームを始めて保存する。 */
+  /**
+   * はじめからやり直す：いまの工場を「はじめから」の前の工場として残し（間引かれない）、
+   * 新しいゲームを始めて保存する。残せなければやり直さない。
+   */
   startOver(): boolean;
+  /** 「はじめから」の前の工場が残っているか（「やり直す前の工場に戻す」を出す）。 */
+  readonly hasBeforeReset: boolean;
+  readonly restoreConfirm: boolean;
+  askRestore(): void;
+  cancelRestore(): void;
+  /** 「はじめから」の前の工場に戻す（いまの工場はスナップショットへ。残した工場は消さない）。 */
+  restoreBeforeReset(): boolean;
   destroy(): void;
 }
 
@@ -462,6 +477,8 @@ class Hud implements HudModel {
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
   balanceNotice: boolean = $state(false);
   resetConfirm: boolean = $state(false);
+  hasBeforeReset: boolean = $state(false);
+  restoreConfirm: boolean = $state(false);
 
   private readonly offs: (() => void)[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
@@ -478,6 +495,7 @@ class Hud implements HudModel {
     // HUD より先に advance されていても「おかえり」を出す
     this.showWelcome(game.takeOfflineReport());
     this.balanceNotice = game.state.balanceRev < BALANCE_REV;
+    this.hasBeforeReset = saver.beforeReset() !== null;
     this.offs.push(
       game.on("offline", () => this.showWelcome(game.takeOfflineReport())),
       game.on("layerUnlocked", (id) => {
@@ -611,8 +629,8 @@ class Hud implements HudModel {
         message: t("ui.import.error", { reason: t(`ui.import.reason.${r.reason}`) }),
       };
     }
-    // 読み込む前の状態をスナップショットに残す
-    this.saver.snapshotNow();
+    // 読み込む前の状態をスナップショットに残す（別のタブが書いていたら読み込まない）
+    if (!this.saver.snapshotNow()) return { ok: false, message: t("ui.otherTab") };
     this.game.replaceState(r.state);
     this.balanceNotice = r.state.balanceRev < BALANCE_REV;
     this.saver.saveNow();
@@ -643,13 +661,56 @@ class Hud implements HudModel {
   startOver(): boolean {
     this.resetConfirm = false;
     if (!this.canSave) return false;
-    // いまの工場はスナップショットに残る（「バックアップから復旧」と同じ道で戻せる）
+    // いまの工場を「はじめから」の前の工場として残す（間引かれない。「やり直す前の工場に戻す」で戻せる）。
+    // 残せなければ（別のタブが書いていた・保存できない）やり直さない
+    const kept = this.saver.keepBeforeReset();
+    if (kept !== "ok") {
+      this.refresh();
+      this.toast(kept === "otherTab" ? t("ui.otherTab") : t("ui.reset.keepFailed"));
+      return false;
+    }
+    this.hasBeforeReset = true;
     this.saver.snapshotNow();
     this.game.replaceState(newGame(Date.now()));
+    // 前の工場の「おかえり」は新しいゲームには関係ない
+    this.welcome = null;
+    this.map.jumpToFrontier();
     this.balanceNotice = false;
     this.saver.saveNow();
     this.refresh();
     this.toast(t("ui.reset.done"));
+    return true;
+  }
+
+  askRestore(): void {
+    this.restoreConfirm = true;
+  }
+
+  cancelRestore(): void {
+    this.restoreConfirm = false;
+  }
+
+  restoreBeforeReset(): boolean {
+    this.restoreConfirm = false;
+    if (!this.canSave) return false;
+    const kept = this.saver.beforeReset();
+    if (!kept) {
+      this.hasBeforeReset = false;
+      return false;
+    }
+    // いまの工場はスナップショットへ（別のタブが書いていたら戻さない）
+    if (!this.saver.snapshotNow()) {
+      this.refresh();
+      this.toast(t("ui.otherTab"));
+      return false;
+    }
+    this.game.replaceState(kept.state);
+    this.welcome = null;
+    this.map.jumpToFrontier();
+    this.balanceNotice = kept.state.balanceRev < BALANCE_REV;
+    this.saver.saveNow();
+    this.refresh();
+    this.toast(t("ui.restore.done"));
     return true;
   }
 

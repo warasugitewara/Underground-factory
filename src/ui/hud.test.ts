@@ -7,7 +7,14 @@ import { BALANCE_REV } from "../core/types";
 import type { MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { toShareText } from "../save/transfer";
-import { bottleneckText, buildView, clock, createHud, formatCount } from "./hud.svelte";
+import {
+  bottleneckText,
+  buildView,
+  clock,
+  createHud,
+  formatCount,
+  type HudSaver,
+} from "./hud.svelte";
 
 const T0 = 1_000_000;
 const game = (mut?: (s: ReturnType<typeof newGame>) => void) => {
@@ -17,6 +24,21 @@ const game = (mut?: (s: ReturnType<typeof newGame>) => void) => {
 };
 
 const def = (id: string) => CONTENT.machines.find((m) => m.id === id)!;
+
+/** HUD が使う保存の操作の代わり。「はじめから」の前の工場は slot に持つ。 */
+const stubSaver = (over: Partial<HudSaver> = {}) => {
+  let slot: { state: ReturnType<typeof newGame>; savedAt: number } | null = null;
+  return {
+    saveNow: vi.fn(),
+    snapshotNow: vi.fn(() => true),
+    keepBeforeReset: vi.fn((): "ok" | "otherTab" | "failed" => "ok"),
+    beforeReset: vi.fn(() => (slot ? { ...slot, state: structuredClone(slot.state) } : null)),
+    setSlot(state: ReturnType<typeof newGame> | null) {
+      slot = state ? { state, savedAt: state.now } : null;
+    },
+    ...over,
+  };
+};
 
 const stubMap = (): MapView => ({
   camera: () => ({ x: 0, y: 0, zoom: 1 }),
@@ -196,7 +218,7 @@ describe("createHud welcome", () => {
     const g = game();
     g.advance(T0);
     g.advance(T0 + 3_600_000);
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), stubSaver(), () => null);
     try {
       expect(hud.welcome?.elapsedMs).toBe(3_600_000);
       expect(g.takeOfflineReport()).toBeNull();
@@ -207,7 +229,7 @@ describe("createHud welcome", () => {
 
   it("shows the welcome for a gap that happens after creation", () => {
     const g = game();
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), stubSaver(), () => null);
     try {
       expect(hud.welcome).toBeNull();
       g.advance(T0);
@@ -228,7 +250,7 @@ describe("createHud toasts", () => {
       s.cat.nextFindAt = T0 + 100;
       s.cat.pointProgress = 0.75;
     });
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), stubSaver(), () => null);
     try {
       g.advance(T0);
       g.advance(T0 + 200);
@@ -249,7 +271,7 @@ describe("createHud toast bursts", () => {
 
   it("collapses a burst of achievements into one toast with a count and names", () => {
     const g = game();
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), stubSaver(), () => null);
     try {
       const ids = g.content.achievements.slice(0, 3).map((a) => a.id);
       const names = g.content.achievements.slice(0, 3).map((a) => t(a.nameKey));
@@ -269,7 +291,7 @@ describe("createHud toast bursts", () => {
 
   it("shows at most three toasts, dropping the oldest", () => {
     const g = game();
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), stubSaver(), () => null);
     try {
       for (const text of ["a", "b", "c", "d", "e"]) hud.toast(text);
       expect(hud.toasts.map((x) => x.text)).toEqual(["c", "d", "e"]);
@@ -290,12 +312,16 @@ describe("createHud start over (Ruling AB)", () => {
       s.money = 777;
       s.depth = 120;
     });
-    const saver = {
-      saveNow: vi.fn(() => order.push(`save:${g.state.money}`)),
-      snapshotNow: vi.fn(() => order.push(`snapshot:${g.state.money}`)),
-    };
+    const saver = stubSaver({
+      saveNow: vi.fn(() => void order.push(`save:${g.state.money}`)),
+      snapshotNow: vi.fn(() => (order.push(`snapshot:${g.state.money}`), true)),
+      keepBeforeReset: vi.fn(() => (order.push(`keep:${g.state.money}`), "ok" as const)),
+    });
+    // 3 時間ぶりに開いた（「おかえり」が出ている）
+    g.advance(T0 + 3 * 3_600_000);
     const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
     try {
+      expect(hud.welcome).not.toBeNull();
       expect(hud.resetConfirm).toBe(false);
       hud.askReset();
       expect(hud.resetConfirm).toBe(true);
@@ -305,10 +331,11 @@ describe("createHud start over (Ruling AB)", () => {
 
       hud.askReset();
       expect(hud.startOver()).toBe(true);
-      expect(order).toEqual(["snapshot:777", "save:0"]);
+      expect(order).toEqual(["keep:777", "snapshot:777", "save:0"]);
       expect(g.state.depth).toBe(0);
       expect(g.state.machines).toEqual([]);
       expect(g.state.balanceRev).toBe(BALANCE_REV);
+      expect(hud.welcome).toBeNull();
       expect(hud.resetConfirm).toBe(false);
       expect(hud.toasts.map((x) => x.text)).toContain(t("ui.reset.done"));
     } finally {
@@ -318,14 +345,123 @@ describe("createHud start over (Ruling AB)", () => {
 
   it("does nothing in a tab that gave way to another tab", () => {
     const g = game((s) => (s.money = 5));
-    const saver = { saveNow: vi.fn(), snapshotNow: vi.fn() };
+    const saver = stubSaver();
     const hud = createHud(g, stubMap(), saver, () => ({ kind: "otherTab" }));
     try {
       expect(hud.startOver()).toBe(false);
       expect(g.state.money).toBe(5);
       expect(saver.snapshotNow).not.toHaveBeenCalled();
+      expect(saver.keepBeforeReset).not.toHaveBeenCalled();
     } finally {
       hud.destroy();
+    }
+  });
+
+  it("refuses when keeping the old factory finds another tab's write (no reset, other-tab message)", () => {
+    const g = game((s) => (s.money = 5));
+    const saver = stubSaver({ keepBeforeReset: vi.fn(() => "otherTab" as const) });
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      expect(hud.startOver()).toBe(false);
+      expect(g.state.money).toBe(5);
+      expect(saver.saveNow).not.toHaveBeenCalled();
+      const texts = hud.toasts.map((x) => x.text);
+      expect(texts).toContain(t("ui.otherTab"));
+      expect(texts).not.toContain(t("ui.reset.done"));
+      expect(hud.hasBeforeReset).toBe(false);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("refuses when the old factory cannot be kept (storage failure)", () => {
+    const g = game((s) => (s.money = 5));
+    const saver = stubSaver({ keepBeforeReset: vi.fn(() => "failed" as const) });
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      expect(hud.startOver()).toBe(false);
+      expect(g.state.money).toBe(5);
+      expect(hud.toasts.map((x) => x.text)).toContain(t("ui.reset.keepFailed"));
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
+describe("createHud restore the factory from before the reset", () => {
+  it("offers it only when the slot exists; restoring snapshots, replaces, saves and keeps the slot", () => {
+    const order: string[] = [];
+    const g = game((s) => (s.money = 4321));
+    let setSlot: (s: ReturnType<typeof newGame>) => void = () => {};
+    const saver = stubSaver({
+      saveNow: vi.fn(() => void order.push(`save:${g.state.money}`)),
+      snapshotNow: vi.fn(() => (order.push(`snapshot:${g.state.money}`), true)),
+      keepBeforeReset: vi.fn(() => {
+        setSlot(structuredClone(g.state));
+        return "ok" as const;
+      }),
+    });
+    setSlot = (s) => saver.setSlot(s);
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      expect(hud.hasBeforeReset).toBe(false);
+      expect(hud.startOver()).toBe(true);
+      expect(g.state.money).toBe(0);
+      expect(hud.hasBeforeReset).toBe(true);
+      order.length = 0;
+
+      hud.askRestore();
+      expect(hud.restoreConfirm).toBe(true);
+      hud.cancelRestore();
+      expect(hud.restoreConfirm).toBe(false);
+      expect(g.state.money).toBe(0);
+
+      hud.askRestore();
+      expect(hud.restoreBeforeReset()).toBe(true);
+      expect(g.state.money).toBe(4321);
+      // 置き換える前（新しいゲーム）をスナップショットに残してから戻し、本体に書く
+      expect(order).toEqual(["snapshot:0", "save:4321"]);
+      expect(hud.restoreConfirm).toBe(false);
+      expect(hud.toasts.map((x) => x.text)).toContain(t("ui.restore.done"));
+      // 戻しても取っておく（もう一度戻せる）
+      expect(hud.hasBeforeReset).toBe(true);
+      expect(saver.beforeReset()?.state.money).toBe(4321);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("sees a slot left by an earlier visit", () => {
+    const saver = stubSaver();
+    const old = newGame(T0);
+    old.money = 12;
+    saver.setSlot(old);
+    const hud = createHud(game(), stubMap(), saver, () => null);
+    try {
+      expect(hud.hasBeforeReset).toBe(true);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("does not restore in a tab that gave way (before or during the snapshot)", () => {
+    const old = newGame(T0);
+    old.money = 12;
+    for (const [status, snap] of [
+      [{ kind: "otherTab" } as SaveStatus, true],
+      [{ kind: "ok", at: T0 } as SaveStatus, false],
+    ] as const) {
+      const g = game((s) => (s.money = 3));
+      const saver = stubSaver({ snapshotNow: vi.fn(() => snap) });
+      saver.setSlot(old);
+      const hud = createHud(g, stubMap(), saver, () => status);
+      try {
+        expect(hud.restoreBeforeReset()).toBe(false);
+        expect(g.state.money).toBe(3);
+        expect(saver.saveNow).not.toHaveBeenCalled();
+      } finally {
+        hud.destroy();
+      }
     }
   });
 });
@@ -333,7 +469,7 @@ describe("createHud start over (Ruling AB)", () => {
 describe("createHud balance notice (Ruling AB)", () => {
   it("shows once for a save from before the rebalance; dismissing marks and saves it", () => {
     const g = game((s) => (s.balanceRev = 0));
-    const saver = { saveNow: vi.fn(), snapshotNow: vi.fn() };
+    const saver = stubSaver();
     const hud = createHud(g, stubMap(), saver, () => null);
     try {
       expect(hud.balanceNotice).toBe(true);
@@ -349,17 +485,12 @@ describe("createHud balance notice (Ruling AB)", () => {
   });
 
   it("does not show for a current save, and the notice's start-over button opens the confirm", () => {
-    const fresh = createHud(
-      game(),
-      stubMap(),
-      { saveNow: vi.fn(), snapshotNow: vi.fn() },
-      () => null,
-    );
+    const fresh = createHud(game(), stubMap(), stubSaver(), () => null);
     expect(fresh.balanceNotice).toBe(false);
     fresh.destroy();
 
     const g = game((s) => (s.balanceRev = 0));
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => null);
+    const hud = createHud(g, stubMap(), stubSaver(), () => null);
     try {
       hud.askReset();
       // 印をつけてから確認を出す（やめても、もう出さない）
@@ -373,7 +504,7 @@ describe("createHud balance notice (Ruling AB)", () => {
 
   it("shows again after importing a save from before the rebalance", () => {
     const g = game();
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => ({
+    const hud = createHud(g, stubMap(), stubSaver(), () => ({
       kind: "ok",
       at: T0,
     }));
@@ -393,10 +524,10 @@ describe("createHud relocate", () => {
     const order: string[] = [];
     const g = game((s) => (s.earnedAllTime = BALANCE.blueprintDivisor));
     g.on("change", () => order.push("change"));
-    const saver = {
-      saveNow: vi.fn(() => order.push(`save:${g.state.stats.relocations}`)),
-      snapshotNow: vi.fn(() => order.push(`snapshot:${g.state.stats.relocations}`)),
-    };
+    const saver = stubSaver({
+      saveNow: vi.fn(() => void order.push(`save:${g.state.stats.relocations}`)),
+      snapshotNow: vi.fn(() => (order.push(`snapshot:${g.state.stats.relocations}`), true)),
+    });
     const hud = createHud(g, stubMap(), saver, () => null);
     try {
       expect(hud.relocate()).toBe(1);
@@ -412,8 +543,8 @@ describe("createHud relocate", () => {
 describe("createHud import", () => {
   it("validates before applying and leaves state unchanged on failure", () => {
     const g = game((s) => (s.money = 10));
-    const snapshotNow = vi.fn(() => expect(g.state.money).toBe(10)); // 差し替える前の状態を残す
-    const saver = { saveNow: vi.fn(), snapshotNow };
+    const snapshotNow = vi.fn(() => (expect(g.state.money).toBe(10), true)); // 差し替える前の状態を残す
+    const saver = stubSaver({ snapshotNow });
     const status: SaveStatus = { kind: "ok", at: T0 };
     const hud = createHud(g, stubMap(), saver, () => status);
     try {
@@ -435,9 +566,25 @@ describe("createHud import", () => {
     }
   });
 
+  it("refuses to import when the snapshot before it finds another tab's write", () => {
+    const g = game((s) => (s.money = 3));
+    const saver = stubSaver({ snapshotNow: vi.fn(() => false) });
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      const other = newGame(T0);
+      other.money = 777;
+      const r = hud.importSave(toShareText(other, T0));
+      expect(r).toEqual({ ok: false, message: t("ui.otherTab") });
+      expect(g.state.money).toBe(3);
+      expect(saver.saveNow).not.toHaveBeenCalled();
+    } finally {
+      hud.destroy();
+    }
+  });
+
   it("refuses to import while another tab owns the save", () => {
     const g = game();
-    const hud = createHud(g, stubMap(), { saveNow: vi.fn(), snapshotNow: vi.fn() }, () => ({
+    const hud = createHud(g, stubMap(), stubSaver(), () => ({
       kind: "otherTab",
     }));
     try {

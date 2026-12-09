@@ -5,7 +5,7 @@
 
   let { hud }: { hud: HudModel } = $props();
 
-  let dialog: "export" | "import" | null = $state(null);
+  let dialog: "export" | "import" | "more" | null = $state(null);
   let shareText = $state("");
   let copied = $state(false);
   let pasted = $state("");
@@ -63,14 +63,22 @@
   </div>
 {:else}
   <div class="hud-save">
-    <span class="status" class:failed={st?.kind === "failed"} role="status" data-testid="save-status"
+    <span
+      class="status"
+      class:failed={st?.kind === "failed"}
+      role="status"
+      title={text}
+      data-testid="save-status"
       >{text}</span
     >
     <span class="actions">
       <button class="link-btn" onclick={openExport}>{t("ui.export")}</button>
       <button class="link-btn" disabled={!hud.canSave} onclick={openImport}>{t("ui.import")}</button>
-      <button class="link-btn" disabled={!hud.canSave} onclick={() => hud.askReset()}
-        >{t("ui.reset")}</button
+      <button
+        class="link-btn"
+        aria-haspopup="dialog"
+        aria-label={t("ui.saveMenu.title")}
+        onclick={() => (dialog = "more")}>{t("ui.saveMenu.more")}</button
       >
     </span>
   </div>
@@ -79,7 +87,32 @@
 {#if dialog}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="hud-dialog-backdrop" onkeydown={onKey}>
-    {#if dialog === "export"}
+    {#if dialog === "more"}
+      <div class="hud-dialog" use:focusDialog role="dialog" aria-modal="true" aria-labelledby="hud-more-title">
+        <h2 id="hud-more-title">{t("ui.saveMenu.title")}</h2>
+        <button
+          class="btn"
+          disabled={!hud.canSave}
+          onclick={() => {
+            dialog = null;
+            hud.askReset();
+          }}>{t("ui.reset")}</button
+        >
+        {#if hud.hasBeforeReset}
+          <button
+            class="btn"
+            disabled={!hud.canSave}
+            onclick={() => {
+              dialog = null;
+              hud.askRestore();
+            }}>{t("ui.restore")}</button
+          >
+        {/if}
+        <div class="buttons">
+          <button class="btn" onclick={() => (dialog = null)}>{t("ui.close")}</button>
+        </div>
+      </div>
+    {:else if dialog === "export"}
       <div class="hud-dialog" use:focusDialog role="dialog" aria-modal="true" aria-labelledby="hud-export-title">
         <h2 id="hud-export-title">{t("ui.export")}</h2>
         <button class="btn btn-primary" onclick={() => hud.downloadSave()}>

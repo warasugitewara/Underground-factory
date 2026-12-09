@@ -250,9 +250,8 @@
 }
 .hud-save .status {
   /* 状態の文が読める幅を残す：足りなければ操作のボタンが次の行に回る */
-  flex: 1 1 9em;
-  min-width: 9em;
-  line-height: 28px;
+  flex: 1 1 6em;
+  min-width: 6em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -8,6 +8,14 @@ test.beforeEach(async ({ page }) => {
   await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.abort());
 });
 
+/** セーブの「その他」から、操作を選ぶ。 */
+async function saveMenu(page: Page, item: string): Promise<void> {
+  await page.getByRole("button", { name: "セーブのその他の操作" }).click();
+  const menu = page.getByRole("dialog", { name: "セーブのその他の操作" });
+  await menu.getByRole("button", { name: item, exact: true }).click();
+  await expect(menu).toBeHidden();
+}
+
 async function boot(page: Page): Promise<void> {
   await page.goto("/");
   await expect(page.getByTestId("money")).toBeVisible();
@@ -32,7 +40,7 @@ async function snapshotStates(page: Page): Promise<Array<{ money: number; depth:
   });
 }
 
-test("start over: confirm, then a new game; the old factory stays in a snapshot", async ({
+test("start over: confirm, new game; the old factory is kept and can be restored after reloads", async ({
   page,
 }) => {
   await boot(page);
@@ -41,7 +49,11 @@ test("start over: confirm, then a new game; the old factory stays in a snapshot"
     s.money = 4321;
     s.depth = 77;
   });
-  await page.getByRole("button", { name: "はじめから", exact: true }).click();
+  // 「やり直す前の工場」がまだ無ければ、戻す操作は出ない
+  await page.getByRole("button", { name: "セーブのその他の操作" }).click();
+  await expect(page.getByRole("button", { name: "やり直す前の工場に戻す" })).toHaveCount(0);
+  await page.getByRole("button", { name: "閉じる" }).click();
+  await saveMenu(page, "はじめから");
   const confirm = page.getByRole("alertdialog", { name: "はじめからやり直す" });
   await expect(confirm).toBeVisible();
   await expect(confirm).toContainText("セーブを書き出す");
@@ -50,7 +62,7 @@ test("start over: confirm, then a new game; the old factory stays in a snapshot"
   await expect(confirm).toBeHidden();
   expect(await page.evaluate(() => window.__ugf!.game.state.depth)).toBe(77);
 
-  await page.getByRole("button", { name: "はじめから", exact: true }).click();
+  await saveMenu(page, "はじめから");
   await confirm.getByRole("button", { name: "はじめからやり直す" }).click();
   await expect(confirm).toBeHidden();
   await expect(page.getByText("はじめからやり直しました")).toBeVisible();
@@ -65,6 +77,33 @@ test("start over: confirm, then a new game; the old factory stays in a snapshot"
   await expect
     .poll(async () => (await snapshotStates(page)).some((s) => s.money === 4321 && s.depth === 77))
     .toBe(true);
+  // 前の工場は、間引かれない場所にも取ってある
+  const kept = await page.evaluate(() => localStorage.getItem("ugf.save.beforeReset"));
+  expect(JSON.parse(JSON.parse(kept!).data)).toMatchObject({ money: 4321, depth: 77 });
+
+  // 何度か読み込み直しても（読み込むたびにスナップショットが増える）、戻せる
+  for (let i = 0; i < 3; i++) {
+    await page.reload();
+    await boot(page);
+    expect(await page.evaluate(() => window.__ugf!.game.state.depth)).toBe(0);
+  }
+  await saveMenu(page, "やり直す前の工場に戻す");
+  const restore = page.getByRole("alertdialog", { name: "やり直す前の工場に戻す" });
+  await expect(restore).toBeVisible();
+  await restore.getByRole("button", { name: "戻す", exact: true }).click();
+  await expect(restore).toBeHidden();
+  await expect(page.getByText("やり直す前の工場に戻しました")).toBeVisible();
+  const back = await page.evaluate(() => {
+    const s = window.__ugf!.game.state;
+    return { money: s.money, depth: s.depth };
+  });
+  expect(back.depth).toBe(77);
+  expect(back.money).toBeGreaterThanOrEqual(4321);
+  // 本体にも書かれていて、読み込み直しても戻ったまま。取っておいた工場も残る
+  await page.reload();
+  await boot(page);
+  expect(await page.evaluate(() => window.__ugf!.game.state.depth)).toBe(77);
+  expect(await page.evaluate(() => localStorage.getItem("ugf.save.beforeReset"))).not.toBeNull();
 });
 
 test("a save from before the rebalance shows a one-time notice that offers starting over", async ({

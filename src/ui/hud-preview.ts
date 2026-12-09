@@ -67,7 +67,13 @@ const map: MapView = {
 
 const status: SaveStatus = { kind: "ok", at: now - 12_000 };
 const params = new URLSearchParams(location.search);
-const hud = createHud(game, map, { saveNow: () => {}, snapshotNow: () => {} }, () =>
+const saver = {
+  saveNow: () => {},
+  snapshotNow: () => true,
+  keepBeforeReset: () => "ok" as const,
+  beforeReset: () => null,
+};
+const hud = createHud(game, map, saver, () =>
   params.has("otherTab") ? { kind: "otherTab" } : status,
 );
 mount(Hud, { target: document.getElementById("app")!, props: { hud } });

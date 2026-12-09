@@ -9,8 +9,13 @@ export interface KeyValue {
 /** localStorage の本体セーブのキー。 */
 export const MAIN_SAVE_KEY = "ugf.save.main";
 const PREV = "ugf.save.prev";
+/**
+ * 「はじめから」の直前の工場。スナップショットのように間引かず、次の「はじめから」まで残す。
+ * 読み込み（loadBest）には使わない：戻すのは「やり直す前の工場に戻す」だけ。
+ */
+export const BEFORE_RESET_KEY = "ugf.save.beforeReset";
 
-interface Valid {
+export interface Valid {
   text: string;
   state: GameState;
   savedAt: number;
@@ -76,6 +81,17 @@ export class LocalSaveStore {
     const prev = readValid(this.kv, PREV);
     if (prev) out.push({ ...prev, source: "prev" });
     return out;
+  }
+
+  /** 「はじめから」の直前の工場を書く。読めない文字列は書かずに例外（失敗も例外）。 */
+  saveBeforeReset(text: string): void {
+    if (!decode(text).ok) throw new Error("invalid save");
+    this.kv.set(BEFORE_RESET_KEY, text);
+  }
+
+  /** 「はじめから」の直前の工場（無い・読めなければ null）。 */
+  beforeReset(): Valid | null {
+    return readValid(this.kv, BEFORE_RESET_KEY);
   }
 
   /** 本体を最後に書いたタブと時刻（別のタブとの書き合いを見分けるため）。 */

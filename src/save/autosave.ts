@@ -10,8 +10,18 @@ export type SaveStatus =
 
 export interface Autosaver {
   saveNow(): void;
-  /** すぐにスナップショットを1つ取る（読み込み直後・読み込みや移転の前）。別のタブに譲ったあとは何もしない。 */
-  snapshotNow(): void;
+  /**
+   * すぐにスナップショットを1つ取る（読み込み直後・読み込みや移転の前）。
+   * 別のタブに譲った（いま譲った）ときは何もせず false。
+   */
+  snapshotNow(): boolean;
+  /**
+   * 「はじめから」の前に、いまの工場を間引かれない場所（BEFORE_RESET_KEY）に書く。
+   * 別のタブに譲ったときは otherTab、書けなかったら failed（どちらも、はじめからやり直してはいけない）。
+   */
+  keepBeforeReset(): "ok" | "otherTab" | "failed";
+  /** 「はじめから」の直前の工場（無ければ null）。 */
+  beforeReset(): { state: GameState; savedAt: number } | null;
   /** 本体のセーブが外で書き換わったかもしれないとき（storage イベント）に呼ぶ。 */
   checkExternalWrite(): void;
   tick(): void;
@@ -97,27 +107,47 @@ export function createAutosaver(o: {
     }
   }
 
-  function snapshotNow(): void {
-    if (blocked) return;
+  function snapshotNow(): boolean {
+    if (blocked) return false;
     // 別のタブが本体を書いていたら、こちらの古い状態を新しいスナップショットとして残さない
     if (foreignWrite()) {
       block();
-      return;
+      return false;
     }
     const at = o.now();
     lastSnapAt = at;
     try {
       const text = encode(o.getState(), at, o.tabId);
-      if (!decode(text).ok) return;
+      if (!decode(text).ok) return true;
       void o.snaps.put(text, at).catch(() => {});
     } catch {
       // スナップショットは補助。失敗してもゲームは続ける
+    }
+    return true;
+  }
+
+  function keepBeforeReset(): "ok" | "otherTab" | "failed" {
+    if (blocked) return "otherTab";
+    if (foreignWrite()) {
+      block();
+      return "otherTab";
+    }
+    try {
+      o.local.saveBeforeReset(encode(o.getState(), o.now(), o.tabId));
+      return "ok";
+    } catch {
+      return "failed";
     }
   }
 
   return {
     saveNow,
     snapshotNow,
+    keepBeforeReset,
+    beforeReset() {
+      const v = o.local.beforeReset();
+      return v ? { state: v.state, savedAt: v.savedAt } : null;
+    },
     checkExternalWrite() {
       if (!blocked && foreignWrite()) block();
     },

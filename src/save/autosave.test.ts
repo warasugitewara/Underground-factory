@@ -240,6 +240,43 @@ describe("autosaver", () => {
     expect(m.get("ugf.save.main")).toBe(good);
   });
 
+  it("keepBeforeReset writes the current state to the before-reset slot", () => {
+    const x = setup();
+    expect(x.a.beforeReset()).toBeNull();
+    expect(x.a.keepBeforeReset()).toBe("ok");
+    const text = x.m.get("ugf.save.beforeReset")!;
+    expect(JSON.parse(text).tab).toBe("me");
+    expect(x.a.beforeReset()?.state.now).toBe(x.now());
+    // スナップショットとは別：put は呼ばれない
+    expect(x.put).not.toHaveBeenCalled();
+  });
+
+  it("keepBeforeReset refuses (otherTab) when another tab wrote main, and writes nothing", () => {
+    const theirs = encode(newGame(1), 900, "other");
+    const x = setup(undefined, (m) => m.set("ugf.save.main", theirs), { savedAt: 500, tab: "a" });
+    expect(x.a.keepBeforeReset()).toBe("otherTab");
+    expect(x.m.has("ugf.save.beforeReset")).toBe(false);
+    expect(x.statuses.at(-1)).toEqual({ kind: "otherTab" });
+    expect(x.a.keepBeforeReset()).toBe("otherTab");
+  });
+
+  it("keepBeforeReset reports failed when localStorage throws", () => {
+    const x = setup({
+      set: () => {
+        throw new Error("quota");
+      },
+    });
+    expect(x.a.keepBeforeReset()).toBe("failed");
+  });
+
+  it("snapshotNow says whether it ran (false once the tab gave way)", () => {
+    const x = setup();
+    expect(x.a.snapshotNow()).toBe(true);
+    x.m.set("ugf.save.main", encode(newGame(1), 2_000, "other"));
+    expect(x.a.snapshotNow()).toBe(false);
+    expect(x.a.snapshotNow()).toBe(false);
+  });
+
   it("stop() detaches the channel", () => {
     const x = setup();
     x.a.stop();
