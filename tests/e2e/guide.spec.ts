@@ -76,6 +76,8 @@ test("the guide pill lets the pointer through to the map; only its × catches it
   await page.evaluate(() => {
     const { game } = window.__ugf!;
     game.state.money = 1000;
+    // 最前線を下げておく（案内は掘削面とその上の掘る案内に重なると隠れるので、離しておく）
+    game.state.depth = 40;
     game.buyMachine("drill", "topsoil");
   });
   const guide = page.getByTestId("guide");

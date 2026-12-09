@@ -4,8 +4,11 @@
 
   let { hud }: { hud: HudModel } = $props();
 
+  /** 掘削面の上の案内（「ここをクリックして掘る」）の高さ（画面 px）。 */
+  const HINT_ROOM = 40;
+
   let box: HTMLElement | undefined = $state();
-  /** 掘削面の上に重なったら、案内のほうが消える（掘削面はいつも見えるように）。 */
+  /** 掘削面（とその上の掘る案内）に重なったら、こちらが消える（掘削面はいつも見えるように）。 */
   let dodge = $state(false);
 
   const guide = $derived(hud.view.guide);
@@ -21,7 +24,9 @@
     }
     const r = box.getBoundingClientRect();
     const face = faceOnScreen(hud.game.state, hud.game.content, cam);
-    dodge = overlaps({ x: r.left, y: r.top, w: r.width, h: r.height }, face);
+    // 掘削面と、その上に出る「ここをクリックして掘る」の行
+    const zone = { x: face.x, y: face.y - HINT_ROOM, w: face.w, h: face.h + HINT_ROOM };
+    dodge = overlaps({ x: r.left, y: r.top, w: r.width, h: r.height }, zone);
   });
 </script>
 
