@@ -44,6 +44,8 @@ type View = { w: number; h: number };
 /** 生産レートは毎フレームでなくてよい（重い計算を間引く）。 */
 const RATES_EVERY_S = 0.25;
 const BACKGROUND = 0x17140f;
+/** 層のラベルを置かない画面の右端・下端の幅（画面 px。スマホの地図の操作の列と、閉じたシート）。 */
+const LABEL_CLEAR = { right: 64, bottom: 96 };
 
 /** 画面の密度（2 より上は 2 として描く：重くなりすぎないように）。 */
 const deviceRatio = () => Math.min(2, window.devicePixelRatio || 1);
@@ -357,6 +359,17 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     hint.alpha = digHintAlpha(time);
   };
 
+  /**
+   * 「？？？ 50m」を置かない画面の端（画面 px）。右はショップと地図の操作（PC は insetRight）、スマホでも
+   * 地図の操作の列（44px＋余白）は避ける。下は閉じたシートのタブと猫の顔。
+   */
+  const labelCover = () => ({
+    top: 0,
+    right: Math.max(insetRight, LABEL_CLEAR.right),
+    bottom: LABEL_CLEAR.bottom,
+    left: 0,
+  });
+
   // ---- 毎フレーム ----
   let time = 0;
   let ratesAge = Infinity;
@@ -378,12 +391,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     }
 
     const vr = viewRect(cam, view, 32);
-    terrain.update(
-      layout,
-      lineMap,
-      time,
-      uncovered(viewRect(cam, view), { top: 0, right: insetRight, bottom: 0, left: 0 }, cam.zoom),
-    );
+    terrain.update(layout, lineMap, time, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
     machines.update(s, layout, vr, time);
     flow.update(layout, lines, vr, time);
     fever.update(s, layout, time);
