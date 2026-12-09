@@ -28,7 +28,10 @@ describe("actions", () => {
     ]);
     expect(s.money).toBe(
       1000 -
-        15 -
+        machineCost(
+          CONTENT.machines.find((m) => m.id === "drill")!,
+          0,
+        ) -
         machineCost(
           CONTENT.machines.find((m) => m.id === "drill")!,
           1,

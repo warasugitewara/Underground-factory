@@ -38,7 +38,7 @@ export const machines: MachineDef[] = [
     stage: "mine",
     placement: "layer",
     unlock: { depth: 0 },
-    baseCost: 15,
+    baseCost: 5,
     costGrowth: G,
     output: 1,
     powerUse: 0,

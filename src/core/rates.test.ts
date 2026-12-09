@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { CONTENT } from "../content";
+import { BALANCE, CONTENT } from "../content";
 import { newGame } from "./state";
 import type { GameState } from "./types";
 import { computeRates, currentLayer } from "./rates";
@@ -23,7 +23,7 @@ describe("computeRates", () => {
     expect(r.digMetersPerSec).toBe(0);
     expect(r.powerEfficiency).toBe(1);
     expect(Number.isNaN(r.clickMoney)).toBe(false);
-    expect(r.clickPower).toBe(1);
+    expect(r.clickPower).toBe(BALANCE.clickPowerBase);
   });
   it("computes money from a simple line", () => {
     const s = game();
@@ -107,8 +107,8 @@ describe("computeRates", () => {
     const s = game(60);
     s.fever.active = [{ kind: "drillRush", endsAt: 99 }];
     const r = computeRates(s, CONTENT);
-    expect(r.clickPower).toBeCloseTo(20);
-    expect(r.clickMoney).toBeCloseTo(20 * 10);
+    expect(r.clickPower).toBeCloseTo(20 * BALANCE.clickPowerBase);
+    expect(r.clickMoney).toBeCloseTo(20 * BALANCE.clickPowerBase * 10);
   });
   it("only reached layers get lines", () => {
     const s = game(0);
