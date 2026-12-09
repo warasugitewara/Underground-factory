@@ -1,11 +1,14 @@
 import { describe, it, expect } from "vite-plus/test";
 import { BALANCE, CONTENT } from "../content";
+import { machineCost } from "./actions";
 import { Game } from "./game";
 import type { OfflineReport } from "./offline";
 import { newGame } from "./state";
 
 const T0 = 1_000_000;
 const rng = () => 0.5;
+const FIRST = CONTENT.layers[0]!;
+const SECOND = CONTENT.layers[1]!;
 
 function make(mut?: (s: ReturnType<typeof newGame>) => void) {
   const state = newGame(T0);
@@ -105,25 +108,25 @@ describe("Game.advance", () => {
       s.money = 1e9;
     });
     for (let i = 0; i < 20; i++) game.buyMachine("digger", "frontier");
-    game.state.depth = 49;
+    game.state.depth = FIRST.endDepth - 1e-3;
     const got = record(game, "layerUnlocked");
     game.advance(T0);
     game.advance(T0 + 3_600_000);
-    expect(got).toContain("bedrock");
+    expect(got).toContain(SECOND.id);
   });
 });
 
 describe("Game actions", () => {
   it("emits layerUnlocked when a click crosses a boundary", () => {
     const game = make((s) => {
-      s.depth = 50 - 1e-6;
+      s.depth = FIRST.endDepth - 1e-6;
     });
     const layers = record(game, "layerUnlocked");
     const clicks = record(game, "click");
     const changes = record(game, "change");
     const r = game.click();
-    expect(r.newLayers).toEqual(["bedrock"]);
-    expect(layers).toEqual(["bedrock"]);
+    expect(r.newLayers).toEqual([SECOND.id]);
+    expect(layers).toEqual([SECOND.id]);
     expect(clicks).toEqual([r]);
     expect(changes).toHaveLength(1);
   });
@@ -142,7 +145,10 @@ describe("Game actions", () => {
 
   it("rates() is cached until state changes", () => {
     const game = make((s) => {
-      s.money = 1_000;
+      s.money = machineCost(
+        CONTENT.machines.find((m) => m.id === "drill")!,
+        0,
+      );
     });
     const a = game.rates();
     expect(game.rates()).toBe(a);
@@ -175,7 +181,7 @@ describe("Game actions", () => {
       s.money = 1e6;
       s.cat.points = 100;
       s.cat.mood = 10;
-      s.earnedAllTime = 8e9; // 設計図2枚
+      s.earnedAllTime = BALANCE.blueprintDivisor * 8; // cbrt(8) = 設計図2枚
       s.fever.spot = { layer: "topsoil", u: 0.5, v: 0.5, expiresAt: T0 + 10_000 };
     });
     const changes = record(game, "change");

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vite-plus/test";
-import { CONTENT } from "../content";
+import { BALANCE, CONTENT, t } from "../content";
+import { machineCost } from "../core/actions";
 import { Game } from "../core/game";
 import { newGame } from "../core/state";
 import type { MapView } from "../render/map-view";
@@ -14,6 +15,8 @@ const game = (mut?: (s: ReturnType<typeof newGame>) => void) => {
   return new Game({ content: CONTENT, state: s, rng: () => 0.5 });
 };
 
+const def = (id: string) => CONTENT.machines.find((m) => m.id === id)!;
+
 const stubMap = (): MapView => ({
   camera: () => ({ x: 0, y: 0, zoom: 1 }),
   jumpToDepth: vi.fn(),
@@ -25,24 +28,36 @@ const stubMap = (): MapView => ({
 
 describe("buildView", () => {
   it("lists unlocked machines with prices and previews locked ones", () => {
-    const v = buildView(game((s) => (s.money = 5)));
+    const drillCost = machineCost(def("drill"), 0);
+    const beltCost = machineCost(def("belt"), 0);
+    const v = buildView(game((s) => (s.money = drillCost)));
     const drill = v.machines.find((m) => m.id === "drill")!;
-    expect(drill.costText).toBe("5 G");
+    expect(drill.costText).toBe(t("ui.moneyValue", { n: formatCount(drillCost) }));
     expect(drill.affordable).toBe(true);
     expect(drill.count).toBe(0);
-    expect(v.machines.find((m) => m.id === "belt")!.affordable).toBe(false);
-    expect(v.machines.some((m) => m.id === "smelter")).toBe(false);
+    expect(v.machines.find((m) => m.id === "belt")!.affordable).toBe(drillCost >= beltCost);
+    // 深さ0で解放されるものだけが並び、残りは近い順に「？？？」
+    const open = CONTENT.machines.filter((m) => !m.unlock.depth && !m.unlock.machine);
+    expect(v.machines.map((m) => m.id)).toEqual(open.map((m) => m.id));
+    const nearest = Math.min(
+      ...CONTENT.machines.filter((m) => m.unlock.depth).map((m) => m.unlock.depth!),
+    );
     expect(v.machinesLocked.length).toBeGreaterThan(0);
     expect(v.machinesLocked.length).toBeLessThanOrEqual(3);
-    expect(v.machinesLocked[0]!.text).toBe("？？？　深さ 50 m で解放");
-    expect(v.layers.map((l) => l.id)).toEqual(["topsoil"]);
+    expect(v.machinesLocked[0]!.text).toContain(t("ui.lock.depth", { depth: nearest }));
+    expect(v.machinesLocked[0]!.text.startsWith("？？？")).toBe(true);
+    expect(v.layers.map((l) => l.id)).toEqual([CONTENT.layers[0]!.id]);
   });
 
   it("names the bottleneck stage of a layer line", () => {
     const g = game((s) => (s.money = 1e6));
-    for (let i = 0; i < 4; i++) g.buyMachine("drill", "topsoil"); // 4/秒 > ベルト 3/秒
-    g.buyMachine("belt", "topsoil");
-    g.buyMachine("ship-depot", "surface");
+    // ドリルの合計をベルト1台より多くして、運搬を詰まらせる
+    const drills = Math.floor(def("belt").output / def("drill").output) + 1;
+    for (let i = 0; i < drills; i++) expect(g.buyMachine("drill", "topsoil")).toBe(true);
+    expect(g.buyMachine("belt", "topsoil")).toBe(true);
+    // 出荷はベルト1台ぶん以上置く（出荷が先に詰まらないように）
+    const depots = Math.ceil(def("belt").output / def("ship-depot").output);
+    for (let i = 0; i < depots; i++) expect(g.buyMachine("ship-depot", "surface")).toBe(true);
     const v = buildView(g);
     expect(bottleneckText(v.lines.find((l) => l.layer === "topsoil"))).toBe(
       "いまのボトルネック：表土の運搬",
@@ -60,13 +75,15 @@ describe("buildView", () => {
       }),
     );
     expect(v.chips.find((c) => c.tone === "fever")!.label).toBe("鉱脈フィーバー ×7　0:42");
-    expect(v.chips.find((c) => c.key === "cat")!.label).toBe("猫ごきげん +10%");
+    expect(v.chips.find((c) => c.key === "cat")!.label).toBe(
+      t("ui.chip.cat", { pct: Math.round(BALANCE.catBonusPct * 100) }),
+    );
   });
 
   it("reports feeding cooldown", () => {
     const v = buildView(game((s) => (s.cat.lastFedAt = T0 - 60_000)));
     expect(v.canFeed).toBe(false);
-    expect(v.feedCooldownMs).toBe(540_000);
+    expect(v.feedCooldownMs).toBe(BALANCE.catFeedCooldownMs - 60_000);
   });
 });
 
