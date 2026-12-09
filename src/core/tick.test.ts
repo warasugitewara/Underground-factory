@@ -1,0 +1,42 @@
+import { describe, it, expect } from "vite-plus/test";
+import { CONTENT } from "../content";
+import { buyMachine } from "./actions";
+import { newGame } from "./state";
+import { tick } from "./tick";
+import { computeRates } from "./rates";
+
+const rng = () => 0.5;
+
+describe("tick", () => {
+  it("with no machines only decays mood and advances time", () => {
+    const s = newGame(0);
+    const ev = tick(s, CONTENT, 3_600_000, rng);
+    expect(s.now).toBe(3_600_000);
+    expect(s.stats.playMs).toBe(3_600_000);
+    expect(s.cat.mood).toBeLessThan(100);
+    expect(s.money).toBe(0);
+    expect(s.depth).toBe(0);
+    expect(ev.newLayers).toEqual([]);
+  });
+  it("ignores non-positive or non-finite dt", () => {
+    const s = newGame(0);
+    for (const d of [0, -5, NaN, Infinity]) tick(s, CONTENT, d, rng);
+    expect(s.now).toBe(0);
+  });
+  it("accumulates money = moneyPerSec * dt", () => {
+    const s = newGame(0);
+    s.money = 1e6;
+    for (const id of ["drill", "belt", "smelter"]) buyMachine(s, CONTENT, id, "topsoil");
+    buyMachine(s, CONTENT, "ship-depot", "surface");
+    s.money = 0;
+    const r = computeRates(s, CONTENT);
+    tick(s, CONTENT, 10_000, rng);
+    expect(r.moneyPerSec).toBeGreaterThan(0);
+    {
+      expect(s.money).toBeCloseTo(r.moneyPerSec * 10, 5);
+      expect(s.earnedAllTime).toBeCloseTo(r.moneyPerSec * 10, 5);
+      expect(s.oreMinedAllTime).toBeGreaterThan(0);
+    }
+    expect(s.now).toBe(10_000);
+  });
+});
