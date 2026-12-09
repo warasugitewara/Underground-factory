@@ -16,7 +16,7 @@
   <span class="title">{t("app.title")}</span>
   <span class="res money">
     <span class="label">{t("ui.money")}</span>
-    <b>{t("ui.moneyValue", { n: formatJa(v.money) })}</b>
+    <b data-testid="money">{t("ui.moneyValue", { n: formatJa(v.money) })}</b>
     <span class="sub">{t("ui.perSec", { rate: formatJa(v.moneyPerSec) })}</span>
   </span>
   <span class="res">

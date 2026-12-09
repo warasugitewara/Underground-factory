@@ -56,12 +56,14 @@
 
 {#if st?.kind === "otherTab"}
   <div class="hud-save other-tab" role="alert">
-    <span>{text}</span>
+    <span data-testid="save-status">{text}</span>
     <button class="btn btn-primary" onclick={() => location.reload()}>{t("ui.reload")}</button>
   </div>
 {:else}
   <div class="hud-save">
-    <span class="status" class:failed={st?.kind === "failed"} role="status">{text}</span>
+    <span class="status" class:failed={st?.kind === "failed"} role="status" data-testid="save-status"
+      >{text}</span
+    >
     <span class="actions">
       <button class="link-btn" disabled={!hud.canSave} onclick={openExport}>{t("ui.export")}</button>
       <button class="link-btn" disabled={!hud.canSave} onclick={openImport}>{t("ui.import")}</button>
