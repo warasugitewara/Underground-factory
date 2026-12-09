@@ -25,6 +25,8 @@ export interface MapView {
    * cover は HUD に隠れている画面の端の幅（画面の px）。
    */
   viewHint(cover?: ScreenCover): FeverViewHint | null;
+  /** 画面の右で HUD に隠れる幅（画面 px）。世界の右端をその手前まで動かせるようにする。 */
+  setInsetRight(px: number): void;
   /** 機械の上にカーソルが来た／機械をタップした（null：離れた・ほかをタップ・マップを動かした）。 */
   onMachineHover(cb: (info: MachineHover | null) => void): () => void;
   destroy(): void;

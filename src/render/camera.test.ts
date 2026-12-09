@@ -47,6 +47,30 @@ describe("camera", () => {
       expect(screenToWorld(c, { x: 0, y: 0 }, { w: 4000, h: 600 }).x).toBe(0);
     }
   });
+  it("clampCamera keeps the world pannable out from under a right-hand panel (inset)", () => {
+    // 1024px の PC：右 384px はショップと拡大縮小の列。世界 896px は残り 640px に収まらない
+    const v = { w: 1024, h: 768 };
+    const w = { w: 896, h: 4000 };
+    const inset = 384;
+    const left = clampCamera({ x: -1e9, y: 0, zoom: 1 }, v, w, inset);
+    expect(screenToWorld(left, { x: 0, y: 0 }, v).x).toBe(0);
+    // 右端まで動かすと、世界の右端がパネルの左端にちょうど来る
+    const right = clampCamera({ x: 1e9, y: 0, zoom: 1 }, v, w, inset);
+    expect(screenToWorld(right, { x: v.w - inset, y: 0 }, v).x).toBe(w.w);
+    expect(right.x).toBeGreaterThan(left.x);
+    // 間の値はそのまま
+    const mid = (left.x + right.x) / 2;
+    expect(clampCamera({ x: mid, y: 0, zoom: 1 }, v, w, inset).x).toBe(mid);
+    // 1280px なら パネルの左（896px）に収まるので左寄せのまま動かない
+    const wide = { w: 1280, h: 800 };
+    for (const x of [-1e9, 1e9]) {
+      const c = clampCamera({ x, y: 0, zoom: 1 }, wide, w, inset);
+      expect(screenToWorld(c, { x: 0, y: 0 }, wide).x).toBe(0);
+    }
+    // 拡大するとまた動かせる
+    const z = clampCamera({ x: 1e9, y: 0, zoom: 1.5 }, wide, w, inset);
+    expect(screenToWorld(z, { x: wide.w - inset, y: 0 }, wide).x).toBeCloseTo(w.w, 9);
+  });
   it("clampCamera centers vertically when the world is shorter than the view", () => {
     const cy = clampCamera({ x: 0, y: 0, zoom: 0.5 }, { w: 800, h: 9000 }, world);
     expect(cy.y).toBe(world.h / 2);

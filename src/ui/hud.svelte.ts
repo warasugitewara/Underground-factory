@@ -22,6 +22,11 @@ const WELCOME_MIN_MS = 60_000;
 const TOAST_MS = 4_000;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
+/**
+ * PC で画面の右がショップと拡大縮小の列に隠れる幅（px）：右の余白 16 + ショップ 300 + 16 +
+ * 列 44 + 8。スマホではショップは下のシートで、列は小さいので 0。
+ */
+export const MAP_INSET_RIGHT = 384;
 /** 効果チップはこれ以上並べず、残りを「+N」にまとめる。 */
 const MAX_CHIPS = 8;
 
@@ -473,6 +478,7 @@ class Hud implements HudModel {
       const mq = globalThis.matchMedia(MOBILE_QUERY);
       const sync = () => {
         this.mobile = mq.matches;
+        map.setInsetRight(mq.matches ? 0 : MAP_INSET_RIGHT);
       };
       sync();
       mq.addEventListener("change", sync);

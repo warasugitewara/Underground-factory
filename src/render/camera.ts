@@ -11,27 +11,38 @@ type Pt = { x: number; y: number };
 
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
-/** 世界が画面より小さい軸は、start なら世界の端を画面の端にそろえ、そうでなければ中央に置く。 */
+/**
+ * 1 軸ぶん。endInset は画面の終わり側（右・下）でパネルに隠れる長さ（画面 px）。
+ * 世界が見える部分（viewLen − endInset）に収まる軸は、start なら世界の端を画面の端にそろえ、
+ * そうでなければ中央に置く。収まらなければ、世界の終わりがパネルの手前に来るところまで動かせる。
+ */
 function clampAxis(
   c: number,
   viewLen: number,
   zoom: number,
   worldLen: number,
   start: boolean,
+  endInset = 0,
 ): number {
   const half = viewLen / 2 / zoom;
-  if (half * 2 >= worldLen) return start ? half : worldLen / 2;
-  return Math.min(worldLen - half, Math.max(half, c));
+  if ((viewLen - endInset) / zoom >= worldLen) return start ? half : worldLen / 2;
+  return Math.min(worldLen - (viewLen / 2 - endInset) / zoom, Math.max(half, c));
 }
 
 /**
- * 画面が世界からはみ出さないようにする。世界が画面より狭いとき、横は左寄せ
- * （ショップは右に浮かぶので、世界の左端を画面の左端に）、縦は中央。
+ * 画面が世界からはみ出さないようにする。insetRight は画面の右で HUD（ショップと拡大縮小の列）に
+ * 隠れる幅（画面 px）：世界の右端はその手前まで動かせる。世界が見える幅より狭いとき、横は左寄せ
+ * （世界の左端を画面の左端に）、縦は中央。
  */
-export function clampCamera(cam: Camera, view: View, world: { w: number; h: number }): Camera {
+export function clampCamera(
+  cam: Camera,
+  view: View,
+  world: { w: number; h: number },
+  insetRight = 0,
+): Camera {
   const zoom = clampZoom(cam.zoom);
   return {
-    x: clampAxis(cam.x, view.w, zoom, world.w, true),
+    x: clampAxis(cam.x, view.w, zoom, world.w, true, Math.max(0, Math.min(view.w, insetRight))),
     y: clampAxis(cam.y, view.h, zoom, world.h, false),
     zoom,
   };

@@ -25,6 +25,7 @@ const stubMap = (): MapView => ({
   onCameraChange: () => () => {},
   viewHint: () => null,
   onMachineHover: () => () => {},
+  setInsetRight: vi.fn(),
   destroy: () => {},
 });
 
