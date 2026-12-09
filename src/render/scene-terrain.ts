@@ -1,5 +1,13 @@
 // 地形：空と地上、層ごとの地面、掘り抜いた広間・横穴・縦穴、ベルト、未到達の暗がり、掘削の最前線。
-import { Container, Graphics, Sprite, Text, Texture, TilingSprite } from "pixi.js";
+import {
+  BufferImageSource,
+  Container,
+  Graphics,
+  Sprite,
+  Text,
+  Texture,
+  TilingSprite,
+} from "pixi.js";
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { LayerLine } from "../core/rates";
@@ -18,6 +26,17 @@ import {
 } from "./world";
 
 export const FONT = '"DotGothic16", monospace';
+/**
+ * 世界の四角の外も、景色を続けて描く幅（世界 px）。右は縮小したときやショップの下、上下は世界より
+ * 背の高い画面で見える：空は空、地上は地面、地下はその深さの岩（暗がりもそのまま）が続く。
+ * 左は見えない（カメラは世界の左端を画面の左端より右へ出さない）。
+ */
+export const OUTSIDE_X = 8192;
+export const OUTSIDE_Y = 2048;
+/** 世界の外の空の星の繰り返し（テクスチャのドット数。1 ドット＝世界の 2px）。 */
+const STAR_TILE = { w: 256, h: 64 } as const;
+/** 星が出る高さの下限（地平線の少し上まで）。 */
+const STAR_BOTTOM = GROUND_Y - 40;
 const SHAFT_W = 64;
 const SHAFT_LEFT = SHAFT_X - SHAFT_W / 2;
 /** 地上ベルト：縦穴の脇から固定の出荷所まで。 */
@@ -60,6 +79,33 @@ export function drawArrow(
 export function shade(rgb: number, f: number): number {
   const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
   return (ch((rgb >> 16) & 255) << 16) | (ch((rgb >> 8) & 255) << 8) | ch(rgb & 255);
+}
+
+/**
+ * まだ届いていない層の覆い。最前線より下の暗がり（0.65）に重ねても岩の模様が見える濃さにする
+ * （真っ黒の平らな帯に見えないように）。
+ */
+const LOCKED_VEIL = 0.45;
+
+/** 層の四角を、世界の右の外（と、いちばん下の層なら下の外）まで広げる。 */
+function outside(r: Rect, bottom: boolean): Rect {
+  return { x: r.x, y: r.y, w: r.w + OUTSIDE_X, h: r.h + (bottom ? OUTSIDE_Y : 0) };
+}
+
+/** 世界の外の空に繰り返す星（決まった位置。1 ドット＝世界の 2px）。 */
+function starTexture(): Texture {
+  const { w, h } = STAR_TILE;
+  const px = new Uint8Array(w * h * 4);
+  // 世界の中の空と同じくらいの密度（70 個 / 896×140）
+  const count = Math.round((70 * (w * PX * h * PX)) / (WORLD_W * STAR_BOTTOM));
+  let seed = 54321;
+  const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
+  for (let i = 0; i < count; i++) {
+    const o = (Math.floor(rnd() * h) * w + Math.floor(rnd() * w)) * 4;
+    px.set([0xef, 0xe6, 0xd8, Math.round(255 * (0.25 + rnd() * 0.5))], o);
+  }
+  const source = new BufferImageSource({ resource: px, width: w, height: h, scaleMode: "nearest" });
+  return new Texture({ source });
 }
 
 function rectSprite(color: number, alpha = 1): Sprite {
@@ -110,6 +156,7 @@ export class Terrain {
   private faceGlow = new Graphics();
   private surfaceBelt: TilingSprite;
   private hover = false;
+  private starTile: Texture | null = null;
   private drawnFaceY = Number.NaN;
 
   constructor(
@@ -143,7 +190,10 @@ export class Terrain {
     const g = new Graphics();
     const bands = [0x111620, 0x141a25, 0x18202b, 0x1d2430, 0x232834, 0x2a2b33];
     const bh = Math.ceil(GROUND_Y / bands.length);
-    bands.forEach((col, i) => g.rect(0, i * bh, WORLD_W, bh).fill(col));
+    const fullW = WORLD_W + OUTSIDE_X;
+    // いちばん上の色は、世界の上の外まで続ける
+    g.rect(0, -OUTSIDE_Y, fullW, OUTSIDE_Y).fill(bands[0]!);
+    bands.forEach((col, i) => g.rect(0, i * bh, fullW, bh).fill(col));
     // 星（決まった位置）
     let s = 12345;
     const rnd = () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
@@ -152,10 +202,24 @@ export class Terrain {
       const y = Math.floor(rnd() * (GROUND_Y - 40));
       g.rect(x, y, 2, 2).fill({ color: 0xefe6d8, alpha: 0.25 + rnd() * 0.5 });
     }
-    // 地上の地面
-    g.rect(0, GROUND_Y, WORLD_W, SURFACE_H - GROUND_Y).fill(0x3b2a1c);
-    g.rect(0, GROUND_Y, WORLD_W, 2).fill(0x8a6a44);
+    // 地上の地面（世界の右の外まで）
+    g.rect(0, GROUND_Y, fullW, SURFACE_H - GROUND_Y).fill(0x3b2a1c);
+    g.rect(0, GROUND_Y, fullW, 2).fill(0x8a6a44);
     this.back.addChild(g);
+    // 世界の外の星：右の外（星の出る高さ）と、上の外
+    this.starTile = starTexture();
+    const stars = (x: number, y: number, w: number, h: number) => {
+      const t = new TilingSprite({
+        texture: this.starTile!,
+        width: w,
+        height: h,
+        tileScale: { x: PX, y: PX },
+      });
+      t.position.set(x, y);
+      this.back.addChild(t);
+    };
+    stars(WORLD_W, -OUTSIDE_Y, OUTSIDE_X, OUTSIDE_Y + STAR_BOTTOM);
+    stars(0, -OUTSIDE_Y, WORLD_W, OUTSIDE_Y);
   }
 
   private buildSurface(): void {
@@ -204,10 +268,11 @@ export class Terrain {
 
     layout.layers.forEach((l, i) => {
       const def = this.c.layers[i]!;
+      // 地面は世界の右の外まで、いちばん下の層は世界の下の外まで続く
       const ground = new TilingSprite({
         texture: this.tex.groundOf(l.id),
-        width: l.rect.w,
-        height: l.rect.h,
+        width: l.rect.w + OUTSIDE_X,
+        height: l.rect.h + (i === layout.layers.length - 1 ? OUTSIDE_Y : 0),
         tileScale: { x: PX, y: PX },
       });
       ground.position.set(l.rect.x, l.rect.y);
@@ -215,8 +280,8 @@ export class Terrain {
       const geo = layerGeometry(l.rect.y);
 
       if (!l.unlocked) {
-        const veil = rectSprite(0x060504, 0.78);
-        place(veil, l.rect);
+        const veil = rectSprite(0x060504, LOCKED_VEIL);
+        place(veil, outside(l.rect, i === layout.layers.length - 1));
         const tx = label(t("map.unknownLayer", { depth: def.startDepth }), 28, 0xb4a792);
         tx.anchor.set(0.5);
         tx.position.set(WORLD_W / 2, l.rect.y + Math.min(l.rect.h, 384) / 2);
@@ -338,10 +403,10 @@ export class Terrain {
       this.reachedKey = key;
       this.rebuildLayers(layout);
     }
-    // 最終層は深さとともに伸びる
+    // 最終層は深さとともに伸びる（その下の外も続ける）
     const last = layout.layers[layout.layers.length - 1];
     const lastParts = this.layers[this.layers.length - 1];
-    if (last && lastParts) lastParts.ground.height = last.rect.h;
+    if (last && lastParts) lastParts.ground.height = last.rect.h + OUTSIDE_Y;
 
     // 最前線（の岩の下端）より下はすべて暗く。広間も含む（機械とその品物だけは上に描く）
     const face = layout.digFace;
@@ -349,8 +414,8 @@ export class Terrain {
     place(this.belowFrontier, {
       x: 0,
       y: faceBottom,
-      w: WORLD_W,
-      h: Math.max(0, layout.height - faceBottom),
+      w: WORLD_W + OUTSIDE_X,
+      h: Math.max(0, layout.height - faceBottom) + OUTSIDE_Y,
     });
 
     if (face.y !== this.drawnFaceY) {
