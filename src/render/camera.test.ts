@@ -29,6 +29,8 @@ describe("camera", () => {
   it("clampCamera centers when the world is smaller than the view", () => {
     const c = clampCamera({ x: 0, y: 0, zoom: 0.5 }, { w: 4000, h: 600 }, world);
     expect(c.x).toBe(world.w / 2);
+    const cy = clampCamera({ x: 0, y: 0, zoom: 0.5 }, { w: 800, h: 9000 }, world);
+    expect(cy.y).toBe(world.h / 2);
   });
   it("panBy moves the camera opposite to the drag, scaled by zoom", () => {
     expect(panBy({ x: 100, y: 100, zoom: 2 }, 20, -10)).toEqual({ x: 90, y: 105, zoom: 2 });

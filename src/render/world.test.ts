@@ -78,6 +78,26 @@ describe("world layout", () => {
     expect(lay.digFace.y + lay.digFace.h).toBe(lay.frontierY);
     expect(lay.digFace.x + lay.digFace.w / 2).toBe(lay.shaftX);
   });
+  it("open-ended last layer: finite exact inverse, frontier and height keep advancing", () => {
+    const top = SURFACE_H + (CONTENT.layers.length - 1) * LAYER_H;
+    for (const d of [1200, 1500, 5000]) {
+      const y = depthToY(d, CONTENT);
+      expect(Number.isFinite(y)).toBe(true);
+      expect(yToDepth(y, CONTENT)).toBeCloseTo(d, 6);
+    }
+    expect(depthToY(1200, CONTENT)).toBe(top);
+    expect(depthToY(1600, CONTENT)).toBe(top + LAYER_H);
+    expect(yToDepth(top + 96, CONTENT)).toBeCloseTo(1300, 6);
+    expect(yToDepth(top, CONTENT)).toBe(1200);
+    expect(yToDepth(-50, CONTENT)).toBe(0);
+    const a = layoutWorld(withMachines([], 1300), CONTENT);
+    const b = layoutWorld(withMachines([], 5000), CONTENT);
+    expect(b.digFace.y).toBeGreaterThan(a.digFace.y);
+    expect(a.digFace.y).toBeGreaterThan(top);
+    expect(b.height).toBeGreaterThan(a.height);
+    expect(b.height).toBe(b.frontierY + LAYER_H);
+    expect(layoutWorld(withMachines([], 0), CONTENT).height).toBe(top + LAYER_H);
+  });
   it("marks unreached layers locked", () => {
     const lay = layoutWorld(withMachines([], 60), CONTENT);
     expect(lay.layers[0]!.unlocked).toBe(true);

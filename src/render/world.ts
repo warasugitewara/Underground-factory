@@ -41,28 +41,34 @@ interface Grid {
   rows: number;
 }
 
+/** 最終層（endDepth=Infinity）は 400m = LAYER_H の固定縮尺で下へ伸びる。 */
+const OPEN_LAYER_M = 400;
+const layerSpan = (l: { startDepth: number; endDepth: number }) =>
+  Number.isFinite(l.endDepth) ? l.endDepth - l.startDepth : OPEN_LAYER_M;
+
 export function depthToY(depth: number, c: Content): number {
   const ls = c.layers;
   if (ls.length === 0) return SURFACE_H;
   if (depth <= ls[0]!.startDepth) return SURFACE_H;
   for (let i = 0; i < ls.length; i++) {
     const l = ls[i]!;
-    if (depth <= l.endDepth) {
-      return (
-        SURFACE_H + i * LAYER_H + ((depth - l.startDepth) / (l.endDepth - l.startDepth)) * LAYER_H
-      );
+    if (depth <= l.endDepth || i === ls.length - 1) {
+      return SURFACE_H + i * LAYER_H + ((depth - l.startDepth) / layerSpan(l)) * LAYER_H;
     }
   }
-  return SURFACE_H + ls.length * LAYER_H;
+  return SURFACE_H;
 }
 
 export function yToDepth(y: number, c: Content): number {
   const ls = c.layers;
-  if (ls.length === 0 || y <= SURFACE_H) return 0;
-  const i = Math.min(ls.length - 1, Math.floor((y - SURFACE_H) / LAYER_H));
+  if (ls.length === 0) return 0;
+  if (y <= SURFACE_H) return ls[0]!.startDepth;
+  const last = ls.length - 1;
+  const i = Math.min(last, Math.floor((y - SURFACE_H) / LAYER_H));
   const l = ls[i]!;
-  const f = Math.min(1, (y - SURFACE_H - i * LAYER_H) / LAYER_H);
-  return l.startDepth + f * (l.endDepth - l.startDepth);
+  let f = (y - SURFACE_H - i * LAYER_H) / LAYER_H;
+  if (i < last) f = Math.min(1, f);
+  return l.startDepth + f * layerSpan(l);
 }
 
 function slotRect(g: Grid, idx: number): Rect {
@@ -75,13 +81,20 @@ function slotRect(g: Grid, idx: number): Rect {
 }
 
 export function layoutWorld(s: GameState, c: Content): WorldLayout {
-  const height = SURFACE_H + c.layers.length * LAYER_H;
   const frontierY = depthToY(s.depth, c);
+  const lastTop = SURFACE_H + (c.layers.length - 1) * LAYER_H;
+  const lastH = Math.max(LAYER_H, frontierY - lastTop + LAYER_H);
+  const height = c.layers.length === 0 ? SURFACE_H : lastTop + lastH;
   const digFace: Rect = { x: SHAFT_X - 96, y: frontierY - 96, w: 192, h: 96 };
 
   const layers = c.layers.map((l, i) => ({
     id: l.id,
-    rect: { x: 0, y: SURFACE_H + i * LAYER_H, w: WORLD_W, h: LAYER_H },
+    rect: {
+      x: 0,
+      y: SURFACE_H + i * LAYER_H,
+      w: WORLD_W,
+      h: i === c.layers.length - 1 ? lastH : LAYER_H,
+    },
     unlocked: s.depth >= l.startDepth,
   }));
   const layerIndex = new Map(c.layers.map((l, i) => [l.id, i]));
