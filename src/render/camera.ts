@@ -82,20 +82,48 @@ export const ZOOM_STEPS = [0.5, 1, 1.5, 2, 3, 4] as const;
 /** Ctrl＋ホイールの 1 段ぶんの量（マウスの 1 ノッチ。トラックパッドの細かい量は溜めて使う）。 */
 export const WHEEL_NOTCH = 50;
 
+/**
+ * 画面に合わせた拡大率（Ruling AD）の下限と上限。下限 1 は、1024px の PC とスマホでも文字と機械が
+ * 読める大きさ（そのときは世界のほうが広く、横にドラッグして見る）。
+ */
+export const FIT_MIN = 1,
+  FIT_MAX = ZOOM_MAX;
+
+/**
+ * 既定の拡大率：世界の幅が、見えている地図の幅（画面の幅 − 右のショップと列）にちょうど収まる倍率。
+ * 小数になってよい。FIT_MIN..FIT_MAX に収める。
+ */
+export function fitZoom(viewW: number, insetRight: number, worldW: number): number {
+  const avail = viewW - Math.max(0, insetRight);
+  if (!(avail > 0) || !(worldW > 0)) return FIT_MIN;
+  return Math.min(FIT_MAX, Math.max(FIT_MIN, avail / worldW));
+}
+
+/** 合わせた拡大率にこれより近い（比）段は、ほぼ同じ見た目なので段から外す。 */
+const FIT_MERGE = 1.15;
+
+/** ボタン・ホイール・ピンチの段：段（ZOOM_STEPS）に、画面に合わせた拡大率を加えたもの。 */
+export function zoomStops(fit: number): number[] {
+  const near = (s: number) => s !== fit && Math.abs(Math.log(s / fit)) < Math.log(FIT_MERGE);
+  const out = ZOOM_STEPS.filter((s) => !near(s) && s !== fit) as number[];
+  out.push(fit);
+  return out.sort((a, b) => a - b);
+}
+
 /** いちばん近い段（比で測る）。 */
-export function snapZoom(z: number): number {
-  let best: number = ZOOM_STEPS[0];
-  for (const s of ZOOM_STEPS) {
+export function snapZoom(z: number, stops: readonly number[] = ZOOM_STEPS): number {
+  let best: number = stops[0]!;
+  for (const s of stops) {
     if (Math.abs(Math.log(s / z)) < Math.abs(Math.log(best / z))) best = s;
   }
   return best;
 }
 
-/** dir の向きに 1 段。段の間にいるときは、その向きの次の段へ。 */
-export function stepZoom(z: number, dir: 1 | -1): number {
+/** dir の向きに 1 段。段の間にいるときは、その向きの次の段へ。端ではそのまま。 */
+export function stepZoom(z: number, dir: 1 | -1, stops: readonly number[] = ZOOM_STEPS): number {
   const eps = 1e-9;
-  if (dir > 0) return ZOOM_STEPS.find((s) => s > z + eps) ?? ZOOM_MAX;
-  return [...ZOOM_STEPS].reverse().find((s) => s < z - eps) ?? ZOOM_MIN;
+  if (dir > 0) return stops.find((s) => s > z + eps) ?? stops[stops.length - 1]!;
+  return [...stops].reverse().find((s) => s < z - eps) ?? stops[0]!;
 }
 
 /** ホイールの量を溜め、1 ノッチぶんで 1 段。step: +1 拡大 / -1 縮小 / 0 まだ。 */
