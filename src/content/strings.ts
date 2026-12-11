@@ -434,6 +434,12 @@ export const ja: Record<string, string> = {
   "ui.saveFailed": "セーブ失敗。書き出しで控えを取ってください",
   "ui.savePending": "自動セーブ待ち",
   "ui.otherTab": "別のタブで開かれています。このタブを再読み込みしてください。",
+  "ui.newerSave": "新しい版のゲームで保存されたデータです。ページを再読み込みしてください。",
+  "ui.newerSave.title": "新しい版のセーブがあります",
+  "ui.newerSave.kept": "セーブはそのまま残っています。この画面では何も書きません。",
+  "ui.newerSave.exportOld": "この画面で読める、前の版のセーブを書き出せます。",
+  "ui.newerSave.exportNone":
+    "この画面で書き出せるセーブはありません（新しい版のセーブは再読み込みすれば遊べます）。",
   "ui.reload": "再読み込み",
   "ui.export": "セーブを書き出す",
   "ui.import": "読み込む",

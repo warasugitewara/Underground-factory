@@ -12,9 +12,11 @@ import {
   loadBest,
   LocalSaveStore,
   MAIN_SAVE_KEY,
+  newerSaveExists,
   type KeyValue,
 } from "./save/storage";
 import Hud from "./ui/Hud.svelte";
+import NewerSave from "./ui/NewerSave.svelte";
 import { saveBuyAmount } from "./ui/buy-amount";
 import { createHud } from "./ui/hud.svelte";
 
@@ -55,6 +57,15 @@ async function start(): Promise<void> {
   // これより後に別のタブが本体を書いたら、こちらは書かずに譲る
   const knownMain = local.peekMain();
   const loaded = await loadBest(local, snaps, realNow());
+  // 新しい版のページが書いたセーブ（この版では読めない）があれば、新しいゲームを始めず、何も書かない
+  // （本体・一つ前・スナップショット・「はじめから」の前のどれにも）。再読み込みをお願いする
+  if (await newerSaveExists(local, snaps)) {
+    mount(NewerSave, {
+      target: document.getElementById("hud")!,
+      props: { exportable: loaded?.state ?? null },
+    });
+    return;
+  }
   let state = loaded?.state ?? null;
   let keptBroken = false;
   if (!state) {

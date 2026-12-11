@@ -1,5 +1,5 @@
 import type { GameState } from "../core/types";
-import { decode } from "./serialize";
+import { decode, isNewerVersion } from "./serialize";
 
 export interface KeyValue {
   get(k: string): string | null;
@@ -66,6 +66,8 @@ export class LocalSaveStore {
    */
   save(text: string): void {
     if (!decode(text).ok) throw new Error("invalid save");
+    // 新しい版のページが書いた本体は、読めなくても消さない（このページは書かない）
+    if (this.mainIsNewer()) throw new Error("newer save");
     // 読める main だけを prev に退避する（壊れた main で良い prev を潰さない）
     const cur = readValid(this.kv, MAIN_SAVE_KEY);
     if (cur) {
@@ -95,12 +97,31 @@ export class LocalSaveStore {
   /** 「はじめから」の直前の工場を書く。読めない文字列は書かずに例外（失敗も例外）。 */
   saveBeforeReset(text: string): void {
     if (!decode(text).ok) throw new Error("invalid save");
+    if (this.mainIsNewer()) throw new Error("newer save");
     this.kv.set(BEFORE_RESET_KEY, text);
   }
 
   /** 「はじめから」の直前の工場（無い・読めなければ null）。 */
   beforeReset(): Valid | null {
     return readValid(this.kv, BEFORE_RESET_KEY);
+  }
+
+  /** 本体が、新しい版のページの書いたセーブか（このページでは読めない版）。 */
+  mainIsNewer(): boolean {
+    return this.isNewer(MAIN_SAVE_KEY);
+  }
+
+  /** 本体・一つ前の版・「はじめから」の前の工場のどれかが、新しい版のページの書いたセーブか。 */
+  hasNewerSave(): boolean {
+    return [MAIN_SAVE_KEY, PREV, BEFORE_RESET_KEY].some((k) => this.isNewer(k));
+  }
+
+  private isNewer(key: string): boolean {
+    try {
+      return isNewerVersion(this.kv.get(key));
+    } catch {
+      return false;
+    }
   }
 
   /** 本体を最後に書いたタブと時刻（別のタブとの書き合いを見分けるため）。 */
@@ -184,6 +205,23 @@ export function createIndexedDbSnapshots(dbName = "ugf", keep = 10): SnapshotSto
       return keys.sort((a, b) => b - a).map((at) => ({ at }));
     },
   };
+}
+
+/**
+ * 新しい版のページが書いたセーブ（このページでは読めない版）が、localStorage かスナップショットに
+ * あるか。あれば、このページは新しいゲームを始めず、何も書かない（新しい版の進み具合を消さない）。
+ */
+export async function newerSaveExists(
+  local: LocalSaveStore,
+  snaps: SnapshotStore,
+): Promise<boolean> {
+  if (local.hasNewerSave()) return true;
+  try {
+    return (await snaps.all()).some(isNewerVersion);
+  } catch {
+    // スナップショットが読めなくても、localStorage の分で決める
+    return false;
+  }
 }
 
 /** これより先の時刻に保存されたものは、時計が進んでいたときのもの（ほかのものより後回し）。 */

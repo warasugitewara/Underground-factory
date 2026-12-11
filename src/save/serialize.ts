@@ -141,6 +141,21 @@ function isGameState(x: unknown): x is GameState {
   return true;
 }
 
+/**
+ * このゲームのセーブで、版がこのページの読める版より新しいか（新しい版のページが書いたもの）。
+ * そうなら読めなくても壊れてはいないので、このページは何も書かずに再読み込みをお願いする。
+ */
+export function isNewerVersion(text: string | null): boolean {
+  if (text === null) return false;
+  try {
+    const env: unknown = JSON.parse(text);
+    if (!isObj(env) || env.app !== "underground-factory") return false;
+    return isNum(env.v) && Number.isInteger(env.v) && env.v > NEWEST_READABLE_VERSION;
+  } catch {
+    return false;
+  }
+}
+
 export function decode(text: string): DecodeResult {
   let env: unknown;
   try {

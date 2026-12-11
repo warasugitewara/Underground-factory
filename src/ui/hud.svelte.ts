@@ -729,16 +729,7 @@ class Hud implements HudModel {
   }
 
   downloadSave(): void {
-    const now = Date.now();
-    const blob = new Blob([encode(this.game.state, now)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = exportFileName(now);
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    downloadSaveFile(this.game.state);
   }
 
   importSave(text: string): ImportOutcome {
@@ -864,6 +855,20 @@ export function createHud(
   getSaveStatus: () => SaveStatus | null,
 ): HudModel {
   return new Hud(game, map, saver, getSaveStatus);
+}
+
+/** 状態をセーブのファイル（.json）として保存させる（書き出し）。 */
+export function downloadSaveFile(state: GameState): void {
+  const now = Date.now();
+  const blob = new Blob([encode(state, now)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = exportFileName(now);
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 /** ダイアログを開いたら、下部の最初のボタン（やめる・コピー）へフォーカスを移す。 */

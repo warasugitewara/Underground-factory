@@ -53,3 +53,84 @@ test("one loop: coming back after a long gap catches up the time away", async ({
   const after = await page.evaluate(() => window.__ugf!.game.state.money);
   expect(after).toBeGreaterThan(before);
 });
+
+/** 新しい版のゲームが書いた本体のセーブ（この版では読めない v99）。 */
+function newerSave(): string {
+  const env = JSON.parse(encode(factory(Date.now()), Date.now(), "newer-page"));
+  return JSON.stringify({ ...env, v: 99 });
+}
+
+/** localStorage のセーブの欄と、IndexedDB のスナップショットの数。 */
+async function saveSlots(page: Page) {
+  return page.evaluate(async () => {
+    const keys: Record<string, string | null> = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)!;
+      if (k.startsWith("ugf.save.")) keys[k] = localStorage.getItem(k);
+    }
+    const snapshots = await new Promise<number>((resolve) => {
+      const r = indexedDB.open("ugf");
+      r.onsuccess = () => {
+        const db = r.result;
+        if (!db.objectStoreNames.contains("snapshots")) return resolve(0);
+        const c = db.transaction("snapshots").objectStore("snapshots").count();
+        c.onsuccess = () => resolve(c.result);
+        c.onerror = () => resolve(-1);
+      };
+      r.onerror = () => resolve(-1);
+    });
+    return { keys, snapshots };
+  });
+}
+
+test("a save from a newer version: no new game, nothing written, a reload is asked for", async ({
+  page,
+}) => {
+  const text = newerSave();
+  await seed(page, text);
+  await page.goto("/");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText(
+    "新しい版のゲームで保存されたデータです。ページを再読み込みしてください。",
+  );
+  await expect(dialog.getByRole("button", { name: "再読み込み" })).toBeEnabled();
+  // 書き出せる前の版のセーブは無い
+  await expect(dialog.getByRole("button", { name: "セーブを書き出す" })).toBeDisabled();
+  await expect(dialog).toContainText("この画面で書き出せるセーブはありません");
+  // ゲームは始まっていない（マップも HUD も無い）
+  expect(await page.evaluate(() => window.__ugf === undefined)).toBe(true);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    dispatchEvent(new Event("pagehide"));
+  });
+  await page.waitForTimeout(1_500);
+  expect(await saveSlots(page)).toEqual({ keys: { "ugf.save.main": text }, snapshots: 0 });
+});
+
+test("a newer-version main written later by another tab stops this tab's saving", async ({
+  page,
+}) => {
+  await seed(page, encode(factory(Date.now()), Date.now()));
+  await page.goto("/");
+  await expect(page.getByTestId("money")).toBeVisible();
+  await page.waitForFunction(() => !!window.__ugf?.map);
+  const text = newerSave();
+  await page.evaluate(
+    ([key, value]) => {
+      localStorage.setItem(key!, value!);
+      dispatchEvent(new StorageEvent("storage", { key }));
+    },
+    [MAIN_SAVE_KEY, text],
+  );
+  await expect(
+    page.getByRole("alert").filter({ hasText: "新しい版のゲームで保存されたデータです" }),
+  ).toBeVisible();
+  // ページを離れるときの保存も書かない
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.waitForTimeout(500);
+  expect((await saveSlots(page)).keys["ugf.save.main"]).toBe(text);
+});

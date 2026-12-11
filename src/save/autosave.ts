@@ -6,7 +6,8 @@ import { slotIsAhead, type LocalSaveStore, type SnapshotStore } from "./storage"
 export type SaveStatus =
   | { kind: "ok"; at: number }
   | { kind: "failed"; at: number }
-  | { kind: "otherTab" };
+  /** 別のタブ（newer なら新しい版のページ）が本体を書いた。このタブはもう書かない。 */
+  | { kind: "otherTab"; newer?: true };
 
 export interface Autosaver {
   saveNow(): void;
@@ -59,14 +60,21 @@ export function createAutosaver(o: {
   // 読み込んだ時点の本体（これより後に別のタブが書いたら譲る）
   let knownMain = o.knownMain !== undefined ? o.knownMain : o.local.peekMain();
 
-  const block = () => {
+  const block = (newer = false) => {
     if (blocked) return;
     blocked = true;
-    o.onStatus({ kind: "otherTab" });
+    o.onStatus(newer ? { kind: "otherTab", newer: true } : { kind: "otherTab" });
   };
 
-  /** 本体が、自分の知らないうちに別のタブ（か古い版）に書かれたか。 */
+  /**
+   * 本体が、自分の知らないうちに別のタブ（か古い版）に書かれたか。新しい版のページが書いた本体
+   * （このページでは読めない版）なら、だれが書いたかによらず書かれたものとして、ここで譲る。
+   */
   const foreignWrite = (): boolean => {
+    if (o.local.mainIsNewer()) {
+      block(true);
+      return true;
+    }
     const cur = o.local.peekMain();
     if (!cur) return false;
     if (knownMain && cur.savedAt === knownMain.savedAt && cur.tab === knownMain.tab) return false;

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { NEWEST_READABLE_VERSION, checksum, decode, encode } from "./serialize";
+import { NEWEST_READABLE_VERSION, checksum, decode, encode, isNewerVersion } from "./serialize";
 import { BALANCE } from "../content";
 import { migrate } from "./migrations";
 import { newGame } from "../core/state";
@@ -26,6 +26,21 @@ describe("serialize", () => {
     const env = JSON.parse(encode(newGame(1), 1));
     env.v = NEWEST_READABLE_VERSION + 1;
     expect(decode(JSON.stringify(env))).toEqual({ ok: false, reason: "version" });
+  });
+
+  it("tells a save from a newer build (version too new) from other failures", () => {
+    const env = JSON.parse(encode(newGame(1), 1));
+    const as = (v: unknown, app = "underground-factory") => JSON.stringify({ ...env, v, app });
+    expect(isNewerVersion(as(99))).toBe(true);
+    expect(isNewerVersion(as(NEWEST_READABLE_VERSION + 1))).toBe(true);
+    // 読める版・壊れた版・ほかのアプリ・読めない文字列は「新しい版」ではない
+    for (const v of [1, NEWEST_READABLE_VERSION, 0, -1, 1.5, "99", null]) {
+      expect(isNewerVersion(as(v)), String(v)).toBe(false);
+    }
+    expect(isNewerVersion(as(99, "other-app"))).toBe(false);
+    expect(isNewerVersion("garbage{")).toBe(false);
+    expect(isNewerVersion("[]")).toBe(false);
+    expect(isNewerVersion(null)).toBe(false);
   });
 
   it("rejects wrong app and unparsable text", () => {

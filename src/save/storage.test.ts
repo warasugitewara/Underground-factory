@@ -5,6 +5,7 @@ import {
   LocalSaveStore,
   createIndexedDbSnapshots,
   loadBest,
+  newerSaveExists,
   slotIsAhead,
   type KeyValue,
 } from "./storage";
@@ -291,5 +292,62 @@ describe("slotIsAhead (Ruling AC)", () => {
     expect(slotIsAhead(b, a)).toBe(false);
     b.earnedAllTime = 10;
     expect(slotIsAhead(a, b)).toBe(false);
+  });
+});
+
+/** 新しい版（このページでは読めない版）のゲームが書いたセーブ。 */
+const newerSave = (savedAt = 5) => {
+  const env = JSON.parse(encode(newGame(1), savedAt, "new-page"));
+  return JSON.stringify({ ...env, v: 99 });
+};
+
+describe("saves written by a newer build (step A guard)", () => {
+  it.each(["ugf.save.main", "ugf.save.prev", BEFORE_RESET_KEY])(
+    "notices a newer-version save in %s",
+    (key) => {
+      const kv = mem();
+      const st = new LocalSaveStore(kv);
+      st.save(encode(newGame(1), 1));
+      expect(st.hasNewerSave()).toBe(false);
+      kv.set(key, newerSave());
+      expect(st.hasNewerSave()).toBe(true);
+    },
+  );
+
+  it("refuses to write main or the before-reset slot over a newer-version main", () => {
+    const kv = mem();
+    const st = new LocalSaveStore(kv);
+    const text = newerSave();
+    kv.set("ugf.save.main", text);
+    expect(() => st.save(encode(newGame(1), 9))).toThrow();
+    expect(() => st.saveBeforeReset(encode(newGame(1), 9))).toThrow();
+    expect(kv.get("ugf.save.main")).toBe(text);
+    expect(kv.m.has("ugf.save.prev")).toBe(false);
+    expect(kv.m.has(BEFORE_RESET_KEY)).toBe(false);
+  });
+
+  it("newerSaveExists also looks at the snapshots", async () => {
+    const local = new LocalSaveStore(mem());
+    const snaps = createIndexedDbSnapshots("t-newer");
+    expect(await newerSaveExists(local, snaps)).toBe(false);
+    await snaps.put(encode(newGame(1), 3), 3);
+    expect(await newerSaveExists(local, snaps)).toBe(false);
+    await snaps.put(newerSave(4), 4);
+    expect(await newerSaveExists(local, snaps)).toBe(true);
+  });
+
+  it("newerSaveExists still answers from localStorage when the snapshots cannot be read", async () => {
+    const kv = mem();
+    kv.set("ugf.save.main", newerSave());
+    const broken = {
+      put: async () => {},
+      latest: async () => null,
+      list: async () => [],
+      all: async () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(await newerSaveExists(new LocalSaveStore(kv), broken)).toBe(true);
+    expect(await newerSaveExists(new LocalSaveStore(mem()), broken)).toBe(false);
   });
 });
