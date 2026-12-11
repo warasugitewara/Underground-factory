@@ -51,6 +51,12 @@ describe("layerSettingsView (the 機械 tab's settings block)", () => {
     expect(g.money).toBeGreaterThan(0);
     expect(v.overclock.effect).toEqual({ text: `+${formatGain(g.money)}/秒`, tone: "up" });
     expect(v.slots).toEqual([]);
+    // 説明は枠を買う前から（選ぶ前に読めるように）
+    expect(v.modules).toEqual([
+      { kind: "speed", name: "速度", desc: "電動の機械が速さ×1.25・電力×1.6" },
+      { kind: "prod", name: "生産性", desc: "この層の品物の値段×1.15・機械の速さ×0.9・電力×1.3" },
+      { kind: "eff", name: "効率", desc: "電動の機械の電力×0.7" },
+    ]);
     const cost = t("ui.moneyValue", { n: formatCount(200_000 * bedMul) });
     expect(v.buySlot).toMatchObject({ costText: cost, affordable: false });
     expect(v.buySlot!.wait).toMatch(/^あと\d+(秒|分|時間)$/);

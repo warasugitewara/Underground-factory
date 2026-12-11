@@ -314,6 +314,11 @@ export interface LayerSettingsView {
     effect?: RowEffect;
   };
   slots: SlotView[];
+  /**
+   * モジュールの説明の一覧（速度・生産性・効率。いつも見せる：触って選ぶ人もキーボードの人も、
+   * 選ぶ前に読めるように）。
+   */
+  modules: { kind: ModuleKind; name: string; desc: string }[];
   /** 枠を増やすボタン（もう2つなら無い）。 */
   buySlot?: {
     costText: string;
@@ -374,6 +379,11 @@ export function layerSettingsView(
     label: t("ui.layer.aria", { layer: name }),
     overclock: { on: cur.overclock, ...(ocEffect ? { effect: ocEffect } : {}) },
     slots,
+    modules: MODULE_KINDS.map((kind) => ({
+      kind,
+      name: t(`module.${kind}.name`),
+      desc: t(`module.${kind}.desc`),
+    })),
     ...(buySlot ? { buySlot } : {}),
   };
 }

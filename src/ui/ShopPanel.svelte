@@ -198,13 +198,21 @@
           </div>
           <div class="mods">
             <span class="label">{t("ui.layer.modules")}</span>
+            <!-- 選ぶ前に読めるように、説明はいつも見せる（各ボタンはその行を説明として指す） -->
+            <ul class="legend">
+              {#each ls.modules as md (md.kind)}
+                <li id="hud-mod-{md.kind}" data-module-desc={md.kind}>
+                  <span class="nm">{md.name}</span>{md.desc}
+                </li>
+              {/each}
+            </ul>
             {#each ls.slots as slot (slot.index)}
               <div class="slot" role="group" aria-label={slot.label} data-slot={slot.index}>
                 {#each slot.choices as ch (ch.kind ?? "none")}
                   <button
                     class="choice"
                     aria-pressed={ch.selected}
-                    title={ch.desc}
+                    aria-describedby={ch.kind ? `hud-mod-${ch.kind}` : undefined}
                     data-module={ch.kind ?? "none"}
                     onclick={() => hud.act((g) => g.setModule(ls.layer, slot.index, ch.kind))}
                     ><span class="nm">{ch.name}</span>{#if ch.effect}<span class="effect {ch.effect.tone}"
@@ -213,9 +221,6 @@
                   >
                 {/each}
               </div>
-              {#if slot.module}
-                <div class="mod-desc">{t(`module.${slot.module}.desc`)}</div>
-              {/if}
             {/each}
             {#if ls.buySlot}
               <button

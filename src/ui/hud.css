@@ -469,8 +469,7 @@
   flex: 1;
   min-width: 0;
 }
-.hud-layer-set .desc,
-.hud-layer-set .mod-desc {
+.hud-layer-set .desc {
   font-size: 11px;
   color: var(--sub);
 }
@@ -537,6 +536,19 @@
 }
 .hud-layer-set .mods > .label {
   color: var(--sub);
+}
+.hud-layer-set .legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--sub);
+}
+.hud-layer-set .legend .nm {
+  font-weight: 700;
+  color: var(--text);
+  margin-right: 4px;
 }
 .hud-layer-set .slot {
   display: grid;

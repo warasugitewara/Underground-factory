@@ -77,6 +77,16 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   // 切ると減る、と見せる
   await expect(preview).toHaveText(/^−[\d.,]+\/秒$/);
 
+  // モジュールの説明は、枠を買う前から見える（触って選ぶ人・キーボードの人も読める）
+  await expect(block.locator('[data-module-desc="speed"]')).toBeVisible();
+  await expect(block.locator('[data-module-desc="speed"]')).toHaveText(
+    "速度電動の機械が速さ×1.25・電力×1.6",
+  );
+  await expect(block.locator('[data-module-desc="prod"]')).toContainText(
+    "この層の品物の値段×1.15・機械の速さ×0.9・電力×1.3",
+  );
+  await expect(block.locator('[data-module-desc="eff"]')).toContainText("電動の機械の電力×0.7");
+
   // 枠を買って、速度をはめる（キーボードでも押せる）
   const buy = page.getByRole("button", { name: /^岩盤のモジュールの枠を増やす（240万 G）$/ });
   await expect(buy).toBeEnabled();
@@ -87,9 +97,9 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   await expect(slot.getByRole("button", { name: /^空き/ })).toHaveAttribute("aria-pressed", "true");
   const speed = slot.getByRole("button", { name: /^速度/ });
   await expect(speed).toContainText(/\+[\d.,]+\/秒/);
+  await expect(speed).toHaveAccessibleDescription(/電動の機械が速さ×1\.25・電力×1\.6/);
   await speed.click();
   await expect(speed).toHaveAttribute("aria-pressed", "true");
-  await expect(block).toContainText("電動の機械が速さ×1.25・電力×1.6");
   await expect.poll(async () => perSec((await income.textContent())!)).toBeGreaterThan(afterOc);
   // 2つ目の枠の値段
   await expect(
