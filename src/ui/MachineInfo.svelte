@@ -46,11 +46,11 @@
   >
     <div class="head">
       <b class="name">{info.name}</b>
-      {#if info.tier}
-        <span class="tier" data-tier>{info.tier}</span>
-      {/if}
       <span class="place">{info.place}</span>
     </div>
+    {#if info.tier}
+      <span class="tier" data-tier>{info.tier}</span>
+    {/if}
     <p class="desc">{info.desc}</p>
     <p class="role"><span class="stage">{info.stage}</span>　{info.role}</p>
     <ul>

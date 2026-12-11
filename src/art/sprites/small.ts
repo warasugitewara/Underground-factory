@@ -65,13 +65,26 @@ const ingotSmall = make("ingot-small", 8, 8, 1, 0, (c) => {
 });
 
 /**
- * まとめた機械の印（機械の右上に重ねる 7x7）。改良型は鋼の地に山形1つ、上位型は金の地に山形2つ。
+ * まとめた機械の印（機械の右上に重ねる）。改良型は鋼の札に白い山形（7x7）、上位型はひとまわり大きい
+ * 金の星（11x11）。小さく描いても形で見分けられるように。
  */
 const tier2Badge = sprite("tier-2", 7, 7, [
   [".kkkkk.", "knnnnnk", "knnhnnk", "knhnhnk", "khnnnhk", "knnnnnk", ".kkkkk."],
 ]);
-const tier3Badge = sprite("tier-3", 7, 7, [
-  [".kkkkk.", "kbbAbbk", "kbAbAbk", "kAbAbAk", "kbAbAbk", "kAbbbAk", ".kkkkk."],
+const tier3Badge = sprite("tier-3", 11, 11, [
+  [
+    ".....k.....",
+    "....kAk....",
+    "...kAabk...",
+    ".kkkAabkkk.",
+    "kAAAaaaaabk",
+    ".kAaaaaabk.",
+    "..kAaaabk..",
+    "..kAaaabk..",
+    ".kAabkAabk.",
+    ".kAbk.kAbk.",
+    "..kk...kk..",
+  ],
 ]);
 
 export const smallSprites: SpriteDef[] = [

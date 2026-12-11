@@ -893,9 +893,10 @@
   font-size: 16px;
   color: var(--amber);
 }
-/* まとめた機械：「改良型・10台分」（名前のすぐ右） */
+/* まとめた機械：「改良型・10台分」（名前のすぐ下） */
 .hud-machine-info .tier {
-  margin-right: auto;
+  display: inline-block;
+  margin-top: 4px;
   padding: 1px 6px;
   border: 1px solid var(--amber);
   border-radius: 4px;
