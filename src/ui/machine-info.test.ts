@@ -21,6 +21,34 @@ function add(s: GameState, type: string, layer: string, n: number) {
 const texts = (v: ReturnType<typeof machineInfo>) => v!.lines.map((l) => l.text);
 
 describe("machineInfo", () => {
+  it("includes the layer's settings: power use and output multipliers from overclock and modules", () => {
+    const s = game(60);
+    add(s, "drill", "bedrock", 4);
+    add(s, "smelter", "bedrock", 5);
+    add(s, "gen-coal", "bedrock", 10);
+    const each = powerUse("smelter");
+    const plain = texts(machineInfo(s, CONTENT, { type: "smelter", layer: "bedrock" }));
+    expect(plain).toContain(
+      t("info.power.use", { total: formatJa(each * 5), each: formatJa(each) }),
+    );
+    expect(plain.some((x) => x.startsWith("層の設定"))).toBe(false);
+    s.layerSettings = { bedrock: { overclock: true, slots: 1, modules: ["speed"] } };
+    const smelter = texts(machineInfo(s, CONTENT, { type: "smelter", layer: "bedrock" }));
+    expect(smelter).toContain("層の設定：オーバークロック・速度");
+    // 1台 2 × 5（オーバークロック）× 1.6（速度）= 16、5台で 80
+    expect(smelter).toContain(t("info.power.use", { total: formatJa(80), each: formatJa(16) }));
+    expect(smelter).toContain("効果 ×1.56"); // 1.25 × 1.25
+    s.layerSettings = { bedrock: { overclock: true, slots: 1, modules: ["prod"] } };
+    const drill = texts(machineInfo(s, CONTENT, { type: "drill", layer: "bedrock" }));
+    expect(drill).toContain("層の設定：オーバークロック・生産性");
+    expect(drill).toContain("電力は使わない");
+    expect(drill).toContain("効果 ×0.9"); // 電動でないのでオーバークロックは効かない
+    // 発電機には効かない
+    const gen = texts(machineInfo(s, CONTENT, { type: "gen-coal", layer: "bedrock" }));
+    expect(gen.some((x) => x.startsWith("層の設定"))).toBe(false);
+    expect(gen).toContain("効果 ×1");
+  });
+
   it("names the machine, its layer, its stage in the line and what it acts on", () => {
     const s = game();
     add(s, "drill", "topsoil", 3);
