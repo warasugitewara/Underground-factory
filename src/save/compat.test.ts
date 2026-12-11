@@ -372,6 +372,138 @@ describe("kitten upgrades in saves (no version bump, no new field)", () => {
   });
 });
 
+describe("layer settings in saves (no version bump, new top-level field)", () => {
+  /** オーバークロックとモジュールのある工場（岩盤まで掘った）。 */
+  function withSettings() {
+    const s = played();
+    s.money = 1e12;
+    s.depth = 60;
+    const g = new Game({ content: CONTENT, state: s, rng: seededRng(5) });
+    expect(g.setOverclock("bedrock", true)).toBe(true);
+    expect(g.buySlot("topsoil")).toBe(true);
+    expect(g.buySlot("topsoil")).toBe(true);
+    expect(g.setModule("topsoil", 0, "prod")).toBe(true);
+    expect(g.setModule("topsoil", 1, "speed")).toBe(true);
+    expect(s.layerSettings).toEqual({
+      bedrock: { overclock: true, slots: 0, modules: [] },
+      topsoil: { overclock: false, slots: 2, modules: ["prod", "speed"] },
+    });
+    return s;
+  }
+  function envelope(data: unknown, v = 1): string {
+    const text = JSON.stringify(data);
+    return JSON.stringify({
+      app: "underground-factory",
+      v,
+      savedAt: 1,
+      sum: checksum(text),
+      data: text,
+    });
+  }
+
+  it("the OLD v1 decoder accepts it, and writing its state back keeps the settings", () => {
+    const s = withSettings();
+    const text = encode(s, 5_000, "tab");
+    expect(JSON.parse(text).v).toBe(1);
+    const old = decodeV1(text);
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(old.state.money).toBe(s.money);
+    const back = JSON.parse(JSON.stringify(old.state)) as typeof s;
+    expect(back.layerSettings).toEqual(s.layerSettings);
+    const again = decode(envelope(back));
+    expect(again.ok && again.state.layerSettings).toEqual(s.layerSettings);
+  });
+
+  it("the shape check of eb07498 accepts it too, compact or not", () => {
+    const s = withSettings();
+    for (const compact of [false, true]) {
+      const env = JSON.parse(encode(s, 5_000, "tab", { compact }));
+      const data = JSON.parse(env.data);
+      if (compact) {
+        data.machines = unpackEb07498(data.machineGroups);
+        delete data.machineGroups;
+      }
+      expect(data.layerSettings).toEqual(s.layerSettings);
+      expect(isGameStateEb07498(data)).toBe(true);
+    }
+  });
+
+  it("the verbatim eb07498 decoder reads it, plain (v1) and compact (v3), keeping the settings", () => {
+    const s = withSettings();
+    for (const compact of [false, true]) {
+      const text = encode(s, 5_000, "tab", { compact });
+      expect(JSON.parse(text).v).toBe(compact ? COMPACT_VERSION : 1);
+      expect(isNewerEb07498(text)).toBe(false);
+      const old = decodeEb07498(text);
+      expect(old.ok).toBe(true);
+      if (!old.ok) return;
+      expect(old.state.machines).toEqual(s.machines);
+      expect(old.state.layerSettings).toEqual(s.layerSettings);
+    }
+  });
+
+  it("reads it back unchanged, plain and compact", () => {
+    const s = withSettings();
+    for (const compact of [false, true]) {
+      expect(decode(encode(s, 5_000, "tab", { compact }))).toEqual({
+        ok: true,
+        state: s,
+        savedAt: 5_000,
+        tab: "tab",
+      });
+    }
+    // まとめた機械もある短い形（版4）も
+    const g = new Game({ content: CONTENT, state: s, rng: seededRng(6) });
+    g.buyMachines("belt", "topsoil", 12);
+    expect(g.mergeMachines("belt", "topsoil", 2, 1)).toBe(1);
+    const v4 = encode(s, 9, "t", { compact: true });
+    expect(JSON.parse(v4).v).toBe(TIERED_COMPACT_VERSION);
+    expect(decode(v4)).toEqual({ ok: true, state: s, savedAt: 9, tab: "t" });
+  });
+
+  it("fills {} for saves from before the settings (the real v1 save, v1 and v2 saves without it)", () => {
+    const v1 = decode(JSON.stringify(v1Save));
+    expect(v1.ok && v1.state.layerSettings).toEqual({});
+    const raw = played() as unknown as Record<string, unknown>;
+    delete raw.layerSettings;
+    for (const v of [1, 2, 3]) {
+      const r = decode(envelope(raw, v));
+      expect(r.ok && r.state.layerSettings).toEqual({});
+    }
+  });
+
+  it("fixes or drops malformed layers one by one instead of rejecting the save", () => {
+    const s = played();
+    const layerSettings = JSON.parse(`{
+      "topsoil": { "overclock": true, "slots": 2, "modules": ["speed", "eff"] },
+      "bedrock": { "overclock": "yes", "slots": 1, "modules": ["warp", "prod", "speed"] },
+      "iron": { "slots": 3, "modules": ["speed"] },
+      "gold": { "overclock": false, "slots": 1.5, "modules": "speed" },
+      "lake": null,
+      "magma": [1, 2],
+      "ruins": "overclock",
+      "__proto__": { "overclock": true, "slots": 2, "modules": ["speed"] }
+    }`);
+    const r = decode(envelope({ ...s, layerSettings }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.state.layerSettings).toEqual({
+      topsoil: { overclock: true, slots: 2, modules: ["speed", "eff"] },
+      bedrock: { overclock: false, slots: 1, modules: ["prod"] },
+      iron: { overclock: false, slots: 0, modules: [] },
+      gold: { overclock: false, slots: 0, modules: [] },
+    });
+    expect(Object.getPrototypeOf(r.state.layerSettings)).toBe(Object.prototype);
+    expect(r.state.money).toBe(s.money);
+    // 欄そのものが壊れていても {} にする
+    for (const bad of [null, 3, "x", [{ overclock: true }]]) {
+      const r2 = decode(envelope({ ...s, layerSettings: bad }));
+      expect(r2.ok && r2.state.layerSettings).toEqual({});
+    }
+  });
+});
+
 describe("machine tiers in saves (no version bump, optional tier field)", () => {
   /** 改良型と上位型のある工場。 */
   function withTiers() {

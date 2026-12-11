@@ -168,6 +168,7 @@ describe("content integrity", () => {
       blueprints: { total: 0 },
       stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
       fever: { active: [], specials: [] },
+      layerSettings: {},
     } as never;
     for (const a of c.achievements) expect(a.check(s), a.id).toBe(false);
   });

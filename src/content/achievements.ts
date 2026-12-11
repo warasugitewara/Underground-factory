@@ -62,6 +62,8 @@ export const achievements: AchievementDef[] = [
   // 機械のティア（I2）：まとめた機械が残っていれば「まとめた」とみなせる（移転で消えても実績は残る）
   once("merge-1", (s) => machineIndex(s).tiered.size > 0),
   once("merge-3", (s) => hasTier3(s)),
+  once("overclock-1", (s) => Object.values(s.layerSettings).some((x) => x.overclock)),
+  once("module-1", (s) => Object.values(s.layerSettings).some((x) => x.modules.length > 0)),
   reach("clicks-1", clicks, 1, "clicks"),
   reach("clicks-100", clicks, 100, "clicks"),
   reach("clicks-1000", clicks, 1000, "clicks"),

@@ -4,12 +4,13 @@ import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
 import { claimFever } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
+import * as layerSettings from "./layer-settings";
 import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
 import type { MergeTier } from "./tier";
 import { tick } from "./tick";
-import type { FeverClaim, FeverViewHint, GameState, Rng } from "./types";
+import type { FeverClaim, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
 
 /**
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
@@ -135,6 +136,21 @@ export class Game {
     const merged = actions.mergeMachines(this.state, this.content, type, layer, tier, n);
     this.mutate(merged > 0);
     return merged;
+  }
+
+  /** 層 layer のオーバークロックを入れる・切る（無料）。 */
+  setOverclock(layer: string, on: boolean): boolean {
+    return this.mutate(layerSettings.setOverclock(this.state, this.content, layer, on));
+  }
+
+  /** 層 layer のモジュールの枠を1つ買う。 */
+  buySlot(layer: string): boolean {
+    return this.mutate(layerSettings.buySlot(this.state, this.content, layer));
+  }
+
+  /** 層 layer の枠 index にモジュールをはめる（null で外す。無料）。 */
+  setModule(layer: string, index: number, kind: ModuleKind | null): boolean {
+    return this.mutate(layerSettings.setModule(this.state, this.content, layer, index, kind));
   }
 
   buyUpgrade(id: string): boolean {
