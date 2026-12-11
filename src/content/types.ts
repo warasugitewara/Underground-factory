@@ -12,7 +12,8 @@ export type EffectTarget =
   | { kind: "catBonus" }
   | { kind: "catPointRate" }
   | { kind: "catMoodDecay" }
-  | { kind: "feverDuration" };
+  | { kind: "feverDuration" }
+  | { kind: "feverInterval" };
 export interface Effect {
   target: EffectTarget;
   mul: number;

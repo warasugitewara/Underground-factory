@@ -274,6 +274,22 @@ export const upgrades: UpgradeDef[] = [
     effects: [{ target: { kind: "click" }, mul: 10 }],
   },
   {
+    id: "fever-long",
+    nameKey: "upgrade.fever-long.name",
+    descKey: "upgrade.fever-long.desc",
+    cost: 50_000,
+    unlock: { depth: 150 },
+    effects: [{ target: { kind: "feverDuration" }, mul: 2 }],
+  },
+  {
+    id: "fever-often",
+    nameKey: "upgrade.fever-often.name",
+    descKey: "upgrade.fever-often.desc",
+    cost: 2_000_000,
+    unlock: { depth: 500 },
+    effects: [{ target: { kind: "feverInterval" }, mul: 0.5 }],
+  },
+  {
     id: "offline-1",
     nameKey: "upgrade.offline-1.name",
     descKey: "upgrade.offline-1.desc",

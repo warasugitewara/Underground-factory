@@ -16,6 +16,14 @@ export const BALANCE = {
   catFindMinMoney: 10,
   feverIntervalMs: [180_000, 480_000],
   feverSpotLifetimeMs: 15_000,
+  /** 工程スペシャル：その工程の機械1台ごとの倍率の上乗せ、倍率の上限、効果時間（feverDuration で伸びる）。 */
+  specialPerMachine: 0.1,
+  specialMaxMul: 20,
+  specialDurationMs: 30_000,
+  /** 工程スペシャルを引ける、その工程の機械の台数（地上・全部の層を合わせて）。 */
+  specialMinMachines: 10,
+  /** 時間つきのフィーバーをつかまえたとき、次の鉱脈が早まる確率。 */
+  feverComboChance: 0.25,
   offlineCapHours: 8,
   blueprintDivisor: 5e12,
   /** 実績1つごとの全体の生産の上乗せ（0.01 = +1%）。 */

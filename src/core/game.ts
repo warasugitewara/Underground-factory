@@ -8,7 +8,7 @@ import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
 import { tick } from "./tick";
-import type { FeverKind, FeverViewHint, GameState, Rng } from "./types";
+import type { FeverClaim, FeverViewHint, GameState, Rng } from "./types";
 
 /**
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
@@ -167,12 +167,13 @@ export class Game {
     this.viewHint = view;
   }
 
-  claimFever(): FeverKind | null {
-    const kind = claimFever(this.state, this.content, this.rng);
-    if (kind) {
+  /** 鉱脈をつかまえる。引いたもの（工程スペシャルなら工程・台数・倍率、コンボの数）を返す。 */
+  claimFever(): FeverClaim | null {
+    const claim = claimFever(this.state, this.content, this.rng);
+    if (claim) {
       this.emit("change");
     }
-    return kind;
+    return claim;
   }
 
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */

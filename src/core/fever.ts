@@ -1,18 +1,46 @@
 import { BALANCE } from "../content";
-import type { Content } from "../content";
+import type { Content, Stage } from "../content";
+import { comboCount, SPECIAL_STAGES } from "./combo";
 import { unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
+import { machineIndex } from "./machine-index";
 import { computeRates, currentLayer } from "./rates";
-import type { FeverKind, FeverViewHint, GameState, Rng } from "./types";
+import type { FeverClaim, FeverKind, FeverOutcome, FeverViewHint, GameState, Rng } from "./types";
 
 const DURATION_MS: Record<"frenzy" | "drillRush", number> = {
   frenzy: 60_000,
   drillRush: 15_000,
 };
 
-function scheduleNext(s: GameState, rng: Rng): void {
-  const [lo, hi] = BALANCE.feverIntervalMs;
+function scheduleNext(s: GameState, c: Content, rng: Rng): void {
+  const k = mult(collectEffects(s, c), { kind: "feverInterval" });
+  const lo = BALANCE.feverIntervalMs[0] * k;
+  const hi = BALANCE.feverIntervalMs[1] * k;
   s.fever.nextSpawnAt = s.now + lo + rng() * (hi - lo);
+}
+
+/** 工程スペシャルの倍率：1台ごとに +specialPerMachine、上限 specialMaxMul。 */
+export function specialMul(count: number): number {
+  return Math.min(BALANCE.specialMaxMul, 1 + BALANCE.specialPerMachine * count);
+}
+
+/**
+ * 工程スペシャルを引ける工程と、その台数（地上・全部の層を合わせて specialMinMachines 台以上）。
+ * 台数は機械の索引から数える（機械の一覧はなめない）。並びは SPECIAL_STAGES の順。
+ */
+export function specialCandidates(s: GameState, c: Content): { stage: Stage; count: number }[] {
+  const idx = machineIndex(s);
+  const counts = new Map<Stage, number>();
+  for (const d of c.machines) {
+    const n = idx.totals.get(d.id) ?? 0;
+    if (n > 0) counts.set(d.stage, (counts.get(d.stage) ?? 0) + n);
+  }
+  const out: { stage: Stage; count: number }[] = [];
+  for (const stage of SPECIAL_STAGES) {
+    const count = counts.get(stage) ?? 0;
+    if (count >= BALANCE.specialMinMachines) out.push({ stage, count });
+  }
+  return out;
 }
 
 /** 見える範囲が使えないとき：最前線の層の、最前線から上へこの割合までに出す。 */
@@ -102,6 +130,8 @@ export function updateFever(
 ): "spawned" | "expired" | null {
   let result: "spawned" | "expired" | null = null;
   s.fever.active = s.fever.active.filter((f) => f.endsAt > s.now);
+  if (s.fever.specials.length > 0)
+    s.fever.specials = s.fever.specials.filter((f) => f.endsAt > s.now);
   if (s.fever.spot && s.fever.spot.expiresAt <= s.now) {
     s.fever.spot = null;
     result = "expired";
@@ -111,26 +141,82 @@ export function updateFever(
       ...spotPlace(s, c, rng, view?.() ?? null),
       expiresAt: s.now + BALANCE.feverSpotLifetimeMs,
     };
-    scheduleNext(s, rng);
+    scheduleNext(s, c, rng);
     result = "spawned";
   }
   return result;
 }
 
-export function claimFever(s: GameState, c: Content, rng: Rng): FeverKind | null {
+/**
+ * 時間つきのフィーバーを足す。同じ種類（工程スペシャルは同じ工程）が効いていれば、新しく足さずに
+ * 終わる時刻を延ばす（倍率は掛け合わせない。工程スペシャルは大きいほうの倍率）。
+ */
+function addTimed(
+  s: GameState,
+  add: { kind: "frenzy" | "drillRush" } | { kind: "special"; stage: Stage; mul: number },
+  dur: number,
+): void {
+  if (add.kind === "special") {
+    const cur = s.fever.specials.find((f) => f.stage === add.stage && f.endsAt > s.now);
+    if (cur) {
+      cur.endsAt += dur;
+      cur.mul = Math.max(cur.mul, add.mul);
+    } else s.fever.specials.push({ stage: add.stage, mul: add.mul, endsAt: s.now + dur });
+    return;
+  }
+  let cur: { endsAt: number } | undefined;
+  for (const f of s.fever.active) {
+    if (f.kind === add.kind && f.endsAt > s.now && (!cur || f.endsAt > cur.endsAt)) cur = f;
+  }
+  if (cur) cur.endsAt += dur;
+  else s.fever.active.push({ kind: add.kind, endsAt: s.now + dur });
+}
+
+/**
+ * 鉱脈をつかまえる。工程スペシャルを引ける工程があれば 40% 鉱脈フィーバー・20% ドリルラッシュ・
+ * 20% ラッキー・20% 工程スペシャル、無ければ 50% / 25% / 25%。時間つきのものを引いたら、
+ * feverComboChance の確率で次の鉱脈を早める（効果時間の 0.2〜0.6 倍後。遅くはしない）。
+ */
+export function claimFever(s: GameState, c: Content, rng: Rng): FeverClaim | null {
   if (!s.fever.spot) return null;
   s.fever.spot = null;
   s.stats.feversClaimed += 1;
+  const before = comboCount(s);
+  const candidates = specialCandidates(s, c);
   const r = rng();
-  const kind: FeverKind = r < 0.5 ? "frenzy" : r < 0.75 ? "drillRush" : "lucky";
+  let kind: FeverKind | "special";
+  if (candidates.length > 0) {
+    kind = r < 0.4 ? "frenzy" : r < 0.6 ? "drillRush" : r < 0.8 ? "lucky" : "special";
+  } else kind = r < 0.5 ? "frenzy" : r < 0.75 ? "drillRush" : "lucky";
+  const done = (claim: FeverOutcome): FeverClaim => {
+    const combo = comboCount(s);
+    return { ...claim, combo, comboUp: combo >= 2 && combo > before };
+  };
   if (kind === "lucky") {
     const gain = Math.min(s.money * 0.15, computeRates(s, c).moneyPerSec * 900);
     s.money += gain;
     s.earnedThisRun += gain;
     s.earnedAllTime += gain;
-  } else {
-    const dur = DURATION_MS[kind] * mult(collectEffects(s, c), { kind: "feverDuration" });
-    s.fever.active.push({ kind, endsAt: s.now + dur });
+    return done({ kind });
   }
-  return kind;
+  const durMul = mult(collectEffects(s, c), { kind: "feverDuration" });
+  let dur: number;
+  let claim: FeverOutcome;
+  if (kind === "special") {
+    const pick =
+      candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))]!;
+    const mul = specialMul(pick.count);
+    dur = BALANCE.specialDurationMs * durMul;
+    addTimed(s, { kind, stage: pick.stage, mul }, dur);
+    claim = { kind, stage: pick.stage, count: pick.count, mul };
+  } else {
+    dur = DURATION_MS[kind] * durMul;
+    addTimed(s, { kind }, dur);
+    claim = { kind };
+  }
+  if (rng() < BALANCE.feverComboChance) {
+    const at = s.now + (0.2 + 0.4 * rng()) * dur;
+    if (at < s.fever.nextSpawnAt) s.fever.nextSpawnAt = at;
+  }
+  return done(claim);
 }

@@ -1,5 +1,6 @@
 // 全画面の工場マップ（PixiJS）。描画の部品を組み立て、カメラと入力をつなぐ。
 import { Application, Container, TextureSource, type Ticker } from "pixi.js";
+import { feverClaimText } from "../content/fever-text";
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { ClickResult } from "../core/actions";
@@ -110,6 +111,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   hint.visible = false;
   app.stage.addChild(world, fx.screen, hint);
   const coarse = window.matchMedia?.("(pointer: coarse)");
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   let hintKey: string | null = null;
 
   // ---- カメラ ----
@@ -237,8 +239,18 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
     emitHover(spot || contains(layout.digFace, w) ? null : machineHit(screen));
     if (spot) {
-      const kind = game.claimFever();
-      if (kind) fx.float(t(`fever.${kind}`), spot, 0xffd98a, 20);
+      const claim = game.claimFever();
+      if (claim) {
+        fx.float(feverClaimText(claim), spot, 0xffd98a, 20);
+        if (claim.comboUp) {
+          // コンボ：大きな「コンボ！×n」と、光の輪とかけら（動きを減らす設定では文字だけ）
+          fx.float(t("fx.combo", { n: claim.combo }), { x: spot.x, y: spot.y - 28 }, 0xffe27a, 34);
+          if (!reducedMotion?.matches) {
+            fx.ring(spot, 0xffd98a);
+            fx.chipsAt(spot, 0xffd98a);
+          }
+        }
+      }
       return;
     }
     if (contains(layout.digFace, w)) {

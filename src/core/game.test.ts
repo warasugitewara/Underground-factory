@@ -244,7 +244,7 @@ describe("Game actions", () => {
     expect(game.feedCat()).toBe(true);
     expect(game.state.cat.mood).toBe(10 + BALANCE.catFeedMood);
     expect(game.feedCat()).toBe(false); // クールダウン中
-    expect(game.claimFever()).toBe("drillRush"); // rng 0.5 → drillRush
+    expect(game.claimFever()?.kind).toBe("drillRush"); // rng 0.5 → drillRush
     expect(game.relocate()).toBe(2);
     expect(game.buyBlueprintUpgrade("bp-global")).toBe(true);
     expect(changes).toHaveLength(8);
