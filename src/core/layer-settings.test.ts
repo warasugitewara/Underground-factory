@@ -45,16 +45,16 @@ function bedrock(): GameState {
   return s;
 }
 
-describe("I3 overclock (Ruling AR)", () => {
-  it("doubles a powered machine's output and quadruples its power; unpowered machines are unaffected", () => {
+describe("I3 overclock (Ruling AR, numbers Ruling AS)", () => {
+  it("gives a powered machine x1.25 output for x5 power; unpowered machines are unaffected", () => {
     const s = bedrock();
     const before = computeRates(s, CONTENT);
     expect(before.powerUse).toBeCloseTo(10);
     expect(cap(s, "bedrock", "smelt")).toBeCloseTo(20);
     set(s, "bedrock", { overclock: true });
     const after = computeRates(s, CONTENT);
-    expect(after.powerUse).toBeCloseTo(40);
-    expect(cap(s, "bedrock", "smelt")).toBeCloseTo(40);
+    expect(after.powerUse).toBeCloseTo(50);
+    expect(cap(s, "bedrock", "smelt")).toBeCloseTo(25);
     expect(cap(s, "bedrock", "mine")).toBeCloseTo(10);
     expect(after.powerEfficiency).toBe(1);
   });
@@ -76,7 +76,7 @@ describe("I3 overclock (Ruling AR)", () => {
     expect(stageFlows(s, CONTENT).ship.capacity).toBeCloseTo(12);
     expect(cap(s, "topsoil", "smelt")).toBeCloseTo(topBefore);
     // 電力は岩盤の精錬機の分だけ増える（2台の掘削機 4 と表土の精錬機 2 はそのまま）
-    expect(after.powerUse - before.powerUse).toBeCloseTo(30);
+    expect(after.powerUse - before.powerUse).toBeCloseTo(40);
   });
 
   it("a power shortage only lowers the efficiency: powered machines slow down, nothing stops", () => {
@@ -86,12 +86,12 @@ describe("I3 overclock (Ruling AR)", () => {
     add(s, "smelter", "bedrock", 5); // 電力 10
     add(s, "gen-coal", "bedrock", 2); // 発電 20
     add(s, "ship-depot", "surface", 10);
-    set(s, "bedrock", { overclock: true }); // 電力 40 > 20
+    set(s, "bedrock", { overclock: true }); // 電力 50 > 20
     const r = computeRates(s, CONTENT);
-    expect(r.powerUse).toBeCloseTo(40);
-    expect(r.powerEfficiency).toBeCloseTo(0.5);
-    // 精錬機 20 × 2 × 0.5 = 20、採掘機はそのまま
-    expect(cap(s, "bedrock", "smelt")).toBeCloseTo(20);
+    expect(r.powerUse).toBeCloseTo(50);
+    expect(r.powerEfficiency).toBeCloseTo(0.4);
+    // 精錬機 20 × 1.25 × 0.4 = 10、採掘機はそのまま
+    expect(cap(s, "bedrock", "smelt")).toBeCloseTo(10);
     expect(cap(s, "bedrock", "mine")).toBeCloseTo(30);
     expect(r.moneyPerSec).toBeGreaterThan(0);
   });
@@ -106,7 +106,7 @@ describe("I3 overclock (Ruling AR)", () => {
     expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(10);
     s.depth = BALANCE.layerSettingsDepth;
     expect(setOverclock(s, CONTENT, "topsoil", true)).toBe(true);
-    expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(40);
+    expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(50);
   });
 
   it("can be switched on and off for free, in every reached layer only", () => {
@@ -124,40 +124,40 @@ describe("I3 overclock (Ruling AR)", () => {
   });
 });
 
-describe("I4 module slots (Ruling AR)", () => {
+describe("I4 module slots (Ruling AR, numbers Ruling AS)", () => {
   const withModules = (modules: ModuleKind[], overclock = false) => {
     const s = bedrock();
     set(s, "bedrock", { modules, overclock });
     return s;
   };
 
-  it("speed: powered machines x1.5 output, x1.7 power", () => {
+  it("speed: powered machines x1.25 output, x1.6 power", () => {
     const s = withModules(["speed"]);
-    expect(cap(s, "bedrock", "smelt")).toBeCloseTo(30);
+    expect(cap(s, "bedrock", "smelt")).toBeCloseTo(25);
     expect(cap(s, "bedrock", "mine")).toBeCloseTo(10);
-    expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(17);
+    expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(16);
   });
 
-  it("prod: item value x1.25, every affected machine x0.9 output, powered x1.3 power", () => {
+  it("prod: item value x1.15, every affected machine x0.9 output, powered x1.3 power", () => {
     const s = withModules(["prod"]);
     expect(cap(s, "bedrock", "smelt")).toBeCloseTo(18);
     expect(cap(s, "bedrock", "mine")).toBeCloseTo(9);
     expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(13);
   });
 
-  it("eff: powered machines x0.6 power, output unchanged", () => {
+  it("eff: powered machines x0.7 power, output unchanged", () => {
     const s = withModules(["eff"]);
     expect(cap(s, "bedrock", "smelt")).toBeCloseTo(20);
-    expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(6);
+    expect(computeRates(s, CONTENT).powerUse).toBeCloseTo(7);
   });
 
   it("two of the same module multiply; overclock and modules multiply", () => {
-    expect(cap(withModules(["speed", "speed"]), "bedrock", "smelt")).toBeCloseTo(20 * 1.5 ** 2);
-    expect(computeRates(withModules(["eff", "eff"]), CONTENT).powerUse).toBeCloseTo(10 * 0.36);
+    expect(cap(withModules(["speed", "speed"]), "bedrock", "smelt")).toBeCloseTo(20 * 1.25 ** 2);
+    expect(computeRates(withModules(["eff", "eff"]), CONTENT).powerUse).toBeCloseTo(10 * 0.49);
     const both = withModules(["speed", "prod"], true);
-    expect(cap(both, "bedrock", "smelt")).toBeCloseTo(20 * 2 * 1.5 * 0.9);
+    expect(cap(both, "bedrock", "smelt")).toBeCloseTo(20 * 1.25 * 1.25 * 0.9);
     expect(cap(both, "bedrock", "mine")).toBeCloseTo(10 * 0.9);
-    expect(computeRates(both, CONTENT).powerUse).toBeCloseTo(10 * 4 * 1.7 * 1.3);
+    expect(computeRates(both, CONTENT).powerUse).toBeCloseTo(10 * 5 * 1.6 * 1.3);
   });
 
   it("prod raises money even when the line is bottlenecked elsewhere (shipping)", () => {
@@ -171,22 +171,22 @@ describe("I4 module slots (Ruling AR)", () => {
     expect(before.lines.find((l) => l.layer === "bedrock")!.bottleneck).toBe("ship");
     set(s, "bedrock", { modules: ["prod"] });
     const after = computeRates(s, CONTENT);
-    // 流れは出荷で決まったまま、値段だけ ×1.25
-    expect(after.moneyPerSec).toBeCloseTo(before.moneyPerSec * 1.25);
+    // 流れは出荷で決まったまま、値段だけ ×1.15
+    expect(after.moneyPerSec).toBeCloseTo(before.moneyPerSec * 1.15);
   });
 
-  it("slot prices per layer: 2,000 and 200,000 times the layer's cost multiplier", () => {
+  it("slot prices per layer: 200,000 and 20,000,000 times the layer's cost multiplier", () => {
     const bed = CONTENT.layers.find((l) => l.id === "bedrock")!;
-    expect(slotCost(CONTENT, "topsoil", 0)).toBe(2_000);
-    expect(slotCost(CONTENT, "topsoil", 1)).toBe(200_000);
-    expect(slotCost(CONTENT, "bedrock", 0)).toBe(2_000 * bed.costMul);
-    expect(slotCost(CONTENT, "bedrock", 1)).toBe(200_000 * bed.costMul);
+    expect(slotCost(CONTENT, "topsoil", 0)).toBe(200_000);
+    expect(slotCost(CONTENT, "topsoil", 1)).toBe(20_000_000);
+    expect(slotCost(CONTENT, "bedrock", 0)).toBe(200_000 * bed.costMul);
+    expect(slotCost(CONTENT, "bedrock", 1)).toBe(20_000_000 * bed.costMul);
     const s = bedrock();
-    s.money = 2_000 * bed.costMul;
-    expect(nextSlotCost(s, CONTENT, "bedrock")).toBe(2_000 * bed.costMul);
+    s.money = 200_000 * bed.costMul;
+    expect(nextSlotCost(s, CONTENT, "bedrock")).toBe(200_000 * bed.costMul);
     expect(buySlot(s, CONTENT, "bedrock")).toBe(true);
     expect(s.money).toBe(0);
-    expect(nextSlotCost(s, CONTENT, "bedrock")).toBe(200_000 * bed.costMul);
+    expect(nextSlotCost(s, CONTENT, "bedrock")).toBe(20_000_000 * bed.costMul);
     expect(buySlot(s, CONTENT, "bedrock")).toBe(false); // 払えない
     s.money = 1e12;
     expect(buySlot(s, CONTENT, "bedrock")).toBe(true);
@@ -226,7 +226,7 @@ describe("layer settings and the rest of the game", () => {
     expect(setOverclock(s, CONTENT, "bedrock", true)).toBe(true);
     const r2 = ratesFor(s, CONTENT);
     expect(r2).not.toBe(r1);
-    expect(r2.powerUse).toBeCloseTo(40);
+    expect(r2.powerUse).toBeCloseTo(50);
     expect(r2).toStrictEqual(computeRates(structuredClone(s), CONTENT));
     expect(buySlot(s, CONTENT, "bedrock")).toBe(true);
     // 枠を買っただけではレートは変わらない

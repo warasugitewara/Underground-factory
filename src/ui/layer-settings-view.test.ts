@@ -51,7 +51,7 @@ describe("layerSettingsView (the 機械 tab's settings block)", () => {
     expect(g.money).toBeGreaterThan(0);
     expect(v.overclock.effect).toEqual({ text: `+${formatGain(g.money)}/秒`, tone: "up" });
     expect(v.slots).toEqual([]);
-    const cost = t("ui.moneyValue", { n: formatCount(2_000 * bedMul) });
+    const cost = t("ui.moneyValue", { n: formatCount(200_000 * bedMul) });
     expect(v.buySlot).toMatchObject({ costText: cost, affordable: false });
     expect(v.buySlot!.wait).toMatch(/^あと\d+(秒|分|時間)$/);
     expect(v.buySlot!.ariaLabel).toBe(`岩盤のモジュールの枠を増やす（${cost}）`);
@@ -72,7 +72,7 @@ describe("layerSettingsView (the 機械 tab's settings block)", () => {
     const s = line();
     expect(buySlot(s, c, "bedrock")).toBe(true);
     let v = layerSettingsView(s, c, "bedrock")!;
-    expect(v.buySlot!.costText).toBe(t("ui.moneyValue", { n: formatCount(200_000 * bedMul) }));
+    expect(v.buySlot!.costText).toBe(t("ui.moneyValue", { n: formatCount(20_000_000 * bedMul) }));
     expect(v.slots).toHaveLength(1);
     const slot = v.slots[0]!;
     expect(slot.label).toBe("枠1");
@@ -84,7 +84,7 @@ describe("layerSettingsView (the 機械 tab's settings block)", () => {
       ["eff", "効率", false],
     ]);
     expect(slot.choices[0]!.effect).toBeUndefined();
-    expect(slot.choices[1]!.desc).toBe("電動の機械が速さ×1.5・電力×1.7");
+    expect(slot.choices[1]!.desc).toBe("電動の機械が速さ×1.25・電力×1.6");
     expect(slot.choices[1]!.effect?.tone).toBe("up");
     expect(slot.choices[2]!.effect?.tone).toBe("up");
     // 効率：電力はもう足りているので増えない（わけを出す）
