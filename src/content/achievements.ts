@@ -1,3 +1,4 @@
+import { comboCount } from "../core/combo";
 import type { GameState } from "../core/types";
 import type { AchievementDef, AchievementUnit } from "./types";
 
@@ -61,6 +62,10 @@ export const achievements: AchievementDef[] = [
   reach("blueprint-100", blueprints, 100, "blueprints"),
   reach("fever-1", fevers, 1, "times"),
   reach("fever-10", fevers, 10, "times"),
+  // 判定は毎ティックなので、効果中の工程スペシャルがあれば「引いた」とみなせる
+  once("special-1", (s) => s.fever.specials.some((f) => f.endsAt > s.now)),
+  once("combo-2", (s) => comboCount(s) >= 2),
+  once("combo-3", (s) => comboCount(s) >= 3),
   reach("upgrade-1", upgrades, 1, "items"),
   reach("upgrade-10", upgrades, 10, "items"),
   reach("upgrade-25", upgrades, 25, "items"),

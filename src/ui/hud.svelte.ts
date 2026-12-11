@@ -2,6 +2,8 @@ import { BALANCE, t } from "../content";
 import type { Content, EffectTarget, Placement, Unlock } from "../content";
 import { machineLevelCost, ownedCount, type BuyAmount } from "../core/actions";
 import { canFeed, feedsToNextPoint } from "../core/cat";
+import { comboCount } from "../core/combo";
+import { specialChipText } from "../content/fever-text";
 import { isUnlocked, unlockedLayers } from "../core/dig";
 import { collectEffects, isCatHappy, mult, purchasedEffects } from "../core/effects";
 import type { Game } from "../core/game";
@@ -194,6 +196,10 @@ function mulLabel(name: string, m: number): string {
 export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
   const eff = collectEffects(s, c);
   const out: Chip[] = [];
+  // 2つ以上のフィーバーが同時に効いていればコンボの札を先頭に
+  const combo = comboCount(s);
+  if (combo >= 2)
+    out.push({ key: "combo", label: t("ui.chip.combo", { n: combo }), tone: "fever" });
   for (const f of s.fever.active) {
     if (f.endsAt <= s.now) continue;
     out.push({
@@ -202,6 +208,14 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
         label: t(`fever.${f.kind}.chip`),
         time: clock(f.endsAt - s.now),
       }),
+      tone: "fever",
+    });
+  }
+  for (const sp of s.fever.specials) {
+    if (sp.endsAt <= s.now) continue;
+    out.push({
+      key: `fever-special-${sp.stage}`,
+      label: t("ui.chip.fever", { label: specialChipText(sp), time: clock(sp.endsAt - s.now) }),
       tone: "fever",
     });
   }

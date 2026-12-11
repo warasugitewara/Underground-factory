@@ -141,6 +141,38 @@ describe("buildView", () => {
     );
   });
 
+  it("shows a stage special with its mul and time, and a combo chip first while 2+ fevers run", () => {
+    const one = buildView(
+      game((s) => {
+        s.fever.specials = [{ stage: "transport", mul: 1 + 0.1 * 23, endsAt: T0 + 25_000 }];
+      }),
+    );
+    const fevers = one.chips.filter((c) => c.tone === "fever");
+    expect(fevers.map((c) => c.label)).toEqual(["運搬スペシャル ×3.3　0:25"]);
+    const v = buildView(
+      game((s) => {
+        s.fever.active = [{ kind: "frenzy", endsAt: T0 + 42_000 }];
+        s.fever.specials = [
+          { stage: "transport", mul: 20, endsAt: T0 + 25_000 },
+          { stage: "mine", mul: 2, endsAt: T0 }, // 切れている
+        ];
+      }),
+    );
+    expect(v.chips.filter((c) => c.tone === "fever").map((c) => c.label)).toEqual([
+      "フィーバーコンボ ×2",
+      "鉱脈フィーバー ×7　0:42",
+      "運搬スペシャル ×20　0:25",
+    ]);
+    expect(v.chips[0]!.key).toBe("combo");
+  });
+
+  it("labels the spawn interval upgrade on the effect chips", () => {
+    const v = buildView(game((s) => s.upgrades.push("fever-often", "fever-long")));
+    const labels = v.chips.map((c) => c.label);
+    expect(labels).toContain("鉱脈が出る間隔 −50%");
+    expect(labels).toContain("フィーバー時間 ×2");
+  });
+
   it("shows one chip per purchased effect target, combining multipliers", () => {
     const powerUp = CONTENT.upgrades.find((u) =>
       u.effects.some((e) => e.target.kind === "powerUse"),
