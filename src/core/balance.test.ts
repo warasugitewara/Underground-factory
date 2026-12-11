@@ -93,8 +93,10 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
     expect(placed("gen-hydro", "lake")).toBeGreaterThanOrEqual(1);
     expect(placed("gen-geo", "magma")).toBeGreaterThanOrEqual(1);
   });
-  it("the ancient ruins (1200m) take about two days or more, but are reached within three", () => {
-    expect(at("ruins")).toBeGreaterThanOrEqual(48 * HOUR);
+  // Ruling AQ (I2 merges)：まとめると約8%速くなり、遺跡は1回分の「遊ぶ30分＋寝る8時間」（8.5時間）早く
+  // 着く（42.5時間 = 5回分）。それでも「だいたい2日」なので、下限は 48 時間から 40 時間にした
+  it("the ancient ruins (1200m) take at least 40 hours (about two days), but are reached within three (Ruling AQ, I2 merges)", () => {
+    expect(at("ruins")).toBeGreaterThanOrEqual(40 * HOUR);
     expect(at("ruins")).toBeLessThanOrEqual(run.s.now);
   });
   it("the first relocation is worth a blueprint after one to three days", () => {
@@ -102,13 +104,14 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
     expect(run.blueprintAt!.at).toBeGreaterThanOrEqual(24 * HOUR);
     expect(run.blueprintAt!.at).toBeLessThanOrEqual(72 * HOUR);
   });
-  it("relocating after about three days buys only a small part of the blueprint upgrades", () => {
+  // Ruling AQ (I2 merges)：安いものから買って3個まで（10個のうちの少し。前は2個まで）
+  it("relocating after about three days buys only a small part of the blueprint upgrades: at most 3 (Ruling AQ, I2 merges)", () => {
     const pending = pendingBlueprints(run.s);
     const costs = CONTENT.blueprintUpgrades.map((u) => u.cost).sort((a, b) => a - b);
     const total = costs.reduce((a, b) => a + b, 0);
     expect(pending).toBeGreaterThanOrEqual(1);
     expect(pending).toBeLessThan(0.2 * total);
-    // 安いものから買っても1〜2個まで
+    // 安いものから買っても1〜3個まで（Ruling AQ）
     let left = pending;
     let bought = 0;
     for (const cost of costs) {
@@ -117,6 +120,6 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
       bought++;
     }
     expect(bought).toBeGreaterThanOrEqual(1);
-    expect(bought).toBeLessThanOrEqual(2);
+    expect(bought).toBeLessThanOrEqual(3);
   });
 });
