@@ -288,7 +288,7 @@ export interface ModuleChoice {
   kind: ModuleKind | null;
   /** 「速度」「空き」 */
   name: string;
-  /** 「電動の機械が速さ×1.5・電力×1.7」（空きには無い）。 */
+  /** 「電動の機械が速さ×1.25・電力×1.6」（空きには無い）。 */
   desc?: string;
   /** いまはまっている（空きなら、枠が空いている）。 */
   selected: boolean;

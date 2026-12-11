@@ -63,7 +63,7 @@ export function checksum(s: string): string {
 
 /**
  * セーブの文字列を作る。tab は書いたタブ（別のタブとの書き合いを見分けるため）。
- * compact（既定は WRITE_COMPACT）なら短い形（版3）で書く。
+ * compact（既定は WRITE_COMPACT）なら短い形で書く（まとめた機械が無ければ版3、あれば版4：Ruling AP）。
  */
 export function encode(
   s: GameState,
