@@ -82,6 +82,20 @@ export interface GameState {
   balanceRev: number;
   /** はじめての遊び方の案内（「次にやること」）。core/guide.ts。 */
   guide: GuideState;
+  /**
+   * 層ごとの設定（I3 オーバークロック・I4 モジュールの枠）。層 id → 設定。設定していない層は無い。
+   * あとで足した欄（古いセーブには無い。読み込みで {} にする）。移転で消える。core/layer-settings.ts。
+   */
+  layerSettings: Record<string, LayerSetting>;
+}
+/** モジュールの種類：速度・生産性・効率。 */
+export type ModuleKind = "speed" | "prod" | "eff";
+/** 層の設定。modules.length ≤ slots ≤ 2（modules は詰めて並べる：枠 i にはまっているのは modules[i]）。 */
+export interface LayerSetting {
+  overclock: boolean;
+  /** 買った枠の数。 */
+  slots: number;
+  modules: ModuleKind[];
 }
 /**
  * 案内の進み具合。step は今の段の id（GUIDE_STEPS の id。"closing" は締めの一行、"done" は終わり）。

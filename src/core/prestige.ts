@@ -23,6 +23,8 @@ export function relocate(s: GameState): number {
   s.machines = fresh.machines;
   s.nextMachineId = fresh.nextMachineId;
   s.upgrades = fresh.upgrades;
+  // 層の設定（オーバークロック・モジュールの枠）も、お金で買ったものと同じく消える
+  s.layerSettings = fresh.layerSettings;
   s.fever = fresh.fever;
   s.blueprints.total += gained;
   s.blueprints.unspent += gained;

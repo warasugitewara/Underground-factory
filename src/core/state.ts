@@ -31,5 +31,6 @@ export function newGame(now: number): GameState {
     stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
     balanceRev: BALANCE_REV,
     guide: newGuide(),
+    layerSettings: {},
   };
 }

@@ -8,6 +8,12 @@ import {
   type NodeStage,
   type ProductionGraph,
 } from "./graph";
+import {
+  activeLayerMuls,
+  affectedBySettings,
+  layerSettingsKey,
+  type LayerMuls,
+} from "./layer-settings";
 import { machineIndex, type MachineIndex, type TierCounts } from "./machine-index";
 import { tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import type { GameState } from "./types";
@@ -121,6 +127,8 @@ export interface Scan {
   caps: Map<string, Map<string, number>>;
   /** 掘削力/秒（全体倍率を掛ける前）。 */
   dig: number;
+  /** 層の設定（オーバークロック・モジュール）で何かが変わる層の倍率。 */
+  layerMuls: Map<string, LayerMuls>;
 }
 
 /**
@@ -129,6 +137,8 @@ export interface Scan {
  * （改良型・上位型）は、生産をティアごとに ×tierOutputBonus、電力を ×tierPowerMul で数える。
  * まず電力の効率を決め（forcedEfficiency があればそれを使う）、次に効率込みの能力を足す。
  * 足す順が1台ずつのときと違うので、結果は最後の桁でずれることがある。テスト用にも公開する。
+ * 層の設定（オーバークロック・モジュール：layer-settings.ts）は、その層に置いた機械（発電機を除く）の
+ * 生産と電力に掛ける（電動の機械とそうでない機械で倍率が違う）。設定の無い層は何も変えない。
  */
 export function scanMachines(
   s: GameState,
@@ -158,6 +168,21 @@ export function scanMachines(
     if (d.stage === "power") gen += outN * (d.output * mult(eff, { kind: "machine", id: d.id }));
     use += powN * (d.powerUse * puMult);
   }
+  const layerMuls = activeLayerMuls(s);
+  // 層の設定で電力が変わる分を足す（設定の無いときは上と同じ足し算のまま）
+  if (layerMuls.size > 0) {
+    for (const [type, byLayer] of idx.byType) {
+      const d = defs.get(type);
+      if (!d || !(d.powerUse > 0) || !affectedBySettings(d)) continue;
+      const tl = idx.tiered.get(type);
+      for (const [layer, m] of layerMuls) {
+        if (m.power === 1) continue;
+        const units = byLayer.get(layer);
+        if (!units) continue;
+        use += weighted(units, tl?.get(layer), POW_EXTRA) * (d.powerUse * puMult) * (m.power - 1);
+      }
+    }
+  }
   const efficiency = forcedEfficiency ?? (use <= gen ? 1 : gen / use);
 
   const caps = new Map<string, Map<string, number>>();
@@ -171,8 +196,13 @@ export function scanMachines(
       mult(eff, { kind: "stage", stage: d.stage }) *
       (d.powerUse > 0 ? efficiency : 1);
     const tl = idx.tiered.get(type);
+    const settable = layerMuls.size > 0 && affectedBySettings(d);
     for (const [layer, units] of byLayer) {
-      const n = weighted(units, tl?.get(layer), OUT_EXTRA);
+      let n = weighted(units, tl?.get(layer), OUT_EXTRA);
+      if (settable) {
+        const m = layerMuls.get(layer);
+        if (m) n *= d.powerUse > 0 ? m.out : m.plainOut;
+      }
       if (d.stage === "dig") {
         dig += n * unit;
         continue;
@@ -182,7 +212,7 @@ export function scanMachines(
       byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + n * unit);
     }
   }
-  return { gen, use, efficiency, caps, dig };
+  return { gen, use, efficiency, caps, dig, layerMuls };
 }
 
 function graphFrom(s: GameState, c: Content, caps: Scan["caps"]): ProductionGraph {
@@ -261,7 +291,7 @@ export function ratesAfterBuying(s: GameState, c: Content, extra: ExtraMachines)
 
 function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
   const eff = collectEffects(s, c);
-  const { gen, use, efficiency, caps, dig } = scanMachines(s, c, eff, undefined, extra);
+  const { gen, use, efficiency, caps, dig, layerMuls } = scanMachines(s, c, eff, undefined, extra);
   const g = graphFrom(s, c, caps);
   const flows = computeFlows(g);
   const cap = new Map(g.nodes.map((n) => [n.id, n.capacity]));
@@ -277,7 +307,9 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
     const smelt = flows.get(`${l.id}:smelt`)!;
     const ore = smelt.ore * shipScale;
     const ingot = smelt.ingot * shipScale;
-    const money = (ore * l.oreValue + ingot * l.ingotValue) * gm;
+    // 生産性モジュール：その層の品物の値段が上がる（流れが別の所で詰まっていても効く）
+    const value = layerMuls.get(l.id)?.value ?? 1;
+    const money = (ore * l.oreValue + ingot * l.ingotValue) * gm * value;
     moneyBase += money;
     const mineCap = cap.get(`${l.id}:mine`) ?? 0;
     const transCap = cap.get(`${l.id}:transport`) ?? 0;
@@ -316,7 +348,7 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
 
 /**
  * computeRates が読むものすべて（機械・買った効果・機械レベル・設計図・実績の数・猫の機嫌の
- * しきい値・効いているフィーバー・着いた層）を1つの文字列にしたもの。同じなら結果も同じ。
+ * しきい値・効いているフィーバー・着いた層・層の設定）を1つの文字列にしたもの。同じなら結果も同じ。
  */
 function ratesKey(s: GameState, c: Content): string {
   let reached = 0;
@@ -342,6 +374,7 @@ function ratesKey(s: GameState, c: Content): string {
     fever,
     reached,
     currentLayer(s.depth, c).id,
+    layerSettingsKey(s),
   ].join("|");
 }
 

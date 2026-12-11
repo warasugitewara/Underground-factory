@@ -2,8 +2,16 @@ import { BALANCE } from "../content/balance";
 import type { Stage } from "../content/types";
 import { SPECIAL_STAGES } from "../core/combo";
 import { guideFromSave } from "../core/guide";
+import { MAX_SLOTS, MODULE_KINDS } from "../core/layer-settings";
 import { tierOf } from "../core/tier";
-import { BALANCE_REV, SAVE_VERSION, type ActiveSpecial, type GameState } from "../core/types";
+import {
+  BALANCE_REV,
+  SAVE_VERSION,
+  type ActiveSpecial,
+  type GameState,
+  type LayerSetting,
+  type ModuleKind,
+} from "../core/types";
 import { packMachines, unpackMachines } from "./compact";
 import { migrate } from "./migrations";
 
@@ -139,6 +147,29 @@ function specialsFromSave(x: unknown): ActiveSpecial[] {
   return out;
 }
 
+/**
+ * 層の設定（あとで足した欄）：無い・形がおかしいなら {}。層ごとに見て、形のおかしい層は捨て、
+ * おかしい値は直す（セーブごとは捨てない）：オーバークロックは true のときだけ入、枠の数は 0..2 の整数
+ * （でなければ 0）、モジュールは知っている種類だけを枠の数まで。
+ */
+export function layerSettingsFromSave(x: unknown): Record<string, LayerSetting> {
+  const out: Record<string, LayerSetting> = {};
+  if (!isObj(x)) return out;
+  for (const [layer, v] of Object.entries(x)) {
+    // "__proto__" は普通のオブジェクトのキーにすると欄ではなく元の型を変えてしまうので読まない
+    if (layer === "__proto__" || !isObj(v)) continue;
+    const slots =
+      isNum(v.slots) && Number.isInteger(v.slots) && v.slots >= 0 && v.slots <= MAX_SLOTS
+        ? v.slots
+        : 0;
+    const modules = (Array.isArray(v.modules) ? v.modules : [])
+      .filter((k): k is ModuleKind => (MODULE_KINDS as readonly unknown[]).includes(k))
+      .slice(0, slots);
+    out[layer] = { overclock: v.overclock === true, slots, modules };
+  }
+  return out;
+}
+
 /** 機械の tier 欄があって、2・3 のどちらでもない。 */
 const badTier = (m: unknown): boolean => isObj(m) && "tier" in m && m.tier !== 2 && m.tier !== 3;
 
@@ -167,6 +198,8 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
   // 工程スペシャル（あとで足した欄）：無ければ []、壊れたものだけ捨てる
   if (isObj(raw.fever))
     out.fever = { ...raw.fever, specials: specialsFromSave(raw.fever.specials) };
+  // 層の設定（あとで足した欄）：無ければ {}、壊れた層だけ捨てる・直す
+  out.layerSettings = layerSettingsFromSave(raw.layerSettings);
   // 機械のティア（あとで足した欄）：無ければふつうの機械、おかしい値はふつうの機械にする（捨てない）
   if (Array.isArray(raw.machines) && raw.machines.some(badTier)) {
     out.machines = raw.machines.map((m: unknown) => {
@@ -213,6 +246,7 @@ function isGameState(x: unknown): x is GameState {
   if (!isObj(st) || !hasNums(st, ["clicks", "relocations", "feversClaimed", "playMs"]))
     return false;
   if (!isGuide(x.guide)) return false;
+  if (!isObj(x.layerSettings)) return false;
   return true;
 }
 

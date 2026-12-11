@@ -33,6 +33,24 @@ export const BALANCE = {
   tierOutputBonus: 1.2,
   tierPowerMul: 0.8,
   tierMergeCost: { 2: 2, 3: 20 },
+  /**
+   * 層ごとの設定（I3 オーバークロック・I4 モジュールの枠。Ruling AR）。この深さから、着いたすべての層で使える。
+   * 効くのは層に置いた機械（発電機を除く）。「電動」= 電力を使う機械。
+   * - オーバークロック（無料で入り切り）：電動の機械の生産 ×2・電力 ×4。
+   * - モジュールの枠（層ごとに2つまで。枠はお金で買い、はめる・入れ替えるのは無料）：
+   *   枠 i の値段は layerSlotCost[i] × その層の costMul。
+   *   速度：電動の機械の生産 ×1.5・電力 ×1.7。生産性：その層の品物の値段 ×1.25・機械の生産 ×0.9・
+   *   電動の機械の電力 ×1.3。効率：電動の機械の電力 ×0.6。同じモジュール2つは掛け合わせる。
+   */
+  layerSettingsDepth: 50,
+  layerSlotCost: [2_000, 200_000],
+  overclockOut: 2,
+  overclockPower: 4,
+  modules: {
+    speed: { out: 1.5, plainOut: 1, power: 1.7, value: 1 },
+    prod: { out: 0.9, plainOut: 0.9, power: 1.3, value: 1.25 },
+    eff: { out: 1, plainOut: 1, power: 0.6, value: 1 },
+  },
   offlineCapHours: 8,
   blueprintDivisor: 5e12,
   /** 実績1つごとの全体の生産の上乗せ（0.01 = +1%）。 */
