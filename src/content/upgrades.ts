@@ -325,8 +325,8 @@ export const upgrades: UpgradeDef[] = [
     id: "kitten-5",
     nameKey: "upgrade.kitten-5.name",
     descKey: "upgrade.kitten-5.desc",
-    cost: 5_000_000_000_000,
-    unlock: { achievements: 25 },
+    cost: 500_000_000_000_000,
+    unlock: { achievements: 30 },
     effects: [{ target: { kind: "global" }, mul: 1, perMilk: 0.2 }],
   },
   {

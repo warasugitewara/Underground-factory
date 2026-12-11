@@ -160,7 +160,7 @@ describe("cat milk and kitten upgrades", () => {
     expect(at(36)).toBeCloseTo(1 + 1.44 * 0.2, 12);
   });
 
-  it("the five kittens: k 0.10–0.20, costs ×100 apart, unlocked by 5–25 achievements", () => {
+  it("the five kittens: k 0.10–0.20, costs ×100 apart (kitten-5 ×10000), unlocked by 5–20 and 30 achievements", () => {
     const ks = CONTENT.upgrades.filter((u) => u.id.startsWith("kitten-"));
     expect(ks.map((u) => u.id)).toEqual([
       "kitten-1",
@@ -174,8 +174,8 @@ describe("cat milk and kitten upgrades", () => {
         { target: { kind: "global" }, mul: 1, perMilk: k },
       ]),
     );
-    expect(ks.map((u) => u.cost)).toEqual([5e4, 5e6, 5e8, 5e10, 5e12]);
-    expect(ks.map((u) => u.unlock)).toEqual([5, 10, 15, 20, 25].map((n) => ({ achievements: n })));
+    expect(ks.map((u) => u.cost)).toEqual([5e4, 5e6, 5e8, 5e10, 5e14]);
+    expect(ks.map((u) => u.unlock)).toEqual([5, 10, 15, 20, 30].map((n) => ({ achievements: n })));
     // 鉱脈探知機のすぐ後ろ
     const ids = CONTENT.upgrades.map((u) => u.id);
     expect(ids.indexOf("kitten-1")).toBe(ids.indexOf("fever-often") + 1);
