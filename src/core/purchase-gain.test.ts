@@ -109,6 +109,19 @@ describe("machineGain (what one more purchase adds)", () => {
     expect(gen.reason).toBeNull();
   });
 
+  it("says power will run short when this purchase is what makes it short", () => {
+    const s = game(60);
+    add(s, "drill", "topsoil", 30);
+    add(s, "belt", "topsoil", 10); // 30
+    add(s, "smelter", "topsoil", 10); // 40、使う 20
+    add(s, "gen-coal", "topsoil", 2); // 20 ちょうど：いまは足りている
+    add(s, "ship-depot", "surface", 10);
+    expect(computeRates(s, CONTENT).powerEfficiency).toBe(1);
+    const g = machineGain(s, CONTENT, def("smelter"), "topsoil", 1);
+    expect(g.money).toBeLessThanOrEqual(0);
+    expect(g.reason).toEqual({ kind: "powerRunsOut" });
+  });
+
   it("says smelting has room when every ore is already smelted", () => {
     const s = game();
     add(s, "drill", "topsoil", 2);
@@ -232,6 +245,44 @@ describe("upgradeGain (what a one-off upgrade adds)", () => {
     const g = upgradeGain(s, CONTENT, id);
     expect(g.money).toBeCloseTo(0, 12);
     expect(g.reason).toEqual({ kind: "powerSpare" });
+  });
+
+  it("says the target is not placed yet when no such machine is anywhere", () => {
+    const s = game();
+    add(s, "drill", "topsoil", 1);
+    add(s, "belt", "topsoil", 1);
+    // 出荷所が無い：出荷所の強化も、出荷の工程の強化も、まだ置いていない
+    expect(upgradeGain(s, CONTENT, "depot-1").reason).toEqual({ kind: "notPlaced" });
+    expect(upgradeGain(s, CONTENT, "stage-ship").reason).toEqual({ kind: "notPlaced" });
+  });
+
+  it("uses the reason of the layer that earns most when layers differ", () => {
+    const s = game(60);
+    add(s, "drill", "topsoil", 2); // 表土は運搬が無い（稼いでいない）
+    add(s, "drill", "bedrock", 10);
+    add(s, "belt", "bedrock", 5); // 15
+    add(s, "ship-depot", "surface", 1); // 6：稼いでいる岩盤は出荷が上限
+    const g = upgradeGain(s, CONTENT, "drill-1");
+    expect(g.money).toBe(0);
+    expect(g.reason).toEqual({ kind: "ship" });
+  });
+
+  it("names the layer when the target's layers have different bottlenecks", () => {
+    const s = game(60);
+    add(s, "belt", "topsoil", 1); // 表土：採掘が無い
+    add(s, "smelter", "topsoil", 1);
+    add(s, "drill", "bedrock", 2); // 岩盤：運搬が無い
+    add(s, "smelter", "bedrock", 1);
+    add(s, "gen-coal", "topsoil", 1);
+    const g = upgradeGain(s, CONTENT, "smelter-1");
+    expect(g.money).toBe(0);
+    expect(g.reason).toEqual({ kind: "bottleneck", stage: "mine", layer: "topsoil" });
+    // 層が1つなら名前は付けない
+    s.machines = s.machines.filter((m) => m.layer !== "bedrock");
+    expect(upgradeGain(s, CONTENT, "smelter-1").reason).toEqual({
+      kind: "bottleneck",
+      stage: "mine",
+    });
   });
 
   it("gives digger upgrades in meters per second", () => {

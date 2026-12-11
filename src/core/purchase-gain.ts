@@ -7,10 +7,17 @@ import type { GameState } from "./types";
 
 /** 買ってもお金が増えない（減る）わけ。 */
 export type GainReason =
-  /** その層では別の工程が詰まっている（「今は運搬がボトルネック」）。 */
-  | { kind: "bottleneck"; stage: NodeStage }
-  /** 電力が足りず、電気で動く機械が遅くなる。 */
+  /**
+   * その層では別の工程が詰まっている（「いまは運搬がボトルネック」）。layer は、効果の対象が
+   * いくつもの層にあって層ごとにわけが違うときだけ、いちばん稼いでいる層（「岩盤：運搬が…」）。
+   */
+  | { kind: "bottleneck"; stage: NodeStage; layer?: string }
+  /** 電力がもう足りず、電気で動く機械が遅くなっている。 */
   | { kind: "power" }
+  /** 買うと電力が足りなくなり、電気で動く機械が遅くなる。 */
+  | { kind: "powerRunsOut" }
+  /** 効果の対象の機械をまだ1台も置いていない。 */
+  | { kind: "notPlaced" }
   /** 出荷が上限（全層で共有）。 */
   | { kind: "ship" }
   /** 出荷はまだ余っている。 */
@@ -74,11 +81,36 @@ function diff(base: Rates, after: Rates): Omit<PurchaseGain, "reason"> {
 function lineReason(stage: Stage, line: LayerLine | undefined): GainReason | null {
   if (!line) return null;
   if (line.bottleneck === "ship") return { kind: "ship" };
+  // 電力不足（呼ぶ前に見る）と出荷の上限（すぐ上）ではないのに、鉱石が流れていて精錬を足しても
+  // 増えない：流れてくる鉱石はもう全部インゴットにしている
   if (stage === "smelt" && line.ore + line.ingot > 0) return { kind: "smeltSpare" };
   if (line.bottleneck && line.bottleneck !== stage) {
     return { kind: "bottleneck", stage: line.bottleneck };
   }
   return null;
+}
+
+const sameReason = (a: GainReason, b: GainReason) =>
+  a.kind === b.kind &&
+  (a.kind !== "bottleneck" || (b.kind === "bottleneck" && a.stage === b.stage));
+
+/**
+ * 層のライン lines（効果の対象がある層）で、工程 stage を増やしても増えないわけ。いちばん稼いでいる
+ * 層のわけを使い、層ごとにわけが違うボトルネックなら、その層の名前を付ける。
+ */
+function linesReason(stage: Stage, lines: (LayerLine | undefined)[]): GainReason {
+  const found: { r: GainReason; line: LayerLine }[] = [];
+  for (const line of lines) {
+    const r = line ? lineReason(stage, line) : null;
+    if (r && line) found.push({ r, line });
+  }
+  if (found.length === 0) return { kind: "other" };
+  found.sort((a, b) => b.line.moneyPerSec - a.line.moneyPerSec);
+  const top = found[0]!;
+  if (top.r.kind === "bottleneck" && found.some((f) => !sameReason(f.r, top.r))) {
+    return { ...top.r, layer: top.line.layer };
+  }
+  return top.r;
 }
 
 /** 工程 stage を増やしても増えないわけ。lines は見る層のライン（採掘・運搬・精錬のときだけ使う）。 */
@@ -98,11 +130,7 @@ function stageReason(
     case "mine":
     case "transport":
     case "smelt":
-      for (const line of lines) {
-        const r = lineReason(stage, line);
-        if (r) return r;
-      }
-      return { kind: "other" };
+      return linesReason(stage, lines);
     default:
       return null;
   }
@@ -124,10 +152,11 @@ export function machineGain(
     const d = diff(base, after);
     let reason: GainReason | null = null;
     if (d.money <= 0) {
-      reason =
-        def.powerUse > 0 && after.powerEfficiency < 1
-          ? { kind: "power" }
-          : stageReason(def.stage, base, after, [after.lines.find((l) => l.layer === layer)]);
+      if (def.powerUse > 0 && after.powerEfficiency < 1) {
+        reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
+      } else {
+        reason = stageReason(def.stage, base, after, [after.lines.find((l) => l.layer === layer)]);
+      }
     }
     return { ...d, reason };
   });
@@ -140,6 +169,14 @@ function targetStage(t: EffectTarget, c: Content): Stage | "global" | null {
   if (t.kind === "powerUse") return "power";
   if (t.kind === "global") return "global";
   return null;
+}
+
+/** 効果の対象（機械か工程）の機械を1台でも置いているか。それ以外の対象は true。 */
+function placed(s: GameState, c: Content, t: EffectTarget): boolean {
+  if (t.kind === "machine") return countOf(s, t.id) > 0;
+  if (t.kind === "stage")
+    return c.machines.some((d) => d.stage === t.stage && countOf(s, d.id) > 0);
+  return true;
 }
 
 /**
@@ -158,6 +195,7 @@ export function upgradeGain(s: GameState, c: Content, id: string): PurchaseGain 
       const t = u.effects[0]?.target;
       const stage = t ? targetStage(t, c) : null;
       if (stage === "global") reason = { kind: "other" };
+      else if (stage !== null && t && !placed(s, c, t)) reason = { kind: "notPlaced" };
       else if (stage !== null) {
         // 対象の機械が置いてある層のラインを見る
         const has = (layer: string) =>
