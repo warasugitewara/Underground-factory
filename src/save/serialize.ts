@@ -1,13 +1,27 @@
 import { BALANCE } from "../content/balance";
 import { guideFromSave } from "../core/guide";
 import { BALANCE_REV, SAVE_VERSION, type GameState } from "../core/types";
+import { packMachines, unpackMachines } from "./compact";
 import { migrate } from "./migrations";
 
 /**
- * 読める版の上限。版2は短いあいだだけ書いていた、版1と同じ形（cat.nextFindAt 入り）のもの。
- * 版1として読む。
+ * 封筒の版（v）とセーブの形：
+ * - 1：ふつうの形（data は GameState の JSON。machines は1台ずつ）。いまも既定はこれを書く。
+ * - 2：版1と同じ形（cat.nextFindAt 入り）。公開しなかった c529c80..6564c25 が短いあいだだけ書いた。版1として読む。
+ * - 3：短い形（COMPACT_VERSION）。data の machines の代わりに machineGroups（compact.ts）。
+ *   まとめられない一覧（id の順でない）なら machines のまま書くこともある。
+ * 版2と短い形を同じ版にしなかったのは、版2を「版1と同じ形」として読む古いページ（42d266d まで）や
+ * 公開しなかった版が、短い形を読めない形として扱って新しいゲームを始めないように：版3なら、
+ * 新しい版を守る仕組み（isNewerVersion）のあるページは書かずに再読み込みをお願いする。
  */
-export const NEWEST_READABLE_VERSION = 2;
+export const COMPACT_VERSION = 3;
+/** 読める版の上限。 */
+export const NEWEST_READABLE_VERSION = COMPACT_VERSION;
+/**
+ * 短い形（版3）で書くか。この版では書かない（読めるだけ）：新しい版を守る仕組みの入ったページが
+ * しばらく公開されてから切り替える。
+ */
+export const WRITE_COMPACT = false;
 
 export interface Envelope {
   app: "underground-factory";
@@ -29,12 +43,26 @@ export function checksum(s: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-/** セーブの文字列を作る。tab は書いたタブ（別のタブとの書き合いを見分けるため）。 */
-export function encode(s: GameState, savedAt: number, tab?: string): string {
-  const data = JSON.stringify(s);
+/**
+ * セーブの文字列を作る。tab は書いたタブ（別のタブとの書き合いを見分けるため）。
+ * compact（既定は WRITE_COMPACT）なら短い形（版3）で書く。
+ */
+export function encode(
+  s: GameState,
+  savedAt: number,
+  tab?: string,
+  opts: { compact?: boolean } = {},
+): string {
+  const compact = opts.compact ?? WRITE_COMPACT;
+  let data: string;
+  if (compact) {
+    const groups = packMachines(s.machines);
+    const { machines: _, ...rest } = s;
+    data = JSON.stringify(groups ? { ...rest, machineGroups: groups } : s);
+  } else data = JSON.stringify(s);
   const env: Envelope = {
     app: "underground-factory",
-    v: SAVE_VERSION,
+    v: compact ? COMPACT_VERSION : SAVE_VERSION,
     savedAt,
     sum: checksum(data),
     data,
@@ -175,6 +203,14 @@ export function decode(text: string): DecodeResult {
     raw = JSON.parse(env.data);
   } catch {
     return fail("parse");
+  }
+  // 短い形（版3）：機械のまとめを展開する。版1・2の封筒では展開しない（その形には無いもの）
+  if (env.v >= COMPACT_VERSION && isObj(raw) && raw.machineGroups !== undefined) {
+    if (raw.machines !== undefined) return fail("shape");
+    const machines = unpackMachines(raw.machineGroups);
+    if (!machines) return fail("shape");
+    const { machineGroups: _, ...rest } = raw;
+    raw = { ...rest, machines };
   }
   let migrated: unknown;
   try {
