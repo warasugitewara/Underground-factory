@@ -43,7 +43,7 @@ function factory(s: GameState) {
   buyMachines(s, CONTENT, "drill", "bedrock", 20);
   buyMachines(s, CONTENT, "belt", "bedrock", 10);
   buyMachines(s, CONTENT, "smelter", "bedrock", 2);
-  buyMachines(s, CONTENT, "gen-coal", "bedrock", 3);
+  buyMachines(s, CONTENT, "gen-coal", "bedrock", 5);
   buyMachines(s, CONTENT, "ship-depot", "surface", 10);
   s.money = 1e9;
   s.fever.nextSpawnAt = Date.now() + 3_600_000;
@@ -56,7 +56,7 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   await bootWith(page, factory);
   const block = page.locator('[data-layer-settings="bedrock"]');
   await expect(block).toBeVisible();
-  await expect(block).toContainText("電動の機械が速さ×2・電力×4");
+  await expect(block).toContainText("電動の機械が速さ×1.25・電力×5");
   const income = page.locator(".hud-resources .money .sub");
   await expect(income).toHaveText(/^\+[\d.,]+\/秒$/);
   const before = perSec((await income.textContent())!);
@@ -78,7 +78,7 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   await expect(preview).toHaveText(/^−[\d.,]+\/秒$/);
 
   // 枠を買って、速度をはめる（キーボードでも押せる）
-  const buy = page.getByRole("button", { name: /^岩盤のモジュールの枠を増やす（2\.40万 G）$/ });
+  const buy = page.getByRole("button", { name: /^岩盤のモジュールの枠を増やす（240万 G）$/ });
   await expect(buy).toBeEnabled();
   await buy.focus();
   await page.keyboard.press("Enter");
@@ -89,11 +89,11 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   await expect(speed).toContainText(/\+[\d.,]+\/秒/);
   await speed.click();
   await expect(speed).toHaveAttribute("aria-pressed", "true");
-  await expect(block).toContainText("電動の機械が速さ×1.5・電力×1.7");
+  await expect(block).toContainText("電動の機械が速さ×1.25・電力×1.6");
   await expect.poll(async () => perSec((await income.textContent())!)).toBeGreaterThan(afterOc);
   // 2つ目の枠の値段
   await expect(
-    page.getByRole("button", { name: /^岩盤のモジュールの枠を増やす（240万 G）$/ }),
+    page.getByRole("button", { name: /^岩盤のモジュールの枠を増やす（2\.40億 G）$/ }),
   ).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => window.__ugf!.game.state.achievements))
