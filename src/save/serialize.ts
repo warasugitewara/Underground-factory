@@ -127,6 +127,9 @@ function specialsFromSave(x: unknown): ActiveSpecial[] {
   return out;
 }
 
+/** 機械の tier 欄があって、2・3 のどちらでもない。 */
+const badTier = (m: unknown): boolean => isObj(m) && "tier" in m && m.tier !== 2 && m.tier !== 3;
+
 const isGuide = (g: unknown): boolean =>
   isObj(g) && isStr(g.step) && typeof g.hidden === "boolean" && isNum(g.closeAt);
 
@@ -152,6 +155,14 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
   // 工程スペシャル（あとで足した欄）：無ければ []、壊れたものだけ捨てる
   if (isObj(raw.fever))
     out.fever = { ...raw.fever, specials: specialsFromSave(raw.fever.specials) };
+  // 機械のティア（あとで足した欄）：無ければふつうの機械、おかしい値はふつうの機械にする（捨てない）
+  if (Array.isArray(raw.machines) && raw.machines.some(badTier)) {
+    out.machines = raw.machines.map((m: unknown) => {
+      if (!badTier(m)) return m;
+      const { tier: _, ...rest } = m as Obj;
+      return rest;
+    });
+  }
   return out;
 }
 

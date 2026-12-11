@@ -4,9 +4,12 @@ import { Game, seededRng } from "../core/game";
 import { GUIDE_FINISHED, guideLine } from "../core/guide";
 import { newGame } from "../core/state";
 import { BALANCE_REV, SAVE_VERSION } from "../core/types";
+import { unpackMachines as unpackEb07498 } from "./__fixtures__/eb07498-compact";
 import { isGameState as isGameStateEb07498 } from "./__fixtures__/eb07498-shape";
 import { decode as decodeV1 } from "./__fixtures__/v1-decoder";
 import v1Save from "./__fixtures__/v1-save.json";
+import { mergeMachines } from "../core/actions";
+import { packMachines, unpackMachines } from "./compact";
 import { checksum, COMPACT_VERSION, decode, encode } from "./serialize";
 
 /** 遊んだあとの、いまの版の状態（新しい欄も埋まっている）。 */
@@ -352,5 +355,107 @@ describe("kitten upgrades in saves (no version bump, no new field)", () => {
       savedAt: 5_000,
       tab: "tab",
     });
+  });
+});
+
+describe("machine tiers in saves (no version bump, optional tier field)", () => {
+  /** 改良型と上位型のある工場。 */
+  function withTiers() {
+    const s = played();
+    s.money = 1e30;
+    s.depth = 400;
+    const g = new Game({ content: CONTENT, state: s, rng: seededRng(3) });
+    g.buyMachines("belt", "topsoil", 100);
+    g.buyMachines("belt", "topsoil", 15);
+    g.buyMachines("drill", "bedrock", 12);
+    expect(mergeMachines(s, CONTENT, "belt", "topsoil", 2, 11)).toBe(11);
+    expect(mergeMachines(s, CONTENT, "belt", "topsoil", 3, 1)).toBe(1);
+    expect(mergeMachines(s, CONTENT, "drill", "bedrock", 2, 1)).toBe(1);
+    expect(s.machines.filter((m) => m.tier === 2)).toHaveLength(2);
+    expect(s.machines.filter((m) => m.tier === 3)).toHaveLength(1);
+    return s;
+  }
+  function envelope(data: unknown, v = 1): string {
+    const text = JSON.stringify(data);
+    return JSON.stringify({
+      app: "underground-factory",
+      v,
+      savedAt: 1,
+      sum: checksum(text),
+      data: text,
+    });
+  }
+
+  it("the OLD v1 decoder accepts it, and writing its state back keeps the tiers", () => {
+    const s = withTiers();
+    const text = encode(s, 5_000, "tab");
+    expect(JSON.parse(text).v).toBe(1);
+    const old = decodeV1(text);
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(old.state.machines).toEqual(s.machines);
+    // 古いページは機械をそのまま通す：書き戻しても tier は消えない
+    const back = JSON.parse(JSON.stringify(old.state)) as typeof s;
+    expect(back.machines.filter((m) => m.tier === 2)).toHaveLength(2);
+    expect(back.machines.filter((m) => m.tier === 3)).toHaveLength(1);
+    const again = decode(envelope(back));
+    expect(again.ok && again.state.machines).toEqual(s.machines);
+  });
+
+  it("the shape check of eb07498 accepts it too, and keeps the tiers when written back", () => {
+    const s = withTiers();
+    const data = JSON.parse(JSON.parse(encode(s, 5_000, "tab")).data);
+    expect(isGameStateEb07498(data)).toBe(true);
+    expect(JSON.parse(JSON.stringify(data)).machines).toEqual(s.machines);
+  });
+
+  it("reads it back unchanged, plain and compact", () => {
+    const s = withTiers();
+    expect(decode(encode(s, 5_000, "tab"))).toEqual({
+      ok: true,
+      state: s,
+      savedAt: 5_000,
+      tab: "tab",
+    });
+    const compact = encode(s, 5_000, "tab", { compact: true });
+    expect(JSON.parse(compact).v).toBe(COMPACT_VERSION);
+    expect(JSON.parse(JSON.parse(compact).data).machineGroups).toBeDefined();
+    expect(decode(compact)).toEqual({ ok: true, state: s, savedAt: 5_000, tab: "tab" });
+  });
+
+  it("compact rows carry the tier; a reader from before tiers rejects them instead of dropping it", () => {
+    const s = withTiers();
+    const groups = packMachines(s.machines)!;
+    const tierRow = (g: (typeof groups)[number]) => (g.length - 2) % 3 === 1;
+    expect(groups.filter(tierRow).map((g) => g.slice(0, 3))).toEqual([
+      ["belt", "topsoil", 2],
+      ["belt", "topsoil", 3],
+      ["drill", "bedrock", 2],
+    ]);
+    expect(unpackMachines(groups)).toEqual(s.machines);
+    // eb07498 の unpackMachines は知らない形の行を読まない（tier を落として 10台分を1台にしない）
+    expect(unpackEb07498(groups)).toBeNull();
+    // ティアの無いセーブは、その版もいままでどおり読める
+    const plain = played();
+    expect(unpackEb07498(packMachines(plain.machines)!)).toEqual(plain.machines);
+  });
+
+  it("a missing tier is 1; an invalid tier becomes 1 instead of rejecting the save", () => {
+    const s = withTiers();
+    const raw = JSON.parse(JSON.stringify(s));
+    const bad = [0, 1, 4, "2", null, 2.5, -3, { n: 2 }];
+    bad.forEach((tier, i) => (raw.machines[i].tier = tier));
+    const r = decode(envelope(raw));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    for (let i = 0; i < bad.length; i++) expect("tier" in r.state.machines[i]!).toBe(false);
+    expect(r.state.machines.slice(bad.length)).toEqual(s.machines.slice(bad.length));
+    // 短い形の行のティアがおかしくても、ふつうの機械として読む
+    const groups = packMachines(s.machines)!;
+    const row = groups.find((g) => (g.length - 2) % 3 === 1 && g[2] === 3)!;
+    row[2] = 7;
+    const back = unpackMachines(groups)!;
+    expect(back.filter((m) => m.tier === 3)).toHaveLength(0);
+    expect(back).toHaveLength(s.machines.length);
   });
 });
