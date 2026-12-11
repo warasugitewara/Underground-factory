@@ -51,24 +51,13 @@ export function mulsOf(set: Readonly<LayerSetting>): LayerMuls {
 
 const neutral = (m: LayerMuls) => m.out === 1 && m.plainOut === 1 && m.power === 1 && m.value === 1;
 
-/**
- * いま効いている層の倍率（何も変えない層は入れない）。深さが足りないあいだは空（使えない設定は効かない）。
- * over を渡すと、その層だけ設定を差し替えたつもりで返す（ショップの見積もり・テスト用）。
- */
-export function activeLayerMuls(
-  s: GameState,
-  over?: { layer: string; set: Readonly<LayerSetting> },
-): Map<string, LayerMuls> {
+/** いま効いている層の倍率（何も変えない層は入れない）。深さが足りないあいだは空（使えない設定は効かない）。 */
+export function activeLayerMuls(s: GameState): Map<string, LayerMuls> {
   const out = new Map<string, LayerMuls>();
   if (!layerSettingsOpen(s)) return out;
   for (const layer of Object.keys(s.layerSettings)) {
-    if (over && layer === over.layer) continue;
     const m = mulsOf(s.layerSettings[layer]!);
     if (!neutral(m)) out.set(layer, m);
-  }
-  if (over) {
-    const m = mulsOf(over.set);
-    if (!neutral(m)) out.set(over.layer, m);
   }
   return out;
 }
