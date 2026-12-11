@@ -134,3 +134,48 @@ test("a newer-version main written later by another tab stops this tab's saving"
   await page.waitForTimeout(500);
   expect((await saveSlots(page)).keys["ugf.save.main"]).toBe(text);
 });
+
+/** 本体のセーブの封筒の savedAt（無ければ null）。 */
+async function mainSavedAt(page: Page): Promise<number | null> {
+  return page.evaluate((key) => {
+    const text = localStorage.getItem(key);
+    return text ? (JSON.parse(text) as { savedAt: number }).savedAt : null;
+  }, MAIN_SAVE_KEY);
+}
+
+for (const broken of ["render", "advance"] as const) {
+  test(`one loop: if ${broken} throws every frame, the rest of the loop and the autosave keep running`, async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
+    const now = Date.now();
+    await page.clock.install({ time: now });
+    await seed(page, encode(factory(now), now));
+    await page.goto("/");
+    await expect(page.getByTestId("money")).toBeVisible();
+    await page.waitForFunction(() => !!window.__ugf?.map);
+    await page.evaluate((which) => {
+      const u = window.__ugf!;
+      const target = (which === "render" ? u.map : u.game) as unknown as Record<string, unknown>;
+      target[which] = () => {
+        throw new Error(`injected ${which} failure`);
+      };
+    }, broken);
+    const before = await page.evaluate(() => window.__ugf!.game.state.money);
+    const savedBefore = await mainSavedAt(page);
+    if (broken === "render") {
+      // ゲームは進み続ける（お金が増える）
+      await expect
+        .poll(() => page.evaluate(() => window.__ugf!.game.state.money))
+        .toBeGreaterThan(before);
+    }
+    // 自動セーブの間隔（30秒）を過ぎても、自動セーブは書く
+    await page.clock.fastForward("00:31");
+    await page.clock.runFor(100);
+    await expect.poll(() => mainSavedAt(page)).toBeGreaterThan(savedBefore ?? 0);
+    expect(errors.some((e) => e.includes(`「${broken}」`))).toBe(true);
+  });
+}

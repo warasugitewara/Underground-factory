@@ -27,6 +27,7 @@ import { slotIsAhead } from "../save/storage";
 import { encode } from "../save/serialize";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
+import { logFirstErrorPerStage } from "../loop";
 import { machineRow, type HomeInfo } from "./shop-rows";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
@@ -622,9 +623,16 @@ class Hud implements HudModel {
       mq.addEventListener("change", sync);
       this.offs.push(() => mq.removeEventListener("change", sync));
     }
-    // タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）
+    // タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）。作り直しの例外は記録して、
+    // 次の回でまた試す（HUD の不具合でゲームのループは止まらない：ループとは別のタイマー）
+    const logError = logFirstErrorPerStage();
     this.timer = setInterval(() => {
-      if (!pageHidden()) this.refresh();
+      if (pageHidden()) return;
+      try {
+        this.refresh();
+      } catch (err) {
+        logError("hud", err);
+      }
     }, REFRESH_MS);
   }
 

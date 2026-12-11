@@ -381,6 +381,36 @@ describe("buildView builds only the open shop tab (P3)", () => {
   });
 });
 
+describe("createHud refresh errors", () => {
+  it("an exception in one refresh is logged and the next refreshes still run", () => {
+    vi.useFakeTimers();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const g = game();
+      const hud = createHud(g, stubMap(), stubSaver(), () => null);
+      try {
+        const rates = g.rates.bind(g);
+        let broken = true;
+        g.rates = () => {
+          if (broken) throw new Error("boom");
+          return rates();
+        };
+        vi.advanceTimersByTime(300);
+        expect(err).toHaveBeenCalledTimes(1);
+        broken = false;
+        g.state.money = 4321;
+        vi.advanceTimersByTime(100);
+        expect(hud.view.money).toBe(4321);
+      } finally {
+        hud.destroy();
+      }
+    } finally {
+      err.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("createHud shop tab", () => {
   it("opens a tab (and the phone sheet) on request, e.g. from the achievement chip", () => {
     const hud = createHud(game(), stubMap(), stubSaver(), () => null);

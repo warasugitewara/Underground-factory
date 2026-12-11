@@ -5,6 +5,7 @@ import { Game } from "./core/game";
 import { newGame } from "./core/state";
 import type { MapView, ScreenCover } from "./render/map-view";
 import { createScene } from "./render/scene";
+import { logFirstErrorPerStage, startLoop } from "./loop";
 import { layoutWorld, type WorldLayout } from "./render/world";
 import { createAutosaver, type SaveStatus } from "./save/autosave";
 import {
@@ -126,14 +127,20 @@ async function start(): Promise<void> {
   });
 
   // ループは1本：ゲームを進め、自動セーブを見て、マップを描く（Pixi の ticker は自分では回らない）。
+  // 1つの段が例外を投げても、ほかの段と次のフレームは続ける（地図の不具合で自動セーブを止めない）。
   // タブが隠れているあいだは requestAnimationFrame が止まり、戻ると advance が留守の分をまとめて進める
-  const loop = (now: number) => {
-    game.advance(realNow());
-    saver.tick();
-    map.render(now);
-    requestAnimationFrame(loop);
-  };
-  loop(performance.now());
+  startLoop(
+    [
+      ["advance", () => game.advance(realNow())],
+      ["autosave", () => saver.tick()],
+      ["render", (now) => map.render(now)],
+    ],
+    {
+      raf: (cb) => requestAnimationFrame(cb),
+      onError: logFirstErrorPerStage(),
+      now: () => performance.now(),
+    },
+  );
 
   window.__ugf = {
     game,
