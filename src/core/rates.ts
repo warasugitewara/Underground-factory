@@ -8,7 +8,7 @@ import {
   type NodeStage,
   type ProductionGraph,
 } from "./graph";
-import { machineIndex } from "./machine-index";
+import { machineIndex, type MachineIndex } from "./machine-index";
 import type { GameState } from "./types";
 
 export interface LayerLine {
@@ -59,6 +59,30 @@ function reachedLayers(s: GameState, c: Content): LayerDef[] {
 
 type Effects = ReturnType<typeof collectEffects>;
 
+/** 買ったつもりで足す機械（種類 type を置き場 layer に n 台）。 */
+export interface ExtraMachines {
+  type: string;
+  layer: string;
+  n: number;
+}
+
+/**
+ * 台数の索引に extra を足した写し（索引そのものは変えない）。写すのは種類の一覧と、その種類の
+ * 置き場の一覧だけ。本当に買ったときの索引と同じ順に並ぶので、足し算の順も同じになる。
+ */
+function withExtra(
+  idx: MachineIndex,
+  extra: ExtraMachines,
+): Pick<MachineIndex, "byType" | "totals"> {
+  const byLayer = new Map(idx.byType.get(extra.type) ?? []);
+  byLayer.set(extra.layer, (byLayer.get(extra.layer) ?? 0) + extra.n);
+  const byType = new Map(idx.byType);
+  byType.set(extra.type, byLayer);
+  const totals = new Map(idx.totals);
+  totals.set(extra.type, (totals.get(extra.type) ?? 0) + extra.n);
+  return { byType, totals };
+}
+
 export interface Scan {
   gen: number;
   use: number;
@@ -80,8 +104,9 @@ export function scanMachines(
   c: Content,
   eff: Effects,
   forcedEfficiency?: number,
+  extra?: ExtraMachines,
 ): Scan {
-  const idx = machineIndex(s);
+  const idx = extra ? withExtra(machineIndex(s), extra) : machineIndex(s);
   const defs = new Map(c.machines.map((m) => [m.id, m]));
   const puMult = mult(eff, { kind: "powerUse" });
   let gen = 0;
@@ -180,8 +205,20 @@ export function stageFlows(s: GameState, c: Content): StageFlows {
 }
 
 export function computeRates(s: GameState, c: Content): Rates {
+  return ratesWith(s, c);
+}
+
+/**
+ * extra の機械を買ったとしたときのレート（状態は変えない）。computeRates と同じ計算で、
+ * 本当に買ってから computeRates したときと同じ値になる。ショップの「買うと +◯/秒」に使う。
+ */
+export function ratesAfterBuying(s: GameState, c: Content, extra: ExtraMachines): Rates {
+  return ratesWith(s, c, extra);
+}
+
+function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
   const eff = collectEffects(s, c);
-  const { gen, use, efficiency, caps, dig } = scanMachines(s, c, eff);
+  const { gen, use, efficiency, caps, dig } = scanMachines(s, c, eff, undefined, extra);
   const g = graphFrom(s, c, caps);
   const flows = computeFlows(g);
   const cap = new Map(g.nodes.map((n) => [n.id, n.capacity]));
