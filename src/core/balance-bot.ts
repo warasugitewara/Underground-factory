@@ -13,13 +13,28 @@ import {
 import { canFeed, feedCat } from "./cat";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
+import {
+  affectedBySettings,
+  buySlot,
+  layerSettingsOpen,
+  MAX_SLOTS,
+  MODULE_KINDS,
+  mulsOf,
+  NO_SETTING,
+  setModule,
+  setOverclock,
+  settingOf,
+  slotCost,
+  withModule,
+  type LayerMuls,
+} from "./layer-settings";
 import { applyOffline } from "./offline";
 import { pendingBlueprints } from "./prestige";
 import { computeRates, currentLayer, type Rates } from "./rates";
 import { newGame } from "./state";
 import { tierOf, tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import { tick } from "./tick";
-import type { GameState } from "./types";
+import type { GameState, LayerSetting } from "./types";
 
 /** 遊んでいるあいだの1秒あたりのクリック数。 */
 export const BOT_CPS = 5;
@@ -35,7 +50,8 @@ const CLICK_RATES_MS = 10_000;
 type Gain = { prod: number; dig: number };
 interface Option extends Gain {
   cost: number;
-  buy: (s: GameState) => void;
+  /** 買う（変える）。お金を払わない変更（層の設定）は、変えたら true を返す。 */
+  buy: (s: GameState) => boolean | void;
 }
 
 /** 評価の物差し：お金/秒（クリック込み）と、掘削量/秒（クリック込み）。 */
@@ -50,6 +66,11 @@ interface LayerModel {
   plain: Caps;
   /** 電力を使う機械の分（電力の効率を掛ける前）。 */
   powered: Caps;
+  /** 層の設定が効く、電動の機械の電力（設定の倍率を掛ける前）。 */
+  use: number;
+  /** 層の設定と、その倍率（設定を変えてみるときは差し替えて戻す）。 */
+  set: Readonly<LayerSetting>;
+  muls: LayerMuls;
 }
 /**
  * 買い物を考えるための、生産の小さな模型（computeRates と同じ式を、工程ごとの能力の合計だけで計算する）。
@@ -104,11 +125,16 @@ function buildModel(s: GameState, c: Content): Model {
     genUnit,
     puMult,
   };
+  const open = layerSettingsOpen(s);
   for (const l of unlockedLayers(s, c)) {
+    const set = open ? settingOf(s, l.id) : NO_SETTING;
     m.layers.set(l.id, {
       def: l,
       plain: { mine: 0, transport: 0, smelt: 0 },
       powered: { mine: 0, transport: 0, smelt: 0 },
+      use: 0,
+      set,
+      muls: mulsOf(set),
     });
   }
   const defs = new Map(c.machines.map((d) => [d.id, d]));
@@ -133,7 +159,10 @@ function buildModel(s: GameState, c: Content): Model {
 function addToModel(m: Model, d: MachineDef, place: string, out: number, pow = out): void {
   const n = out;
   if (d.stage === "power") m.gen += n * m.genUnit(d);
-  m.use += pow * d.powerUse * m.puMult;
+  const l = m.layers.get(place);
+  // 層の設定が効く電動の機械の電力は層ごとに持つ（設定の倍率は modelValue で掛ける）
+  if (l && affectedBySettings(d) && d.powerUse > 0) l.use += pow * d.powerUse * m.puMult;
+  else m.use += pow * d.powerUse * m.puMult;
   const u = n * m.unit(d);
   if (d.stage === "dig") {
     if (d.powerUse > 0) m.digPowered += u;
@@ -141,22 +170,30 @@ function addToModel(m: Model, d: MachineDef, place: string, out: number, pow = o
   } else if (d.stage === "ship") {
     m.ship += u;
   } else if (d.stage === "mine" || d.stage === "transport" || d.stage === "smelt") {
-    const l = m.layers.get(place);
     if (l) (d.powerUse > 0 ? l.powered : l.plain)[d.stage] += u;
   }
 }
 
+/** 模型の電力（層の設定の倍率込み）。 */
+function totalUse(m: Model): number {
+  let use = m.use;
+  for (const l of m.layers.values()) use += l.use * l.muls.power;
+  return use;
+}
+
 /** 模型のお金/秒と掘削量/秒（クリックを除く）。 */
 function modelValue(m: Model): Gain {
-  const e = m.use <= m.gen ? 1 : m.gen / m.use;
+  const use = totalUse(m);
+  const e = use <= m.gen ? 1 : m.gen / use;
   let inflow = 0;
   let money = 0;
   for (const l of m.layers.values()) {
-    const cap = (st: keyof Caps) => l.plain[st] + e * l.powered[st];
+    const { out, plainOut, value } = l.muls;
+    const cap = (st: keyof Caps) => plainOut * l.plain[st] + out * e * l.powered[st];
     const flow = Math.min(cap("mine"), cap("transport"));
     const ingot = Math.min(flow, cap("smelt"));
     inflow += flow;
-    money += (flow - ingot) * l.def.oreValue + ingot * l.def.ingotValue;
+    money += ((flow - ingot) * l.def.oreValue + ingot * l.def.ingotValue) * value;
   }
   const scale = inflow > m.ship ? (inflow > 0 ? m.ship / inflow : 0) : 1;
   return { prod: money * scale * m.gm, dig: (m.digPlain + e * m.digPowered) * m.gm };
@@ -184,13 +221,34 @@ function bestGen(s: GameState, c: Content, m: Model): { item: Item; perPower: nu
   return best;
 }
 
+/** 層の設定の変更（模型で試し、本物では apply で変える）。cost は払うお金（枠を買うとき）。 */
+interface SettingChange {
+  layer: string;
+  set: LayerSetting;
+  cost: number;
+  apply: (s: GameState) => boolean;
+}
+
 /**
- * 模型の上で items を置いてみる。電力が足りなくなるなら、足りるまで発電機も足す（その代金も含める）。
- * 模型は元に戻す。
+ * 模型の上で items を置いてみる（change があれば、その層の設定も変えてみる）。電力が足りなくなるなら、
+ * 足りるまで発電機も足す（その代金も含める）。模型は元に戻す。
  */
-function trial(s: GameState, c: Content, m: Model, base: Gain, items: Item[]): Option {
-  let cost = 0;
+function trial(
+  s: GameState,
+  c: Content,
+  m: Model,
+  base: Gain,
+  items: Item[],
+  change?: SettingChange,
+): Option {
+  let cost = change?.cost ?? 0;
   const all: Item[] = [];
+  const cl = change ? m.layers.get(change.layer) : undefined;
+  const saved = cl ? { set: cl.set, muls: cl.muls } : undefined;
+  if (cl && change) {
+    cl.set = change.set;
+    cl.muls = mulsOf(change.set);
+  }
   const put = ([d, place]: Item) => {
     cost += price(s, c, m, d, place);
     const k = countKey(d.id, place);
@@ -199,7 +257,7 @@ function trial(s: GameState, c: Content, m: Model, base: Gain, items: Item[]): O
     all.push([d, place]);
   };
   items.forEach(put);
-  for (let i = 0; i < 50 && m.use > m.gen; i++) {
+  for (let i = 0; i < 50 && totalUse(m) > m.gen; i++) {
     const g = bestGen(s, c, m);
     if (!g) break;
     put(g.item);
@@ -210,14 +268,71 @@ function trial(s: GameState, c: Content, m: Model, base: Gain, items: Item[]): O
     m.counts.set(k, m.counts.get(k)! - 1);
     addToModel(m, d, place, -1);
   }
+  if (cl && saved) {
+    cl.set = saved.set;
+    cl.muls = saved.muls;
+  }
   return {
     cost,
     prod: v.prod - base.prod,
     dig: v.dig - base.dig,
     buy: (st) => {
+      const changed = change ? change.apply(st) : false;
       for (const [d, place] of all) buyMachine(st, c, d.id, place);
+      return changed;
     },
   };
+}
+
+/** 設定の変更で伸びるとみなす、いまの値に対する割合（計算の誤差で入れたり切ったりしないように）。 */
+const SETTING_EPS = 1e-9;
+
+/**
+ * 層の設定の候補（オーバークロックの入り切り、枠ごとのモジュールのはめ替え、枠を買ってはめる）。
+ * 合わせ方と同じく模型で見積もり、電力が足りなくなるなら発電機の代金も入れる。お金も掘削も減らさず、
+ * どちらかが伸びるものだけを候補にする（入れたり切ったりを繰り返さないように）。
+ */
+function settingOptions(s: GameState, c: Content, m: Model, base: Gain): Option[] {
+  if (!layerSettingsOpen(s)) return [];
+  const out: Option[] = [];
+  const consider = (change: SettingChange) => {
+    const o = trial(s, c, m, base, [], change);
+    const tolP = SETTING_EPS * Math.abs(base.prod);
+    const tolD = SETTING_EPS * Math.abs(base.dig);
+    if (o.prod < -tolP || o.dig < -tolD) return;
+    if (o.prod > tolP || o.dig > tolD) out.push(o);
+  };
+  for (const l of m.layers.values()) {
+    if (l.use <= 0 && l.plain.mine + l.plain.transport + l.plain.smelt <= 0) continue;
+    const layer = l.def.id;
+    const cur = l.set;
+    consider({
+      layer,
+      set: { ...cur, modules: [...cur.modules], overclock: !cur.overclock },
+      cost: 0,
+      apply: (st) => setOverclock(st, c, layer, !cur.overclock),
+    });
+    for (let i = 0; i < cur.slots; i++) {
+      for (const kind of [null, ...MODULE_KINDS]) {
+        const next = withModule(cur, i, kind);
+        if (!next) continue;
+        consider({ layer, set: next, cost: 0, apply: (st) => setModule(st, c, layer, i, kind) });
+      }
+    }
+    if (cur.slots < MAX_SLOTS) {
+      const bought = { ...cur, modules: [...cur.modules], slots: cur.slots + 1 };
+      for (const kind of MODULE_KINDS) {
+        const next = withModule(bought, cur.slots, kind)!;
+        consider({
+          layer,
+          set: next,
+          cost: slotCost(c, layer, cur.slots),
+          apply: (st) => buySlot(st, c, layer) && setModule(st, c, layer, cur.slots, kind),
+        });
+      }
+    }
+  }
+  return out;
 }
 
 /**
@@ -309,7 +424,7 @@ function options(s: GameState, c: Content, upgradeGains: Map<string, Gain>): Opt
   }
   if (ship) add([[ship, "surface"]]);
   const gen = bestGen(s, c, m);
-  if (gen && m.use > m.gen) add([gen.item]);
+  if (gen && totalUse(m) > m.gen) add([gen.item]);
   for (const d of byStage("dig")) add([[d, "frontier"]]);
   // 機械のティア：同じ種類・同じ置き場に10台（改良型10台）あれば、まとめるのも候補にする
   for (const [k, t] of m.tiers) {
@@ -322,6 +437,8 @@ function options(s: GameState, c: Content, upgradeGains: Map<string, Gain>): Opt
       if (o) out.push(o);
     }
   }
+  // 層の設定（オーバークロック・モジュール）：模型で伸びるときだけ使う
+  out.push(...settingOptions(s, c, m, base));
   let before: Gain | null = null;
   for (const u of c.upgrades) {
     if (s.upgrades.includes(u.id) || !isUnlocked(u.unlock, s)) continue;
@@ -387,13 +504,14 @@ function buyOne(
   }
   const before = s.money;
   const ups = s.upgrades.length;
-  best.buy(s);
+  const changed = best.buy(s) === true;
   const paid = before - s.money;
-  if (!(paid > 0)) return false;
-  if (forDig) spend.dig += paid;
-  else spend.prod += paid;
-  // アップグレードの見積もりは、何かを買ったら古くなる（機械が増えると倍率の効き目も増える）
-  if (s.upgrades.length !== ups || ++spend.sinceUpgradeEval >= 20) {
+  if (!(paid > 0) && !changed) return false;
+  if (forDig) spend.dig += Math.max(0, paid);
+  else spend.prod += Math.max(0, paid);
+  // アップグレードの見積もりは、何かを買ったら古くなる（機械が増えると倍率の効き目も増える。
+  // 層の設定を変えても同じ）
+  if (s.upgrades.length !== ups || changed || ++spend.sinceUpgradeEval >= 20) {
     upgradeGains.clear();
     spend.sinceUpgradeEval = 0;
   }

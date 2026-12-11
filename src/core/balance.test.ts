@@ -99,6 +99,11 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
     expect(at("ruins")).toBeGreaterThanOrEqual(40 * HOUR);
     expect(at("ruins")).toBeLessThanOrEqual(run.s.now);
   });
+  it("the bot uses overclock and modules where its model shows a gain (Ruling AR)", () => {
+    const sets = Object.values(run.s.layerSettings);
+    expect(sets.some((x) => x.overclock)).toBe(true);
+    expect(sets.some((x) => x.modules.length > 0)).toBe(true);
+  });
   it("the first relocation is worth a blueprint after one to three days", () => {
     expect(run.blueprintAt).not.toBeNull();
     expect(run.blueprintAt!.at).toBeGreaterThanOrEqual(24 * HOUR);
