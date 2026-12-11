@@ -383,6 +383,8 @@ export function runBot(
   let clickLayerEnd = 0;
   let nextBuy = 0;
   let lastRound = -Infinity;
+  /** upgradeGains を作ったときの実績の数（子猫の強化の見積もりはミルクで変わる）。 */
+  let gainsAch = s.achievements.length;
   const mark = () => {
     for (const l of unlockedLayers(s, c)) run.layerAt[l.id] ??= { at: s.now, active };
     if (!run.blueprintAt && pendingBlueprints(s) >= 1) run.blueprintAt = { at: s.now, active };
@@ -413,6 +415,12 @@ export function runBot(
       if (s.now >= nextBuy && (s.money >= spend.waitFor || s.now - lastRound >= 60_000)) {
         nextBuy = s.now + BUY_EVERY_MS;
         lastRound = s.now;
+        // 実績が増えると子猫の強化（ミルクに比例）の見積もりが古くなる
+        if (s.achievements.length !== gainsAch) {
+          upgradeGains.clear();
+          spend.sinceUpgradeEval = 0;
+          gainsAch = s.achievements.length;
+        }
         const income = computeRates(s, c).moneyPerSec;
         for (let i = 0; i < 200 && buyOne(s, c, spend, income, upgradeGains); i++) {
           if (run.firstMachineAt < 0 && s.machines.length > 0) run.firstMachineAt = s.now;
