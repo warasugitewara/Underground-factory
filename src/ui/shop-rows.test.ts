@@ -160,6 +160,11 @@ describe("machineRow: what buying adds", () => {
     expect(row.effect).toEqual({ text: "深さ +0.005m/秒（お金は増えない）", tone: "info" });
     const ten = machineRow(s, c, def("digger"), "topsoil", 10);
     expect(ten.effect?.text).toBe("深さ +0.05m/秒（お金は増えない）");
+    // 硬い層でも 0 にしない（上から2桁）
+    s.depth = 3_000;
+    expect(machineRow(s, c, def("digger"), "topsoil", 1).effect?.text).toMatch(
+      /^深さ \+0\.0+[1-9]\d?m\/秒（お金は増えない）$/,
+    );
   });
 
   it("gives generators their power and the money it unlocks", () => {

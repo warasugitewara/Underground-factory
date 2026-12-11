@@ -55,11 +55,12 @@ export interface MachineRow {
   wait?: string;
 }
 
-/** 小さな値も 0 にならないように（0.005 m/秒など）。0.01 以上は formatJa。 */
+/** 小さな値も 0 にならないように（0.005 m/秒など。上から2桁）。0.01 以上は formatJa。 */
 function formatGain(n: number): string {
   if (n >= 0.01) return formatJa(n);
   if (!(n > 0)) return "0";
-  return n.toFixed(Math.min(10, Math.ceil(-Math.log10(n))));
+  const digits = Math.min(12, 1 - Math.floor(Math.log10(n)));
+  return n.toFixed(digits).replace(/0+$/, "");
 }
 
 function reasonText(r: GainReason): string {

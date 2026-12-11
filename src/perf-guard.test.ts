@@ -4,10 +4,12 @@ import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "./content";
 import { layoutWorld } from "./render/world";
 import { buyMachines, ownedCount } from "./core/actions";
+import { upgradeGain } from "./core/purchase-gain";
 import { computeRates, ratesFor } from "./core/rates";
 import { newGame } from "./core/state";
 import { tick } from "./core/tick";
 import type { GameState, MachineInstance } from "./core/types";
+import { machineRow } from "./ui/shop-rows";
 
 /** 機械の一覧を、要素を読んだ回数を数える Proxy に差し替える。 */
 function counted(s: GameState): { reads: () => number; reset: () => void } {
@@ -59,6 +61,24 @@ describe("perf guard: work does not grow with the number of machines", () => {
     c.reset();
     expect(buyMachines(s, CONTENT, "drill", "topsoil", 1_000)).toBe(1_000);
     expect(c.reads()).toBeLessThanOrEqual(5_000);
+  });
+
+  it("the shop rows and what each purchase adds read no machines once the index is built", () => {
+    const s = bigFactory();
+    const c = counted(s);
+    const rows = () => {
+      for (const d of CONTENT.machines) {
+        for (const amount of [1, 10, "max"] as const) machineRow(s, CONTENT, d, "topsoil", amount);
+      }
+      for (const u of CONTENT.upgrades) upgradeGain(s, CONTENT, u.id);
+    };
+    rows(); // 索引を作る
+    c.reset();
+    rows();
+    // 台数を引くたびに、索引が最新か確かめるため最後の1台だけを読む（行ごとに数回。全部はなめない）
+    const calls = CONTENT.machines.length * 3 + CONTENT.upgrades.length;
+    expect(c.reads()).toBeLessThanOrEqual(4 * calls);
+    expect(4 * calls).toBeLessThan(s.machines.length / 5);
   });
 
   it("digging deeper does not place the machines again", () => {
