@@ -59,6 +59,10 @@ export function collectEffects(s: GameState, c: Content): Effect[] {
     if (f.kind === "frenzy") out.push({ target: { kind: "global" }, mul: 7 });
     else if (f.kind === "drillRush") out.push({ target: { kind: "click" }, mul: 20 });
   }
+  // 工程スペシャル：引いたときの台数で決まった、全体の生産の倍率（工程ちがいは掛け合わせる＝コンボ）
+  for (const sp of s.fever.specials) {
+    if (sp.endsAt > s.now) out.push({ target: { kind: "global" }, mul: sp.mul });
+  }
   return out;
 }
 

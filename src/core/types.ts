@@ -1,4 +1,7 @@
+import type { Stage } from "../content/types";
+
 export type Rng = () => number;
+/** fever.active に入る種類。古いページが読めるのはこの3つだけ（工程スペシャルは fever.specials）。 */
 export type FeverKind = "frenzy" | "drillRush" | "lucky";
 export interface MachineInstance {
   id: number;
@@ -10,6 +13,25 @@ export interface ActiveFever {
   kind: FeverKind;
   endsAt: number;
 }
+/**
+ * 効果中の工程スペシャル。mul は引いたときの台数で決めた全体の生産の倍率（あとで買い足しても変わらない）。
+ * fever.active とは別の欄に持つ（古いページの読み込みが知らない種類で失敗しないように）。
+ */
+export interface ActiveSpecial {
+  stage: Stage;
+  mul: number;
+  endsAt: number;
+}
+/** 鉱脈から引いたもの。工程スペシャルは工程・引いたときの台数・倍率つき。 */
+export type FeverOutcome =
+  | { kind: FeverKind }
+  | { kind: "special"; stage: Stage; count: number; mul: number };
+/** 鉱脈をつかまえた結果（演出と文言に使う）。combo は効いている時間つきフィーバーの種類の数。 */
+export type FeverClaim = FeverOutcome & {
+  combo: number;
+  /** この1回でコンボ（2つ以上）になった・増えた。 */
+  comboUp: boolean;
+};
 export interface FeverSpot {
   layer: string;
   u: number;
@@ -40,7 +62,13 @@ export interface GameState {
   };
   blueprints: { total: number; unspent: number; upgrades: string[] };
   achievements: string[];
-  fever: { nextSpawnAt: number; spot: FeverSpot | null; active: ActiveFever[] };
+  fever: {
+    nextSpawnAt: number;
+    spot: FeverSpot | null;
+    active: ActiveFever[];
+    /** 効果中の工程スペシャル（古いセーブには無い。読み込みで [] にする）。 */
+    specials: ActiveSpecial[];
+  };
   stats: { clicks: number; relocations: number; feversClaimed: number; playMs: number };
   /**
    * どのバランスで始めた（または、お知らせを読んだ）セーブか。BALANCE_REV より小さければ、

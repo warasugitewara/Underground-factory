@@ -206,6 +206,7 @@ export class Game {
       s.cat.nextFindAt += delta;
       if (s.fever.spot) s.fever.spot.expiresAt += delta;
       for (const f of s.fever.active) f.endsAt += delta;
+      for (const f of s.fever.specials) f.endsAt += delta;
     }
     s.savedAt = s.now;
     settleGuide(s, this.content);

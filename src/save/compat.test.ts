@@ -4,9 +4,10 @@ import { Game, seededRng } from "../core/game";
 import { GUIDE_FINISHED, guideLine } from "../core/guide";
 import { newGame } from "../core/state";
 import { BALANCE_REV, SAVE_VERSION } from "../core/types";
+import { isGameState as isGameStateEb07498 } from "./__fixtures__/eb07498-shape";
 import { decode as decodeV1 } from "./__fixtures__/v1-decoder";
 import v1Save from "./__fixtures__/v1-save.json";
-import { checksum, decode, encode } from "./serialize";
+import { checksum, COMPACT_VERSION, decode, encode } from "./serialize";
 
 /** 遊んだあとの、いまの版の状態（新しい欄も埋まっている）。 */
 function played() {
@@ -194,5 +195,111 @@ describe("save compatibility with the first published version (r3)", () => {
     });
     const r = decode(text);
     expect(r.ok && r.state.guide).toEqual({ step: "drill", hidden: true, closeAt: 0 });
+  });
+});
+
+describe("stage specials in saves (no version bump)", () => {
+  /** 工程スペシャルとほかのフィーバーが効いているあいだのセーブ。 */
+  function withSpecial() {
+    const s = played();
+    s.fever.active = [{ kind: "frenzy", endsAt: s.now + 40_000 }];
+    s.fever.specials = [{ stage: "transport", mul: 2.3, endsAt: s.now + 20_000 }];
+    return s;
+  }
+  /** data を書き換えた、版 v の封筒。 */
+  function envelope(data: unknown, v = 1): string {
+    const text = JSON.stringify(data);
+    return JSON.stringify({
+      app: "underground-factory",
+      v,
+      savedAt: 1,
+      sum: checksum(text),
+      data: text,
+    });
+  }
+
+  it("the OLD v1 decoder accepts a save written while a special is active, and keeps it", () => {
+    const s = withSpecial();
+    const text = encode(s, 5_000, "tab");
+    expect(JSON.parse(text).v).toBe(1);
+    // 古いページは fever.active の種類を3つしか知らない：スペシャルは別の欄にある
+    expect(JSON.parse(JSON.parse(text).data).fever.active).toEqual([
+      { kind: "frenzy", endsAt: s.now + 40_000 },
+    ]);
+    const old = decodeV1(text);
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(old.state.money).toBe(s.money);
+    expect((old.state.fever as unknown as { specials: unknown }).specials).toEqual(
+      s.fever.specials,
+    );
+  });
+
+  it("the shape check of the build before specials (eb07498) accepts it too, compact or not", () => {
+    const s = withSpecial();
+    for (const compact of [false, true]) {
+      const env = JSON.parse(encode(s, 5_000, "tab", { compact }));
+      const data = JSON.parse(env.data);
+      if (compact) {
+        data.machines = s.machines; // 短い形の機械のまとめは、その版も同じ unpackMachines で開く
+        delete data.machineGroups;
+      }
+      expect(isGameStateEb07498(data)).toBe(true);
+    }
+  });
+
+  it("reads it back with the special", () => {
+    const s = withSpecial();
+    const r = decode(encode(s, 5_000, "tab"));
+    expect(r.ok && r.state).toEqual(s);
+  });
+
+  it("fills [] for saves from before specials (the real v1 save, a v2 save, a v1 save without it)", () => {
+    const v1 = decode(JSON.stringify(v1Save));
+    expect(v1.ok && v1.state.fever.specials).toEqual([]);
+    const raw = played() as unknown as { fever: Record<string, unknown> };
+    delete raw.fever.specials;
+    for (const v of [1, 2]) {
+      const r = decode(envelope(raw, v));
+      expect(r.ok && r.state.fever.specials).toEqual([]);
+    }
+  });
+
+  it("drops malformed specials one by one instead of rejecting the save", () => {
+    const s = played();
+    const good = { stage: "mine", mul: 2, endsAt: s.now + 9_000 };
+    const raw = {
+      ...s,
+      fever: {
+        ...s.fever,
+        specials: [
+          good,
+          null,
+          "mine",
+          { stage: "cat", mul: 2, endsAt: 1 }, // 猫は工程スペシャルにならない
+          { stage: "warp", mul: 2, endsAt: 1 },
+          { stage: "ship", mul: "2", endsAt: 1 },
+          { stage: "ship", mul: 0, endsAt: 1 },
+          { stage: "ship", mul: 2 },
+          { stage: "ship", mul: 2, endsAt: Infinity },
+        ],
+      },
+    };
+    const r = decode(envelope(raw));
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.state.fever.specials).toEqual([good]);
+    // 欄そのものが壊れていても [] にする
+    const r2 = decode(envelope({ ...s, fever: { ...s.fever, specials: { stage: "mine" } } }));
+    expect(r2.ok && r2.state.fever.specials).toEqual([]);
+    expect(r2.ok && r2.state.money).toBe(s.money);
+  });
+
+  it("round-trips through the compact format", () => {
+    const s = withSpecial();
+    const text = encode(s, 7, "t", { compact: true });
+    expect(JSON.parse(text).v).toBe(COMPACT_VERSION);
+    expect(JSON.parse(JSON.parse(text).data).fever.specials).toEqual(s.fever.specials);
+    const r = decode(text);
+    expect(r).toEqual({ ok: true, state: s, savedAt: 7, tab: "t" });
   });
 });

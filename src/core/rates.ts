@@ -282,6 +282,9 @@ function ratesKey(s: GameState, c: Content): string {
   for (const f of s.fever.active) {
     if (f.endsAt > s.now && (f.kind === "frenzy" || f.kind === "drillRush")) fever += `${f.kind},`;
   }
+  for (const sp of s.fever.specials) {
+    if (sp.endsAt > s.now) fever += `${sp.stage}:${sp.mul},`;
+  }
   let levels = "";
   for (const [id, lvl] of Object.entries(s.machineLevels)) levels += `${id}:${lvl},`;
   return [

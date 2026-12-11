@@ -27,7 +27,7 @@ export function newGame(now: number): GameState {
     },
     blueprints: { total: 0, unspent: 0, upgrades: [] },
     achievements: [],
-    fever: { nextSpawnAt: now + 180_000, spot: null, active: [] },
+    fever: { nextSpawnAt: now + 180_000, spot: null, active: [], specials: [] },
     stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
     balanceRev: BALANCE_REV,
     guide: newGuide(),

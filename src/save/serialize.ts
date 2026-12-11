@@ -1,6 +1,8 @@
 import { BALANCE } from "../content/balance";
+import type { Stage } from "../content/types";
+import { SPECIAL_STAGES } from "../core/combo";
 import { guideFromSave } from "../core/guide";
-import { BALANCE_REV, SAVE_VERSION, type GameState } from "../core/types";
+import { BALANCE_REV, SAVE_VERSION, type ActiveSpecial, type GameState } from "../core/types";
 import { packMachines, unpackMachines } from "./compact";
 import { migrate } from "./migrations";
 
@@ -107,6 +109,24 @@ const NUMS = [
 ] as const;
 const FEVER_KINDS = ["frenzy", "drillRush", "lucky"];
 
+/** 工程スペシャルの一覧：無い（古いセーブ）なら []、形のおかしいものは捨てる（セーブごとは捨てない）。 */
+function specialsFromSave(x: unknown): ActiveSpecial[] {
+  if (!Array.isArray(x)) return [];
+  const out: ActiveSpecial[] = [];
+  for (const sp of x) {
+    if (
+      isObj(sp) &&
+      isStr(sp.stage) &&
+      (SPECIAL_STAGES as readonly string[]).includes(sp.stage) &&
+      isNum(sp.mul) &&
+      sp.mul > 0 &&
+      isNum(sp.endsAt)
+    )
+      out.push({ stage: sp.stage as Stage, mul: sp.mul, endsAt: sp.endsAt });
+  }
+  return out;
+}
+
 const isGuide = (g: unknown): boolean =>
   isObj(g) && isStr(g.step) && typeof g.hidden === "boolean" && isNum(g.closeAt);
 
@@ -129,6 +149,9 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
   // はじめての案内：無い（古いセーブ）・壊れていれば最初から、公開前の添字は段の id へ。済んだ段は
   // 読み込んだあとに黙って済む
   out.guide = guideFromSave(raw.guide);
+  // 工程スペシャル（あとで足した欄）：無ければ []、壊れたものだけ捨てる
+  if (isObj(raw.fever))
+    out.fever = { ...raw.fever, specials: specialsFromSave(raw.fever.specials) };
   return out;
 }
 
@@ -162,6 +185,7 @@ function isGameState(x: unknown): x is GameState {
     if (!isObj(a) || !isStr(a.kind) || !FEVER_KINDS.includes(a.kind) || !isNum(a.endsAt))
       return false;
   }
+  if (!Array.isArray(fv.specials)) return false;
   const st = x.stats;
   if (!isObj(st) || !hasNums(st, ["clicks", "relocations", "feversClaimed", "playMs"]))
     return false;

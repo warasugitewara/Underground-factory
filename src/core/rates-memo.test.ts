@@ -66,6 +66,10 @@ describe("ratesFor (one rates computation per state change)", () => {
       (s) => s.fever.active.push({ kind: "drillRush", endsAt: s.now + 10_000 }),
     ],
     [
+      "a stage special starts",
+      (s) => s.fever.specials.push({ stage: "transport", mul: 2, endsAt: s.now + 10_000 }),
+    ],
+    [
       "the dig reaches the next layer",
       (s) => (s.depth = CONTENT.layers.find((l) => l.startDepth > s.depth)!.startDepth),
     ],
@@ -83,6 +87,19 @@ describe("ratesFor (one rates computation per state change)", () => {
     const during = ratesFor(s, CONTENT);
     s.now += 100;
     expect(ratesFor(s, CONTENT)).not.toBe(during);
+    expectFresh(s);
+  });
+
+  it("recomputes when a stage special runs out with time, and when one is extended to a larger mul", () => {
+    const s = factory();
+    s.fever.specials.push({ stage: "mine", mul: 1.9, endsAt: s.now + 100 });
+    const during = ratesFor(s, CONTENT);
+    s.fever.specials[0]!.mul = 2.5;
+    const bigger = ratesFor(s, CONTENT);
+    expect(bigger).not.toBe(during);
+    expectFresh(s);
+    s.now += 100;
+    expect(ratesFor(s, CONTENT)).not.toBe(bigger);
     expectFresh(s);
   });
 

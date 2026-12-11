@@ -83,6 +83,8 @@ notify();
 // 3時間ぶりに開いた扱い → 「おかえり」
 game.advance(now);
 s.fever.active = [{ kind: "frenzy", endsAt: s.now + 42_000 }];
+// 工程スペシャルも重ねて、コンボの札も見えるように
+s.fever.specials = [{ stage: "transport", mul: 2.3, endsAt: s.now + 25_000 }];
 s.fever.spot = { layer: "bedrock", u: 0.4, v: 0.5, expiresAt: s.now + 10_000 };
 const loop = () => {
   game.advance(Date.now());
