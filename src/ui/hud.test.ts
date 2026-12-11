@@ -7,6 +7,7 @@ import { BALANCE_REV } from "../core/types";
 import type { MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { toShareText } from "../save/transfer";
+import { formatGain } from "./shop-rows";
 import {
   bottleneckText,
   buildView,
@@ -171,6 +172,72 @@ describe("buildView", () => {
     const labels = v.chips.map((c) => c.label);
     expect(labels).toContain("鉱脈が出る間隔 −50%");
     expect(labels).toContain("フィーバー時間 ×2");
+  });
+
+  it("shows the kitten upgrades as one chip of their own, apart from the global chip", () => {
+    const ach = (n: number) => CONTENT.achievements.slice(0, n).map((a) => a.id);
+    const none = buildView(game((s) => (s.achievements = ach(25))));
+    expect(none.chips.some((c) => c.key === "kitten")).toBe(false);
+    const v = buildView(
+      game((s) => {
+        s.achievements = ach(25); // ミルク 100%
+        s.upgrades = ["global-1", "kitten-1", "kitten-2"];
+      }),
+    );
+    const byKey = new Map(v.chips.map((c) => [c.key, c]));
+    // (1.10 × 1.125 − 1) × 100 = 23.75 → 24
+    expect(byKey.get("kitten")).toEqual({
+      key: "kitten",
+      label: "子猫の手伝い +24%",
+      tone: "amber",
+    });
+    const g1 = CONTENT.upgrades.find((u) => u.id === "global-1")!.effects[0]!.mul;
+    expect(byKey.get("global")!.label).toBe(
+      t("ui.chip.up", { name: t("ui.target.global"), pct: Math.round((g1 - 1) * 100) }),
+    );
+  });
+
+  it("shows a kitten row in the effects tab with its real gain, and its lock by achievement count", () => {
+    const ach = (n: number) => CONTENT.achievements.slice(0, n).map((a) => a.id);
+    const g = game((s) => {
+      s.cat.mood = 0;
+      s.machines.push({ id: s.nextMachineId++, type: "drill", layer: "topsoil", slot: 0 });
+      s.machines.push({ id: s.nextMachineId++, type: "belt", layer: "topsoil", slot: 0 });
+      s.machines.push({ id: s.nextMachineId++, type: "ship-depot", layer: "surface", slot: 0 });
+      s.achievements = ach(4);
+      s.money = 1e9;
+      // 子猫のほかはみな買ってある（未解放の一覧に残るのは子猫だけ）
+      s.upgrades = CONTENT.upgrades.filter((u) => !u.id.startsWith("kitten-")).map((u) => u.id);
+    });
+    let v = buildView(g, null, 1, "effects");
+    expect(v.upgrades.some((u) => u.id === "kitten-1")).toBe(false);
+    expect(v.upgradesLocked[0]).toEqual({ id: "kitten-1", text: "？？？　実績5個 で解放" });
+    g.state.achievements = ach(5);
+    v = buildView(g, null, 1, "effects");
+    const row = v.upgrades.find((u) => u.id === "kitten-1")!;
+    expect(row.name).toBe("子猫の見習い");
+    expect(row.desc).toBe("子猫が手伝う。猫のミルク100%につき生産 +10%（ミルクは実績1つで4%）。");
+    // ミルク 20% × 0.10 = +2%
+    const perSec = g.rates().moneyPerSec;
+    expect(row.effect).toEqual({
+      text: t("ui.gain.money", { rate: formatGain(perSec * 0.02) }),
+      tone: "up",
+    });
+    expect(v.upgradesLocked[0]).toEqual({ id: "kitten-2", text: "？？？　実績10個 で解放" });
+  });
+
+  it("previews depth-locked upgrades before the ones that only need achievements", () => {
+    // 深さ 0 で開くものはみな買ってある：残りは深さの要るものと子猫
+    const shallow = CONTENT.upgrades.filter((u) => !u.unlock.depth && !u.id.startsWith("kitten-"));
+    const v = buildView(
+      game((s) => (s.upgrades = shallow.map((u) => u.id))),
+      null,
+      1,
+      "effects",
+    );
+    expect(v.upgradesLocked).toHaveLength(3);
+    for (const l of v.upgradesLocked) expect(l.text).toContain(" m");
+    expect(v.upgradesLocked.some((l) => l.id.startsWith("kitten-"))).toBe(false);
   });
 
   it("shows one chip per purchased effect target, combining multipliers", () => {

@@ -156,7 +156,17 @@ function lockText(u: Unlock | undefined, c: Content): string {
     const def = c.blueprintUpgrades.find((b) => b.id === u.blueprintUpgrade);
     parts.push(t("ui.lock.blueprint", { name: def ? t(def.nameKey) : u.blueprintUpgrade }));
   }
+  if (u?.achievements !== undefined) parts.push(t("ui.lock.achievements", { n: u.achievements }));
   return t("ui.locked", { cond: parts.join(t("ui.lock.join")) });
+}
+
+/**
+ * 未解放の見せる順：深さの近いものから。実績の数だけで開くもの（子猫）は深さで並べられないので
+ * 後ろに回す（先頭に並ぶと、近い深さで開くものが見えなくなる）。
+ */
+function previewOrder(u: Unlock | undefined): number {
+  if (u?.depth === undefined && u?.achievements !== undefined) return Number.MAX_VALUE;
+  return u?.depth ?? 0;
 }
 
 function lockedPreview<T extends { id: string; unlock?: Unlock }>(
@@ -166,7 +176,7 @@ function lockedPreview<T extends { id: string; unlock?: Unlock }>(
 ): LockedRow[] {
   return defs
     .filter((d) => !isUnlocked(d.unlock, s))
-    .sort((a, b) => (a.unlock?.depth ?? 0) - (b.unlock?.depth ?? 0))
+    .sort((a, b) => previewOrder(a.unlock) - previewOrder(b.unlock))
     .slice(0, LOCKED_PREVIEW)
     .map((d) => ({ id: d.id, text: lockText(d.unlock, c) }));
 }
@@ -235,10 +245,15 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       tone: "warn",
     });
   }
-  // 買った効果を、対象ごとに倍率をまとめて1枚ずつ
+  // 買った効果を、対象ごとに倍率をまとめて1枚ずつ（子猫の強化＝ミルクに比例する分は別の1枚）
   const byTarget = new Map<string, { target: EffectTarget; mul: number }>();
+  let kitten: number | null = null;
   for (const e of purchasedEffects(s, c)) {
     if (e.target.kind === "catBonus") continue;
+    if (e.perMilk !== undefined) {
+      kitten = (kitten ?? 1) * e.mul;
+      continue;
+    }
     const k = targetKey(e.target);
     const cur = byTarget.get(k);
     if (cur) cur.mul *= e.mul;
@@ -250,6 +265,13 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       key: k,
       label: mulLabel(targetName(target, c), m),
       tone: target.kind === "powerUse" ? "teal" : "amber",
+    });
+  }
+  if (kitten !== null) {
+    out.push({
+      key: "kitten",
+      label: t("ui.chip.kitten", { pct: Math.round((kitten - 1) * 100) }),
+      tone: "amber",
     });
   }
   if (s.blueprints.total > 0) {
