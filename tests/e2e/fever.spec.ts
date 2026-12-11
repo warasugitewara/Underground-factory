@@ -40,6 +40,8 @@ async function placeSpot(page: Page): Promise<{ x: number; y: number }> {
     const u = window.__ugf!;
     const s = u.game.state;
     s.fever.spot = { layer: "topsoil", u: 0.5, v: 0.5, expiresAt: s.now + 15_000 };
+    // 前のつかまえでコンボの確率が当たると次の鉱脈が数秒後に早まる。勝手に出ないよう毎回遠ざける
+    s.fever.nextSpawnAt = s.now + 3_600_000;
     const r = u.layout().layers.find((l) => l.id === "topsoil")!.rect;
     // 地図が鉱脈を描くまで2フレーム待つ
     await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
