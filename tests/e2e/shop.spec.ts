@@ -50,8 +50,9 @@ test("the achievement chip opens the achievement tab with every achievement and 
   await page.getByRole("button", { name: "実績 +3%" }).click();
   await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
   const body = page.locator("#hud-shop-body");
-  await expect(body).toContainText("実績 3/33・1つにつき全体の生産 +1%（いま +3%）");
-  await expect(body.locator("[data-ach]")).toHaveCount(33);
+  const total = CONTENT.achievements.length;
+  await expect(body).toContainText(`実績 3/${total}・1つにつき全体の生産 +1%（いま +3%）`);
+  await expect(body.locator("[data-ach]")).toHaveCount(total);
   const got = body.locator('[data-ach="depth-50"]');
   await expect(got).toContainText("岩盤が見えた");
   await expect(got).toContainText("達成");
@@ -207,7 +208,9 @@ test.describe("on a phone", () => {
     expect(hitRows).toBeGreaterThanOrEqual(44);
     await chip.tap();
     await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator("#hud-shop-body")).toContainText("実績 1/33");
+    await expect(page.locator("#hud-shop-body")).toContainText(
+      `実績 1/${CONTENT.achievements.length}`,
+    );
     for (const name of ["機械", "効果", "猫", "転生", "実績"]) {
       const tab = (await page.getByRole("tab", { name }).boundingBox())!;
       expect(tab.x + tab.width, name).toBeLessThanOrEqual(390);
