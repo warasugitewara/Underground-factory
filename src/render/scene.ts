@@ -65,6 +65,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
   const app = new Application();
   await app.init({
+    // Pixi の ticker は自分では回さない。main の1本のループが render(now) で1フレームずつ進める
+    autoStart: false,
     antialias: false,
     resizeTo: host,
     background: BACKGROUND,
@@ -403,6 +405,9 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
   let destroyed = false;
   return {
+    render(now) {
+      if (!destroyed) app.ticker.update(now);
+    },
     camera: () => ({ ...cam }),
     jumpToDepth(depth) {
       setCamera(centerOn(cam, depthToY(depth, c)));

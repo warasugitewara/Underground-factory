@@ -15,6 +15,11 @@ export interface MachineHover {
 }
 
 export interface MapView {
+  /**
+   * 1フレーム進めて描く（now は requestAnimationFrame の時刻 ms）。マップは自分のループを持たず、
+   * main の1本のループから毎フレーム呼ばれる。
+   */
+  render(now: number): void;
   camera(): Camera;
   jumpToDepth(depth: number): void;
   jumpToFrontier(): void;

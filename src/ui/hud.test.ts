@@ -45,6 +45,7 @@ const stubSaver = (over: Partial<HudSaver> = {}) => {
 };
 
 const stubMap = (): MapView => ({
+  render: () => {},
   camera: () => ({ x: 0, y: 0, zoom: 1 }),
   jumpToDepth: vi.fn(),
   jumpToFrontier: vi.fn(),

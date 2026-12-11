@@ -114,12 +114,15 @@ async function start(): Promise<void> {
     if (Date.now() - lastSavedAt >= PAGEHIDE_SKIP_MS) saver.saveNow();
   });
 
-  const loop = () => {
+  // ループは1本：ゲームを進め、自動セーブを見て、マップを描く（Pixi の ticker は自分では回らない）。
+  // タブが隠れているあいだは requestAnimationFrame が止まり、戻ると advance が留守の分をまとめて進める
+  const loop = (now: number) => {
     game.advance(realNow());
     saver.tick();
+    map.render(now);
     requestAnimationFrame(loop);
   };
-  loop();
+  loop(performance.now());
 
   window.__ugf = {
     game,
