@@ -1,9 +1,9 @@
 import { BALANCE, t } from "../content";
-import type { Content, Effect, EffectTarget, Placement, Unlock } from "../content";
+import type { Content, EffectTarget, Placement, Unlock } from "../content";
 import { machineLevelCost, ownedCount, type BuyAmount } from "../core/actions";
 import { canFeed, feedsToNextPoint } from "../core/cat";
 import { isUnlocked, unlockedLayers } from "../core/dig";
-import { collectEffects, isCatHappy, mult } from "../core/effects";
+import { collectEffects, isCatHappy, mult, purchasedEffects } from "../core/effects";
 import type { Game } from "../core/game";
 import {
   guideFinished,
@@ -162,21 +162,6 @@ function lockedPreview<T extends { id: string; unlock?: Unlock }>(
     .sort((a, b) => (a.unlock?.depth ?? 0) - (b.unlock?.depth ?? 0))
     .slice(0, LOCKED_PREVIEW)
     .map((d) => ({ id: d.id, text: lockText(d.unlock, c) }));
-}
-
-/** 買って得た永続効果（アップグレード・猫の強化・設計図アップグレード・機械レベル）。 */
-function purchasedEffects(s: GameState, c: Content): Effect[] {
-  const out: Effect[] = [];
-  const own = (ids: string[], defs: { id: string; effects: Effect[] }[]) => {
-    for (const id of ids) out.push(...(defs.find((d) => d.id === id)?.effects ?? []));
-  };
-  own(s.upgrades, c.upgrades);
-  own(s.cat.upgrades, c.catUpgrades);
-  own(s.blueprints.upgrades, c.blueprintUpgrades);
-  for (const [id, lvl] of Object.entries(s.machineLevels)) {
-    if (lvl > 0) out.push({ target: { kind: "machine", id }, mul: 1 + 0.01 * lvl });
-  }
-  return out;
 }
 
 function targetKey(tg: EffectTarget): string {

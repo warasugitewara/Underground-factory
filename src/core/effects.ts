@@ -19,7 +19,8 @@ export function isCatHappy(s: GameState): boolean {
   return s.cat.mood >= BALANCE.catBonusThreshold;
 }
 
-export function collectEffects(s: GameState, c: Content): Effect[] {
+/** 買って得た永続効果（アップグレード・猫の強化・設計図アップグレード・機械レベル）。collectEffects の前半。 */
+export function purchasedEffects(s: GameState, c: Content): Effect[] {
   const out: Effect[] = [];
   const own = (ids: string[], defs: { id: string; effects: Effect[] }[]) => {
     for (const id of ids) {
@@ -33,6 +34,11 @@ export function collectEffects(s: GameState, c: Content): Effect[] {
   for (const [id, lvl] of Object.entries(s.machineLevels)) {
     if (lvl > 0) out.push({ target: { kind: "machine", id }, mul: 1 + 0.01 * lvl });
   }
+  return out;
+}
+
+export function collectEffects(s: GameState, c: Content): Effect[] {
+  const out = purchasedEffects(s, c);
   if (s.blueprints.total > 0) {
     out.push({ target: { kind: "global" }, mul: 1 + 0.01 * s.blueprints.total });
   }
