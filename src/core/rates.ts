@@ -1,5 +1,5 @@
 import { BALANCE } from "../content";
-import type { Content, LayerDef, MachineDef } from "../content";
+import type { Content, LayerDef } from "../content";
 import { collectEffects, mult } from "./effects";
 import {
   computeFlows,
@@ -8,6 +8,7 @@ import {
   type NodeStage,
   type ProductionGraph,
 } from "./graph";
+import { machineIndex } from "./machine-index";
 import type { GameState } from "./types";
 
 export interface LayerLine {
@@ -58,7 +59,7 @@ function reachedLayers(s: GameState, c: Content): LayerDef[] {
 
 type Effects = ReturnType<typeof collectEffects>;
 
-interface Scan {
+export interface Scan {
   gen: number;
   use: number;
   efficiency: number;
@@ -69,47 +70,49 @@ interface Scan {
 }
 
 /**
- * 機械を2回なめて、電力・工程ごとの処理能力・掘削力をまとめる（機械が数千台でも軽く済むように）。
- * 1回目で電力の効率を決め（forcedEfficiency があればそれを使う）、2回目で効率込みの能力を足す。
+ * 電力・工程ごとの処理能力・掘削力をまとめる。機械を1台ずつなめず、種類×置き場の台数の索引
+ * （machineIndex）から「台数 × 1台分」で足す（機械が数千台でも軽く済むように）。
+ * まず電力の効率を決め（forcedEfficiency があればそれを使う）、次に効率込みの能力を足す。
+ * 足す順が1台ずつのときと違うので、結果は最後の桁でずれることがある。テスト用にも公開する。
  */
-function scanMachines(s: GameState, c: Content, eff: Effects, forcedEfficiency?: number): Scan {
+export function scanMachines(
+  s: GameState,
+  c: Content,
+  eff: Effects,
+  forcedEfficiency?: number,
+): Scan {
+  const idx = machineIndex(s);
   const defs = new Map(c.machines.map((m) => [m.id, m]));
   const puMult = mult(eff, { kind: "powerUse" });
   let gen = 0;
   let use = 0;
-  for (const inst of s.machines) {
-    const d = defs.get(inst.type);
+  for (const [type, n] of idx.totals) {
+    const d = defs.get(type);
     if (!d) continue;
-    if (d.stage === "power") gen += d.output * mult(eff, { kind: "machine", id: d.id });
-    use += d.powerUse * puMult;
+    if (d.stage === "power") gen += n * (d.output * mult(eff, { kind: "machine", id: d.id }));
+    use += n * (d.powerUse * puMult);
   }
   const efficiency = forcedEfficiency ?? (use <= gen ? 1 : gen / use);
 
-  const perUnit = new Map<string, number>();
-  const unit = (d: MachineDef): number => {
-    let u = perUnit.get(d.id);
-    if (u === undefined) {
-      u =
-        d.output *
-        mult(eff, { kind: "machine", id: d.id }) *
-        mult(eff, { kind: "stage", stage: d.stage }) *
-        (d.powerUse > 0 ? efficiency : 1);
-      perUnit.set(d.id, u);
-    }
-    return u;
-  };
   const caps = new Map<string, Map<string, number>>();
   let dig = 0;
-  for (const inst of s.machines) {
-    const d = defs.get(inst.type);
+  for (const [type, byLayer] of idx.byType) {
+    const d = defs.get(type);
     if (!d) continue;
-    if (d.stage === "dig") {
-      dig += unit(d);
-      continue;
+    const unit =
+      d.output *
+      mult(eff, { kind: "machine", id: d.id }) *
+      mult(eff, { kind: "stage", stage: d.stage }) *
+      (d.powerUse > 0 ? efficiency : 1);
+    for (const [layer, n] of byLayer) {
+      if (d.stage === "dig") {
+        dig += n * unit;
+        continue;
+      }
+      let byStage = caps.get(layer);
+      if (!byStage) caps.set(layer, (byStage = new Map()));
+      byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + n * unit);
     }
-    let byStage = caps.get(inst.layer);
-    if (!byStage) caps.set(inst.layer, (byStage = new Map()));
-    byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + unit(d));
   }
   return { gen, use, efficiency, caps, dig };
 }
