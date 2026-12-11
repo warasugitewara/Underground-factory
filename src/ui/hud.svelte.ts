@@ -15,6 +15,7 @@ import {
   type GuideLine,
   type GuideTarget,
 } from "../core/guide";
+import { overclockedLayers } from "../core/layer-settings";
 import { formatCount } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
@@ -32,9 +33,11 @@ import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
 import {
   gainEffect,
+  layerSettingsView,
   machineRow,
   waitText,
   type HomeInfo,
+  type LayerSettingsView,
   type MergeRow,
   type RowEffect,
 } from "./shop-rows";
@@ -116,6 +119,8 @@ export interface HudView {
   lines: LineView[];
   /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
   placeLayer: string;
+  /** 置く層の設定（オーバークロック・モジュールの枠）。50m より上・「機械」タブ以外では null。 */
+  layerSettings: LayerSettingsView | null;
   machines: ShopRow[];
   machinesLocked: LockedRow[];
   /** 機械のまとめ買いの数（値段はその台数の合計）。 */
@@ -253,6 +258,10 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       label: t("ui.chip.powerShort", { pct: Math.floor(powerEfficiency * 100) }),
       tone: "warn",
     });
+  }
+  const oc = overclockedLayers(s);
+  if (oc > 0) {
+    out.push({ key: "overclock", label: t("ui.chip.overclock", { n: oc }), tone: "teal" });
   }
   // 買った効果を、対象ごとに倍率をまとめて1枚ずつ（子猫の強化＝ミルクに比例する分は別の1枚）
   const byTarget = new Map<string, { target: EffectTarget; mul: number }>();
@@ -424,6 +433,7 @@ export function buildView(
     chips: chips(s, c, r.powerEfficiency),
     layers: open.map((l) => ({ id: l.id, name: t(l.nameKey) })),
     placeLayer: place,
+    layerSettings: shows("machines") ? layerSettingsView(s, c, place) : null,
     lines: r.lines.map((l) => ({
       layer: l.layer,
       name: layerName.get(l.layer) ?? l.layer,

@@ -3,12 +3,26 @@ import { BALANCE, t } from "../content";
 import type { Content, MachineDef, Placement } from "../content";
 import { bulkQuote, canPlace, mergeQuote, ownedCount, type BuyAmount } from "../core/actions";
 import { unlockedLayers } from "../core/dig";
+import {
+  canConfigure,
+  MAX_SLOTS,
+  MODULE_KINDS,
+  nextSlotCost,
+  settingOf,
+  withModule,
+} from "../core/layer-settings";
 import { tierCountsAt } from "../core/machine-index";
 import { formatCount, formatJa } from "../core/numbers";
-import { machineGain, mergeGain, type GainReason, type PurchaseGain } from "../core/purchase-gain";
+import {
+  machineGain,
+  mergeGain,
+  settingGain,
+  type GainReason,
+  type PurchaseGain,
+} from "../core/purchase-gain";
 import { ratesFor } from "../core/rates";
 import type { MergeTier } from "../core/tier";
-import type { GameState } from "../core/types";
+import type { GameState, ModuleKind } from "../core/types";
 
 /** 「あと◯」を出すのはこの時間まで（これより長いのは、待っても買えないのと同じ）。 */
 const WAIT_MAX_SEC = 1000 * 3600;
@@ -124,26 +138,28 @@ function reasonText(r: GainReason, c: Content): string {
 
 /**
  * 買うと何が増えるかの一行。出すものが無ければ undefined。verb が "merge" なら「まとめると +◯/秒」
- * （まとめても生産は減らないので、減るときの文は買うときのまま）。
+ * （まとめても生産は減らないので、減るときの文は買うときのまま）。"set" なら層の設定を変えたとき
+ * （オーバークロック・モジュール）で、動詞を付けずに「+◯/秒」「−◯/秒」。
  */
 export function gainEffect(
   g: PurchaseGain,
   c: Content,
-  verb: "buy" | "merge" = "buy",
+  verb: "buy" | "merge" | "set" = "buy",
 ): RowEffect | undefined {
   if (g.money > 0) {
     const rate = formatGain(g.money);
-    const key = verb === "merge" ? "ui.gain.merge" : "ui.gain";
+    const key = verb === "merge" ? "ui.gain.merge" : verb === "set" ? "ui.gain.set" : "ui.gain";
     return g.power > 0
       ? { text: t(`${key}.powerMoney`, { n: formatCount(g.power), rate }), tone: "up" }
       : { text: t(`${key}.money`, { rate }), tone: "up" };
   }
   if (g.money < 0) {
     const rate = formatGain(-g.money);
+    const key = verb === "set" ? "ui.gain.set" : "ui.gain";
     return {
       text: g.reason
-        ? t("ui.gain.lossWhy", { rate, why: reasonText(g.reason, c) })
-        : t("ui.gain.loss", { rate }),
+        ? t(`${key}.lossWhy`, { rate, why: reasonText(g.reason, c) })
+        : t(`${key}.loss`, { rate }),
       tone: "down",
     };
   }
@@ -264,5 +280,100 @@ export function machineRow(
     ...(effect ? { effect } : {}),
     ...(wait ? { wait } : {}),
     ...(merges.length > 0 ? { merges } : {}),
+  };
+}
+
+/** モジュールの枠の1つの選択肢（null は「空き」：外す）。 */
+export interface ModuleChoice {
+  kind: ModuleKind | null;
+  /** 「速度」「空き」 */
+  name: string;
+  /** 「電動の機械が速さ×1.5・電力×1.7」（空きには無い）。 */
+  desc?: string;
+  /** いまはまっている（空きなら、枠が空いている）。 */
+  selected: boolean;
+  /** これに変えると何が増えるか（いまのものには無い）。 */
+  effect?: RowEffect;
+}
+export interface SlotView {
+  index: number;
+  /** 「枠1」 */
+  label: string;
+  /** いまはまっているモジュール（空きなら null）。 */
+  module: ModuleKind | null;
+  choices: ModuleChoice[];
+}
+/** 「機械」タブの置く層の設定（オーバークロック・モジュールの枠）。 */
+export interface LayerSettingsView {
+  layer: string;
+  /** 「岩盤の設定」（まとまりの読み上げ）。 */
+  label: string;
+  overclock: {
+    on: boolean;
+    /** 入れる（切る）と何が増えるか（減るか）。 */
+    effect?: RowEffect;
+  };
+  slots: SlotView[];
+  /** 枠を増やすボタン（もう2つなら無い）。 */
+  buySlot?: {
+    costText: string;
+    affordable: boolean;
+    ariaLabel: string;
+    /** 払えないとき「あと12秒」。 */
+    wait?: string;
+  };
+}
+
+/**
+ * 置く層 layer の設定のまとまり。深さが足りない（50m より上）・層ではない（地上など）なら null。
+ * オーバークロックのスイッチとモジュールの選択肢には、変えると何が増えるか（減るか）を付ける。
+ */
+export function layerSettingsView(
+  s: GameState,
+  c: Content,
+  layer: string,
+): LayerSettingsView | null {
+  if (!canConfigure(s, c, layer)) return null;
+  const def = c.layers.find((l) => l.id === layer)!;
+  const name = t(def.nameKey);
+  const cur = settingOf(s, layer);
+  const set = (next: Parameters<typeof settingGain>[3]) =>
+    gainEffect(settingGain(s, c, layer, next), c, "set");
+  const ocEffect = set({ ...cur, overclock: !cur.overclock });
+  const slots: SlotView[] = [];
+  for (let i = 0; i < Math.min(cur.slots, MAX_SLOTS); i++) {
+    const module = cur.modules[i] ?? null;
+    const choices: ModuleChoice[] = [null, ...MODULE_KINDS].map((kind) => {
+      const next = withModule(cur, i, kind);
+      const effect = next ? set(next) : undefined;
+      return {
+        kind,
+        name: kind === null ? t("ui.layer.slotEmpty") : t(`module.${kind}.name`),
+        ...(kind !== null ? { desc: t(`module.${kind}.desc`) } : {}),
+        selected: module === kind,
+        ...(effect && module !== kind ? { effect } : {}),
+      };
+    });
+    slots.push({ index: i, label: t("ui.layer.slot", { n: i + 1 }), module, choices });
+  }
+  const cost = nextSlotCost(s, c, layer);
+  let buySlot: LayerSettingsView["buySlot"];
+  if (cost !== null) {
+    const costText = t("ui.moneyValue", { n: formatCount(cost) });
+    const affordable = s.money >= cost;
+    const wait = affordable ? undefined : waitText(cost, s.money, ratesFor(s, c).moneyPerSec);
+    buySlot = {
+      costText,
+      affordable,
+      ariaLabel: t("ui.layer.slotBuyAria", { layer: name, cost: costText }),
+      ...(wait ? { wait } : {}),
+    };
+  }
+  return {
+    layer,
+    label: t("ui.layer.aria", { layer: name }),
+    overclock: { on: cur.overclock, ...(ocEffect ? { effect: ocEffect } : {}) },
+    slots,
+    ...(buySlot ? { buySlot } : {}),
   };
 }

@@ -142,9 +142,29 @@ export function buySlot(s: GameState, c: Content, layer: string): boolean {
 }
 
 /**
- * 層 layer の枠 index にモジュール kind をはめる（null なら外す。無料）。買っていない枠には
- * はめられない。空いた枠にはめると、詰めて並べる（modules の後ろに足す）。変わったら true。
+ * 設定 cur の枠 index にモジュール kind をはめた（null なら外した）設定。買っていない枠・変わらないときは null。
+ * 空いた枠にはめると、詰めて並べる（modules の後ろに足す）。外すと後ろの枠が詰まる。
  */
+export function withModule(
+  cur: Readonly<LayerSetting>,
+  index: number,
+  kind: ModuleKind | null,
+): LayerSetting | null {
+  if (!Number.isInteger(index) || index < 0 || index >= cur.slots) return null;
+  if (kind !== null && !MODULE_KINDS.includes(kind)) return null;
+  const modules = [...cur.modules];
+  if (index < modules.length) {
+    if (modules[index] === kind) return null;
+    if (kind === null) modules.splice(index, 1);
+    else modules[index] = kind;
+  } else {
+    if (kind === null) return null;
+    modules.push(kind);
+  }
+  return { ...cur, modules };
+}
+
+/** 層 layer の枠 index にモジュール kind をはめる（null なら外す。無料）。買っていない枠にははめられない。変わったら true。 */
 export function setModule(
   s: GameState,
   c: Content,
@@ -153,18 +173,8 @@ export function setModule(
   kind: ModuleKind | null,
 ): boolean {
   if (!canConfigure(s, c, layer)) return false;
-  const cur = settingOf(s, layer);
-  if (!Number.isInteger(index) || index < 0 || index >= cur.slots) return false;
-  if (kind !== null && !MODULE_KINDS.includes(kind)) return false;
-  const modules = [...cur.modules];
-  if (index < modules.length) {
-    if (modules[index] === kind) return false;
-    if (kind === null) modules.splice(index, 1);
-    else modules[index] = kind;
-  } else {
-    if (kind === null) return false;
-    modules.push(kind);
-  }
-  put(s, layer, { ...cur, modules });
+  const next = withModule(settingOf(s, layer), index, kind);
+  if (!next) return false;
+  put(s, layer, next);
   return true;
 }
