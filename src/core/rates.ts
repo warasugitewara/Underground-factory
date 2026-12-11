@@ -8,7 +8,8 @@ import {
   type NodeStage,
   type ProductionGraph,
 } from "./graph";
-import { machineIndex, type MachineIndex } from "./machine-index";
+import { machineIndex, type MachineIndex, type TierCounts } from "./machine-index";
+import { tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import type { GameState } from "./types";
 
 export interface LayerLine {
@@ -59,29 +60,58 @@ function reachedLayers(s: GameState, c: Content): LayerDef[] {
 
 type Effects = ReturnType<typeof collectEffects>;
 
-/** 買ったつもりで足す機械（種類 type を置き場 layer に n 台）。 */
+/**
+ * 買ったつもりで足す機械（種類 type を置き場 layer に n 台）。merge があれば、そのうえ同じ置き場の
+ * 機械を count 組まとめたつもりにする（tier 2：ティア1の10台 → 改良型、tier 3：改良型10台 → 上位型）。
+ * まとめても台数分は変わらないので、まとめるだけなら n は 0。
+ */
 export interface ExtraMachines {
   type: string;
   layer: string;
   n: number;
+  merge?: { tier: MergeTier; count: number };
 }
+
+type Counts = Pick<MachineIndex, "byType" | "totals" | "tiered">;
 
 /**
  * 台数の索引に extra を足した写し（索引そのものは変えない）。写すのは種類の一覧と、その種類の
  * 置き場の一覧だけ。本当に買ったときの索引と同じ順に並ぶので、足し算の順も同じになる。
  */
-function withExtra(
-  idx: MachineIndex,
-  extra: ExtraMachines,
-): Pick<MachineIndex, "byType" | "totals"> {
+function withExtra(idx: MachineIndex, extra: ExtraMachines): Counts {
   const byLayer = new Map(idx.byType.get(extra.type) ?? []);
   byLayer.set(extra.layer, (byLayer.get(extra.layer) ?? 0) + extra.n);
   const byType = new Map(idx.byType);
   byType.set(extra.type, byLayer);
   const totals = new Map(idx.totals);
   totals.set(extra.type, (totals.get(extra.type) ?? 0) + extra.n);
-  return { byType, totals };
+  let tiered = idx.tiered;
+  if (extra.merge && extra.merge.count > 0) {
+    const { tier, count } = extra.merge;
+    const tl = new Map(idx.tiered.get(extra.type) ?? []);
+    const [t2, t3] = tl.get(extra.layer) ?? [0, 0];
+    tl.set(
+      extra.layer,
+      tier === 2 ? [t2 + count, t3] : [t2 - BALANCE.tierSize * count, t3 + count],
+    );
+    const copy = new Map(idx.tiered);
+    copy.set(extra.type, tl);
+    tiered = copy;
+  }
+  return { byType, totals, tiered };
 }
+
+/** 生産・電力を、ティア1の何台分として数えるか（台数分 n に、改良型・上位型の上乗せを足す）。 */
+const OUT_EXTRA: readonly [number, number] = [
+  tierOutput(2) - tierUnits(2),
+  tierOutput(3) - tierUnits(3),
+];
+const POW_EXTRA: readonly [number, number] = [
+  tierPower(2) - tierUnits(2),
+  tierPower(3) - tierUnits(3),
+];
+const weighted = (n: number, t: TierCounts | undefined, w: readonly [number, number]) =>
+  t ? n + t[0] * w[0] + t[1] * w[1] : n;
 
 export interface Scan {
   gen: number;
@@ -95,7 +125,8 @@ export interface Scan {
 
 /**
  * 電力・工程ごとの処理能力・掘削力をまとめる。機械を1台ずつなめず、種類×置き場の台数の索引
- * （machineIndex）から「台数 × 1台分」で足す（機械が数千台でも軽く済むように）。
+ * （machineIndex）から「台数分 × 1台分」で足す（機械が数千台でも軽く済むように）。まとめた機械
+ * （改良型・上位型）は、生産をティアごとに ×tierOutputBonus、電力を ×tierPowerMul で数える。
  * まず電力の効率を決め（forcedEfficiency があればそれを使う）、次に効率込みの能力を足す。
  * 足す順が1台ずつのときと違うので、結果は最後の桁でずれることがある。テスト用にも公開する。
  */
@@ -114,8 +145,18 @@ export function scanMachines(
   for (const [type, n] of idx.totals) {
     const d = defs.get(type);
     if (!d) continue;
-    if (d.stage === "power") gen += n * (d.output * mult(eff, { kind: "machine", id: d.id }));
-    use += n * (d.powerUse * puMult);
+    // まとめた機械は生産 ×1.2・電力 ×0.8（ティアごと）。まとめた機械が無ければ台数分のまま
+    let outN = n;
+    let powN = n;
+    const tl = idx.tiered.get(type);
+    if (tl) {
+      for (const t of tl.values()) {
+        outN = weighted(outN, t, OUT_EXTRA);
+        powN = weighted(powN, t, POW_EXTRA);
+      }
+    }
+    if (d.stage === "power") gen += outN * (d.output * mult(eff, { kind: "machine", id: d.id }));
+    use += powN * (d.powerUse * puMult);
   }
   const efficiency = forcedEfficiency ?? (use <= gen ? 1 : gen / use);
 
@@ -129,7 +170,9 @@ export function scanMachines(
       mult(eff, { kind: "machine", id: d.id }) *
       mult(eff, { kind: "stage", stage: d.stage }) *
       (d.powerUse > 0 ? efficiency : 1);
-    for (const [layer, n] of byLayer) {
+    const tl = idx.tiered.get(type);
+    for (const [layer, units] of byLayer) {
+      const n = weighted(units, tl?.get(layer), OUT_EXTRA);
       if (d.stage === "dig") {
         dig += n * unit;
         continue;

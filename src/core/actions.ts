@@ -1,8 +1,10 @@
 import type { Content, MachineDef } from "../content";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
-import { countOf, stageCountAt } from "./machine-index";
+import { BALANCE } from "../content/balance";
+import { countOf, stageCountAt, tierCountsAt } from "./machine-index";
 import { computeRates } from "./rates";
-import type { GameState } from "./types";
+import { tierOf, type MergeTier } from "./tier";
+import type { GameState, MachineInstance } from "./types";
 
 export interface ClickResult {
   money: number;
@@ -26,7 +28,10 @@ export function machineCost(def: MachineDef, owned: number, costMul = 1): number
   return Math.floor(def.baseCost * costMul * def.costGrowth ** owned);
 }
 
-/** 種類 type の所持数。layer を渡すとその層（または 'surface' / 'frontier'）に置いた分だけ。 */
+/**
+ * 種類 type の所持数（台数分：改良型は10台、上位型は100台と数える）。layer を渡すとその層
+ * （または 'surface' / 'frontier'）に置いた分だけ。
+ */
 export function ownedCount(s: GameState, type: string, layer?: string): number {
   return countOf(s, type, layer);
 }
@@ -133,6 +138,118 @@ export function buyMachines(
   let bought = 0;
   while (bought < n && buyMachine(s, c, type, layer)) bought++;
   return bought;
+}
+
+/** 層（または地上・最前線）の置き場：層に置く機械は layer、それ以外は機械の置き場。 */
+const placeOf = (def: MachineDef, layer: string) =>
+  def.placement === "layer" ? layer : def.placement;
+
+/**
+ * 置き場 layer の type を、tier にまとめられる組の数（tier 2：ティア1の10台ずつ、tier 3：改良型10台ずつ）。
+ * 猫の機械はまとめない。機械の一覧はなめない（索引から数える）。
+ */
+export function mergeGroups(
+  s: GameState,
+  c: Content,
+  type: string,
+  layer: string,
+  tier: MergeTier,
+): number {
+  const def = c.machines.find((m) => m.id === type);
+  if (!def || def.stage === "cat") return 0;
+  const counts = tierCountsAt(s, type, placeOf(def, layer));
+  return Math.floor(counts[tier - 2]! / BALANCE.tierSize);
+}
+
+/**
+ * 1組まとめる値段：その置き場で次の1台の値段（台数分で決まる。まとめても安くならない）の
+ * tierMergeCost 倍（改良型 2倍、上位型 20倍）。まとめても台数分は変わらないので、何組まとめても1組の値段は同じ。
+ */
+export function mergeCost(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  layer: string,
+  tier: MergeTier,
+): number {
+  return BALANCE.tierMergeCost[tier] * machinePrice(s, c, def, placeOf(def, layer));
+}
+
+export interface MergeQuote {
+  /** まとめる組の数（まとめられる組が無いときや、1組も払えないときは 1）。 */
+  count: number;
+  /** count 組の合計の値段。 */
+  total: number;
+  /** count 組、まとめられる組があって、いまのお金で払えるか。 */
+  affordable: boolean;
+  /** いまの置き場でまとめられる組の数。 */
+  groups: number;
+}
+
+/**
+ * def の機械を置き場 layer で tier に amount 組まとめるときの見積もり。組の数は、まとめられる組の数と
+ * 払えるお金で減らす（×10 で3組しか無ければ3組、2組分のお金しかなければ2組）。1組も払えなければ
+ * 1組の値段を払えないものとして返す。
+ */
+export function mergeQuote(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  layer: string,
+  tier: MergeTier,
+  amount: BuyAmount,
+): MergeQuote {
+  const groups = mergeGroups(s, c, def.id, layer, tier);
+  const cost = mergeCost(s, c, def, layer, tier);
+  const want = Math.min(groups, amount === "max" ? MAX_BULK : amount);
+  let n = cost > 0 ? Math.min(want, Math.floor(s.money / cost)) : want;
+  while (n > 0 && !(s.money >= n * cost)) n--;
+  if (n >= 1) return { count: n, total: n * cost, affordable: true, groups };
+  return { count: 1, total: cost, affordable: false, groups };
+}
+
+/**
+ * 置き場 layer の type を tier に n 組まとめる（1つの操作）。n 組まとめられて払えるときだけまとめ、
+ * まとめた組の数を返す（できないときは 0 で、何も変えない）。まとめるのはそのティアの機械のうち slot の
+ * 小さいものから10台ずつ。まとめた機械は組のいちばん小さい slot を持ち、新しい id をもらう。
+ * 機械の一覧は新しい配列に差し替える（台数の索引は作り直される：machineIndex）。
+ */
+export function mergeMachines(
+  s: GameState,
+  c: Content,
+  type: string,
+  layer: string,
+  tier: MergeTier,
+  n: number,
+): number {
+  if (!Number.isInteger(n) || n < 1 || n > MAX_BULK) return 0;
+  const def = c.machines.find((m) => m.id === type);
+  if (!def || def.stage === "cat" || (tier !== 2 && tier !== 3)) return 0;
+  const place = placeOf(def, layer);
+  if (mergeGroups(s, c, type, place, tier) < n) return 0;
+  const total = n * mergeCost(s, c, def, place, tier);
+  if (!(s.money >= total)) return 0;
+  const from = tier - 1;
+  const size = BALANCE.tierSize;
+  const parts = s.machines
+    .filter((m) => m.type === type && m.layer === place && tierOf(m) === from)
+    .sort((a, b) => a.slot - b.slot || a.id - b.id)
+    .slice(0, n * size);
+  const gone = new Set(parts);
+  const merged: MachineInstance[] = [];
+  for (let g = 0; g < n; g++) {
+    const group = parts.slice(g * size, (g + 1) * size);
+    merged.push({
+      id: s.nextMachineId++,
+      type,
+      layer: place,
+      slot: Math.min(...group.map((m) => m.slot)),
+      tier,
+    });
+  }
+  s.money -= total;
+  s.machines = [...s.machines.filter((m) => !gone.has(m)), ...merged];
+  return n;
 }
 
 export function buyUpgrade(s: GameState, c: Content, id: string): boolean {

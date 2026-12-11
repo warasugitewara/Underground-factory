@@ -1,4 +1,5 @@
 import { comboCount } from "../core/combo";
+import { unitTotal } from "../core/machine-index";
 import type { GameState } from "../core/types";
 import type { AchievementDef, AchievementUnit } from "./types";
 
@@ -25,7 +26,8 @@ function once(id: string, check: (s: GameState) => boolean): AchievementDef {
 
 const earned = (s: GameState) => s.earnedAllTime;
 const depth = (s: GameState) => s.depth;
-const machines = (s: GameState) => s.machines.length;
+// 台数分（改良型は10台、上位型は100台と数える。まとめても減らない）
+const machines = (s: GameState) => unitTotal(s);
 const clicks = (s: GameState) => s.stats.clicks;
 const blueprints = (s: GameState) => s.blueprints.total;
 const fevers = (s: GameState) => s.stats.feversClaimed;

@@ -24,6 +24,15 @@ export const BALANCE = {
   specialMinMachines: 10,
   /** 時間つきのフィーバーをつかまえたとき、次の鉱脈が早まる確率。 */
   feverComboChance: 0.25,
+  /**
+   * 機械のティア（I2）：同じ種類・同じ層の機械を tierSize 台まとめると1つ上のティア（10台分・100台分）。
+   * まとめた機械の生産は1ティアごとに ×tierOutputBonus、電力は ×tierPowerMul。まとめる値段は、その層で
+   * 次の1台の値段の tierMergeCost 倍（改良型 2倍、上位型 20倍）。
+   */
+  tierSize: 10,
+  tierOutputBonus: 1.2,
+  tierPowerMul: 0.8,
+  tierMergeCost: { 2: 2, 3: 20 },
   offlineCapHours: 8,
   blueprintDivisor: 5e12,
   /** 実績1つごとの全体の生産の上乗せ（0.01 = +1%）。 */

@@ -7,6 +7,7 @@ import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
 import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
+import type { MergeTier } from "./tier";
 import { tick } from "./tick";
 import type { FeverClaim, FeverViewHint, GameState, Rng } from "./types";
 
@@ -127,6 +128,13 @@ export class Game {
     const bought = actions.buyMachines(this.state, this.content, type, layer, n);
     this.mutate(bought > 0);
     return bought;
+  }
+
+  /** 置き場 layer の type を tier に n 組まとめる（まとめられて払えるときだけ全部）。まとめた組の数を返す。 */
+  mergeMachines(type: string, layer: string, tier: MergeTier, n: number): number {
+    const merged = actions.mergeMachines(this.state, this.content, type, layer, tier, n);
+    this.mutate(merged > 0);
+    return merged;
   }
 
   buyUpgrade(id: string): boolean {

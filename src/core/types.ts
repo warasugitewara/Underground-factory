@@ -8,6 +8,11 @@ export interface MachineInstance {
   type: string;
   layer: string;
   slot: number;
+  /**
+   * 機械のティア（I2）。無い = 1（ふつうの機械）、2 = 改良型（10台分）、3 = 上位型（100台分）。
+   * あとで足した欄なので省ける（古いセーブ・古いページはこの欄を知らないまま、そのまま通す）。
+   */
+  tier?: 2 | 3;
 } // layer: 層id または 'surface' | 'frontier'
 export interface ActiveFever {
   kind: FeverKind;
