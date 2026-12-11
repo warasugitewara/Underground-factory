@@ -1,5 +1,6 @@
 import type { Content, MachineDef, Stage } from "../content/types";
 import { machineIndex } from "../core/machine-index";
+import { unitsOf } from "../core/tier";
 import type { GameState, MachineInstance } from "../core/types";
 
 /**
@@ -156,8 +157,13 @@ interface PlacedGroup {
   stage: string;
   /** 最前線ならグリッドの位置は深さで決まる（null）。 */
   grid: Grid | null;
-  /** グループの全台数（並べきれない分も含む）。 */
+  /** グループの機械の数（並べきれない分も含む。まとめた機械も1つ）。 */
   n: number;
+  /**
+   * 並べきれない機械の台数分（改良型は10台、上位型は100台と数える）。あふれの「+◯」に出す
+   * （遊ぶ人は機械の台数として読むので、描かない改良型1つは10台）。
+   */
+  hidden: number;
   /** 最前線：並べる機械の id（グリッドの順）。 */
   ids: number[];
 }
@@ -213,14 +219,14 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
     const key = `${m.layer}\u0000${def.stage}`;
     let g = groups.get(key);
     if (!g) {
-      g = { layer: m.layer, stage: def.stage, grid, n: 0, ids: [] };
+      g = { layer: m.layer, stage: def.stage, grid, n: 0, hidden: 0, ids: [] };
       groups.set(key, g);
     }
     const size = grid ?? FRONTIER_GRID;
     if (g.n < size.cols * size.rows) {
       if (grid) fixed.set(m.id, slotRect(grid, g.n));
       else g.ids.push(m.id);
-    }
+    } else g.hidden += unitsOf(m);
     g.n++;
   }
   return { fixed, groups: [...groups.values()] };
@@ -283,7 +289,7 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
     overflow.push({
       layer: g.layer,
       stage: g.stage,
-      count: g.n - cap,
+      count: g.hidden,
       at: {
         x: grid.x,
         // 上へ積むグリッド（地上）は最上段のさらに上、それ以外はグリッドの下

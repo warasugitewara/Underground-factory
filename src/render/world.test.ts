@@ -38,6 +38,26 @@ describe("world layout", () => {
     expect(depthToY(CONTENT.layers[0]!.endDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
     expect(depthToY(CONTENT.layers[1]!.startDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
   });
+  it("the overflow label counts units: a hidden 改良型 counts 10, a 上位型 100", () => {
+    const L = CONTENT.layers[0]!.id;
+    const cap = ZONES.mine.cols * ROWS;
+    const s = withMachines(Array.from({ length: cap + 2 }, () => ["drill", L] as [string, string]));
+    s.machines.forEach((m, i) => (m.slot = i));
+    s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 2, tier: 2 });
+    s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 3, tier: 3 });
+    const lay = layoutWorld(s, CONTENT);
+    expect(lay.slots.size).toBe(cap);
+    expect(lay.overflow).toHaveLength(1);
+    expect(lay.overflow[0]).toMatchObject({ layer: L, stage: "mine", count: 2 + 10 + 100 });
+    // 描いている改良型は数えない（並べきれない分だけ）
+    const front = withMachines([]);
+    front.machines.push({ id: 1, type: "drill", layer: L, slot: 0, tier: 2 });
+    for (let i = 0; i < cap; i++) {
+      front.machines.push({ id: i + 2, type: "drill", layer: L, slot: i + 1 });
+    }
+    expect(layoutWorld(front, CONTENT).overflow[0]).toMatchObject({ count: 1 });
+  });
+
   it("machines get stable slots per layer and stage; overflow beyond the zone's grid", () => {
     const L = CONTENT.layers[0]!.id;
     const a = layoutWorld(withMachines([["drill", L]]), CONTENT);
