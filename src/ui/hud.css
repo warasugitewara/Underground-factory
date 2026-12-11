@@ -505,6 +505,28 @@
   font-size: 11px;
   line-height: 1.1;
 }
+/* 買うと何が増えるか（増えないならそのわけ）：説明の下に小さく1行 */
+.hud-row .effect {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--sub);
+}
+.hud-row .effect.up {
+  color: var(--amber-soft);
+}
+.hud-row .effect.down {
+  color: var(--warn);
+}
+.hud-row .effect.info {
+  color: var(--teal-soft);
+}
+/* 買えないボタンの値段の下に「あと12秒」 */
+.hud-row .price .wait {
+  display: block;
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1.1;
+}
 /* ほかの層専用の機械：買えない（置く層を切り替えるボタンだけ） */
 .hud-row.away .name {
   color: var(--sub);

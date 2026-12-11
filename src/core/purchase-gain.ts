@@ -25,7 +25,7 @@ export type GainReason =
   | { kind: "other" };
 
 export interface PurchaseGain {
-  /** お金/秒の増え方（電力が足りなくなると負にもなる）。 */
+  /** お金/秒の増え方（電力が足りなくなると負にもなる）。計算の誤差の範囲なら 0。 */
   money: number;
   /** 掘る速さ（m/秒）の増え方。 */
   meters: number;
@@ -55,14 +55,15 @@ function cached(s: GameState, c: Content, key: string, f: (base: Rates) => Purch
   return g;
 }
 
-/** お金の増え方がほとんど 0（計算の誤差の範囲）か、負か。 */
-function noMoney(money: number, base: Rates): boolean {
-  return money <= 1e-12 * Math.max(1, Math.abs(base.moneyPerSec));
+/** お金の増え方。計算の誤差の範囲（いまのお金/秒の 1e-12 まで）は 0 にする。 */
+function moneyDiff(base: Rates, after: Rates): number {
+  const d = after.moneyPerSec - base.moneyPerSec;
+  return Math.abs(d) <= 1e-12 * Math.max(1, base.moneyPerSec) ? 0 : d;
 }
 
 function diff(base: Rates, after: Rates): Omit<PurchaseGain, "reason"> {
   return {
-    money: after.moneyPerSec - base.moneyPerSec,
+    money: moneyDiff(base, after),
     meters: after.digMetersPerSec - base.digMetersPerSec,
     power: after.powerGen - base.powerGen,
     click: after.clickMoney - base.clickMoney,
@@ -122,7 +123,7 @@ export function machineGain(
     const after = ratesAfterBuying(s, c, { type: def.id, layer, n });
     const d = diff(base, after);
     let reason: GainReason | null = null;
-    if (noMoney(d.money, base)) {
+    if (d.money <= 0) {
       reason =
         def.powerUse > 0 && after.powerEfficiency < 1
           ? { kind: "power" }
@@ -153,7 +154,7 @@ export function upgradeGain(s: GameState, c: Content, id: string): PurchaseGain 
     const after = computeRates({ ...s, upgrades: [...s.upgrades, id] }, c);
     const d = diff(base, after);
     let reason: GainReason | null = null;
-    if (noMoney(d.money, base) && !(d.click > 0)) {
+    if (d.money <= 0 && !(d.click > 0)) {
       const t = u.effects[0]?.target;
       const stage = t ? targetStage(t, c) : null;
       if (stage === "global") reason = { kind: "other" };

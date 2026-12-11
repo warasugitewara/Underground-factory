@@ -27,7 +27,8 @@ import { slotIsAhead } from "../save/storage";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { logFirstErrorPerStage } from "../loop";
-import { machineRow, type HomeInfo } from "./shop-rows";
+import { upgradeGain } from "../core/purchase-gain";
+import { gainEffect, machineRow, waitText, type HomeInfo, type RowEffect } from "./shop-rows";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
 const LOCKED_PREVIEW = 3;
@@ -70,6 +71,10 @@ export interface ShopRow {
   amountText?: string;
   /** 機械：その層にしか置けない（置く層が別なら買えない）。 */
   home?: HomeInfo;
+  /** 機械・効果：買うと何が増えるか（増えないならそのわけ）。 */
+  effect?: RowEffect;
+  /** 機械・効果：買えないとき、いまの収入で買えるまでの時間「あと12秒」。 */
+  wait?: string;
 }
 export interface LockedRow {
   id: string;
@@ -299,13 +304,19 @@ export function buildView(
     : c.upgrades
         .filter((u) => !s.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
         .sort((a, b) => a.cost - b.cost)
-        .map((u) => ({
-          id: u.id,
-          name: t(u.nameKey),
-          desc: t(u.descKey),
-          costText: money(u.cost),
-          affordable: s.money >= u.cost,
-        }));
+        .map((u) => {
+          const effect = gainEffect(upgradeGain(s, c, u.id));
+          const wait = waitText(u.cost, s.money, r.moneyPerSec);
+          return {
+            id: u.id,
+            name: t(u.nameKey),
+            desc: t(u.descKey),
+            costText: money(u.cost),
+            affordable: s.money >= u.cost,
+            ...(effect ? { effect } : {}),
+            ...(wait ? { wait } : {}),
+          };
+        });
 
   const catUpgrades: ShopRow[] = !shows("cat")
     ? []

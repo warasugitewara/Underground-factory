@@ -170,6 +170,29 @@ describe("buildView", () => {
     expect(new Set(v.chips.map((c) => c.key)).size).toBe(v.chips.length);
   });
 
+  it("shows on each one-off upgrade what it adds now, and how long until it can be bought", () => {
+    const g = game((s) => {
+      s.cat.mood = 0;
+      const put = (type: string, layer: string, n: number) => {
+        for (let i = 0; i < n; i++)
+          s.machines.push({ id: s.nextMachineId++, type, layer, slot: i });
+      };
+      put("drill", "topsoil", 1);
+      put("belt", "topsoil", 2);
+      put("ship-depot", "surface", 1); // 1 G/秒、採掘がボトルネック
+      s.money = 40;
+    });
+    const v = buildView(g, null, 1, "effects");
+    const drill = v.upgrades.find((u) => u.id === "drill-1")!;
+    expect(drill.effect).toEqual({ text: "買うと +1.00/秒", tone: "up" });
+    expect(drill.wait).toBe("あと1分"); // 100 G まで 60 G、1 G/秒
+    const belt = v.upgrades.find((u) => u.id === "belt-1")!;
+    expect(belt.effect).toEqual({ text: "今は採掘がボトルネック", tone: "flat" });
+    // 買える行には「あと」は無い
+    g.state.money = 1e9;
+    expect(buildView(g, null, 1, "effects").upgrades.every((u) => u.wait === undefined)).toBe(true);
+  });
+
   it("multiplies effects on the same target into one chip", () => {
     const drillUps = CONTENT.upgrades.filter((u) =>
       u.effects.some((e) => e.target.kind === "machine" && e.target.id === "drill"),

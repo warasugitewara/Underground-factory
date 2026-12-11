@@ -3,8 +3,20 @@ import { t } from "../content";
 import type { Content, MachineDef, Placement } from "../content";
 import { bulkQuote, canPlace, ownedCount, type BuyAmount } from "../core/actions";
 import { unlockedLayers } from "../core/dig";
-import { formatCount } from "../core/numbers";
+import { formatCount, formatJa } from "../core/numbers";
+import { machineGain, type GainReason, type PurchaseGain } from "../core/purchase-gain";
+import { ratesFor } from "../core/rates";
 import type { GameState } from "../core/types";
+
+/** 「あと◯」を出すのはこの時間まで（これより長いのは、待っても買えないのと同じ）。 */
+const WAIT_MAX_SEC = 1000 * 3600;
+
+/** 行の小さな2行目（買うと何が増えるか、増えないならそのわけ）。 */
+export interface RowEffect {
+  text: string;
+  /** up：お金が増える、down：減る、info：深さ・電力、flat：増えない（わけ）。 */
+  tone: "up" | "down" | "info" | "flat";
+}
 
 /** その層にしか置けない機械（MachineDef.homeLayer）の案内。 */
 export interface HomeInfo {
@@ -37,6 +49,63 @@ export interface MachineRow {
   /** まとめ買いの台数「×37」（1台ずつのときと、最大で1台も買えないときは無し）。 */
   amountText?: string;
   home?: HomeInfo;
+  /** buyCount 台買うと何が増えるか（ほかの層専用の機械と猫の機械には無い）。 */
+  effect?: RowEffect;
+  /** 買えないとき、いまのお金/秒で買えるまでの時間「あと12秒」（収入が無い・長すぎるときは無し）。 */
+  wait?: string;
+}
+
+/** 小さな値も 0 にならないように（0.005 m/秒など）。0.01 以上は formatJa。 */
+function formatGain(n: number): string {
+  if (n >= 0.01) return formatJa(n);
+  if (!(n > 0)) return "0";
+  return n.toFixed(Math.min(10, Math.ceil(-Math.log10(n))));
+}
+
+function reasonText(r: GainReason): string {
+  if (r.kind === "bottleneck") {
+    return t("ui.gain.why.bottleneck", { stage: t(`stage.${r.stage}`) });
+  }
+  return t(`ui.gain.why.${r.kind}`);
+}
+
+/** 買うと何が増えるかの一行。出すものが無ければ undefined。 */
+export function gainEffect(g: PurchaseGain): RowEffect | undefined {
+  if (g.money > 0) {
+    const rate = formatGain(g.money);
+    return g.power > 0
+      ? { text: t("ui.gain.powerMoney", { n: formatCount(g.power), rate }), tone: "up" }
+      : { text: t("ui.gain.money", { rate }), tone: "up" };
+  }
+  if (g.money < 0) {
+    const rate = formatGain(-g.money);
+    return {
+      text: g.reason
+        ? t("ui.gain.lossWhy", { rate, why: reasonText(g.reason) })
+        : t("ui.gain.loss", { rate }),
+      tone: "down",
+    };
+  }
+  if (g.meters > 0) return { text: t("ui.gain.dig", { m: formatGain(g.meters) }), tone: "info" };
+  if (g.power > 0) return { text: t("ui.gain.power", { n: formatCount(g.power) }), tone: "info" };
+  if (g.click > 0) return { text: t("ui.gain.click", { n: formatGain(g.click) }), tone: "up" };
+  if (g.reason) return { text: reasonText(g.reason), tone: "flat" };
+  return undefined;
+}
+
+/**
+ * いまのお金 money と収入 perSec で、cost が払えるまでの時間「あと12秒」「あと5分」「あと3時間」。
+ * もう払える・収入が無い・長すぎる（WAIT_MAX_SEC より先）なら undefined。
+ */
+export function waitText(cost: number, money: number, perSec: number): string | undefined {
+  if (money >= cost || !(perSec > 0)) return undefined;
+  const sec = (cost - money) / perSec;
+  if (!(sec <= WAIT_MAX_SEC)) return undefined;
+  let time: string;
+  if (sec < 60) time = t("ui.wait.sec", { n: Math.max(1, Math.ceil(sec)) });
+  else if (sec < 3600) time = t("ui.wait.min", { n: Math.ceil(sec / 60) });
+  else time = t("ui.wait.hour", { n: Math.round(sec / 3600) });
+  return t("ui.wait", { time });
 }
 
 function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): HomeInfo | undefined {
@@ -69,16 +138,25 @@ export function machineRow(
   const where = def.placement === "layer" ? place : def.placement;
   const q = bulkQuote(s, c, def, where, amount);
   const bulk = amount !== 1 && (amount !== "max" || q.affordable);
+  const placeable = canPlace(def, where);
+  const effect =
+    placeable && def.stage !== "cat"
+      ? gainEffect(machineGain(s, c, def, where, q.count))
+      : undefined;
+  const wait =
+    placeable && !q.affordable ? waitText(q.total, s.money, ratesFor(s, c).moneyPerSec) : undefined;
   return {
     id: def.id,
     name: t(def.nameKey),
     desc: t(def.descKey),
     count: ownedCount(s, def.id, def.placement === "layer" ? place : undefined),
     costText: t("ui.moneyValue", { n: formatCount(q.total) }),
-    affordable: q.affordable && canPlace(def, where),
+    affordable: q.affordable && placeable,
     placement: def.placement,
     buyCount: q.count,
     ...(bulk ? { amountText: t("ui.bulkCount", { n: q.count }) } : {}),
     ...(def.homeLayer !== undefined ? { home: homeInfo(s, c, def, where) } : {}),
+    ...(effect ? { effect } : {}),
+    ...(wait ? { wait } : {}),
   };
 }
