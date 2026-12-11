@@ -259,7 +259,7 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       tone: "warn",
     });
   }
-  const oc = overclockedLayers(s);
+  const oc = overclockedLayers(s, c);
   if (oc > 0) {
     out.push({ key: "overclock", label: t("ui.chip.overclock", { n: oc }), tone: "teal" });
   }

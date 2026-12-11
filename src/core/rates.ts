@@ -168,7 +168,7 @@ export function scanMachines(
     if (d.stage === "power") gen += outN * (d.output * mult(eff, { kind: "machine", id: d.id }));
     use += powN * (d.powerUse * puMult);
   }
-  const layerMuls = activeLayerMuls(s);
+  const layerMuls = activeLayerMuls(s, c);
   // 層の設定で電力が変わる分を足す（設定の無いときは上と同じ足し算のまま）
   if (layerMuls.size > 0) {
     for (const [type, byLayer] of idx.byType) {
@@ -374,7 +374,7 @@ function ratesKey(s: GameState, c: Content): string {
     fever,
     reached,
     currentLayer(s.depth, c).id,
-    layerSettingsKey(s),
+    layerSettingsKey(s, c),
   ].join("|");
 }
 

@@ -1,7 +1,10 @@
 import { describe, it, expect } from "vite-plus/test";
 import { BALANCE, CONTENT } from "../content";
 import {
+  activeLayerMuls,
   buySlot,
+  layerSettingsKey,
+  overclockedLayers,
   layerSettingsOpen,
   nextSlotCost,
   setModule,
@@ -237,6 +240,28 @@ describe("layer settings and the rest of the game", () => {
     expect(r3).toStrictEqual(computeRates(structuredClone(s), CONTENT));
     expect(setModule(s, CONTENT, "bedrock", 0, "speed")).toBe(true);
     expect(ratesFor(s, CONTENT)).not.toBe(r3);
+  });
+
+  it("only reached content layers count: not unreached layers, not non-layer ids from a crafted save", () => {
+    const s = bedrock();
+    add(s, "smelter", "iron", 5); // 細工したセーブ：まだ着いていない層の機械
+    const before = computeRates(s, CONTENT);
+    const key = layerSettingsKey(s, CONTENT);
+    for (const id of ["iron", "surface", "frontier", "nowhere"]) {
+      set(s, id, { overclock: true, modules: ["speed", "speed"] });
+    }
+    expect(activeLayerMuls(s, CONTENT).size).toBe(0);
+    expect(overclockedLayers(s, CONTENT)).toBe(0);
+    expect(layerSettingsKey(s, CONTENT)).toBe(key);
+    expect(computeRates(s, CONTENT)).toStrictEqual(before);
+    // 着くと効く
+    s.depth = 150;
+    expect([...activeLayerMuls(s, CONTENT).keys()]).toEqual(["iron"]);
+    expect(overclockedLayers(s, CONTENT)).toBe(1);
+    expect(layerSettingsKey(s, CONTENT)).not.toBe(key);
+    set(s, "bedrock", { overclock: true });
+    expect([...activeLayerMuls(s, CONTENT).keys()]).toEqual(["bedrock", "iron"]);
+    expect(overclockedLayers(s, CONTENT)).toBe(2);
   });
 
   it("achievements: overclock-1 and module-1 come right after the merge ones", () => {

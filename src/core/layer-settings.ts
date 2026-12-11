@@ -51,15 +51,34 @@ export function mulsOf(set: Readonly<LayerSetting>): LayerMuls {
 
 const neutral = (m: LayerMuls) => m.out === 1 && m.plainOut === 1 && m.power === 1 && m.value === 1;
 
-/** いま効いている層の倍率（何も変えない層は入れない）。深さが足りないあいだは空（使えない設定は効かない）。 */
-export function activeLayerMuls(s: GameState): Map<string, LayerMuls> {
-  const out = new Map<string, LayerMuls>();
+/**
+ * いま効いている設定のある層（着いた、内容にある層だけ。まだ着いていない層や、細工したセーブの
+ * 層ではない id の設定は効かない）。深さが足りないあいだは無い。層の並びは内容の順。
+ */
+function effectiveSettings(s: GameState, c: Content): [string, Readonly<LayerSetting>][] {
+  const out: [string, Readonly<LayerSetting>][] = [];
   if (!layerSettingsOpen(s)) return out;
-  for (const layer of Object.keys(s.layerSettings)) {
-    const m = mulsOf(s.layerSettings[layer]!);
+  for (const l of c.layers) {
+    if (l.startDepth <= s.depth && Object.hasOwn(s.layerSettings, l.id)) {
+      out.push([l.id, s.layerSettings[l.id]!]);
+    }
+  }
+  return out;
+}
+
+/** いま効いている層の倍率（何も変えない層は入れない）。effectiveSettings の層だけ。 */
+export function activeLayerMuls(s: GameState, c: Content): Map<string, LayerMuls> {
+  const out = new Map<string, LayerMuls>();
+  for (const [layer, set] of effectiveSettings(s, c)) {
+    const m = mulsOf(set);
     if (!neutral(m)) out.set(layer, m);
   }
   return out;
+}
+
+/** 層 layer にいま効いている倍率（効いていなければすべて 1）。機械の説明のカード用。 */
+export function layerMulsAt(s: GameState, c: Content, layer: string): LayerMuls {
+  return activeLayerMuls(s, c).get(layer) ?? mulsOf(NO_SETTING);
 }
 
 /** 層の設定が効く機械か：層に置く機械で、発電機ではない（地上・最前線の機械には効かない）。 */
@@ -68,10 +87,9 @@ export function affectedBySettings(d: MachineDef): boolean {
 }
 
 /** レートの記憶の鍵に入れる、設定の中身（効くものだけ。枠の数はレートに効かないので入れない）。 */
-export function layerSettingsKey(s: GameState): string {
-  if (!layerSettingsOpen(s)) return "";
+export function layerSettingsKey(s: GameState, c: Content): string {
   let key = "";
-  for (const [layer, set] of Object.entries(s.layerSettings)) {
+  for (const [layer, set] of effectiveSettings(s, c)) {
     if (set.overclock || set.modules.length > 0) {
       key += `${layer}:${set.overclock ? 1 : 0}:${set.modules.join("+")},`;
     }
@@ -80,10 +98,9 @@ export function layerSettingsKey(s: GameState): string {
 }
 
 /** オーバークロックしている層の数（効いているものだけ）。 */
-export function overclockedLayers(s: GameState): number {
-  if (!layerSettingsOpen(s)) return 0;
+export function overclockedLayers(s: GameState, c: Content): number {
   let n = 0;
-  for (const set of Object.values(s.layerSettings)) if (set.overclock) n++;
+  for (const [, set] of effectiveSettings(s, c)) if (set.overclock) n++;
   return n;
 }
 
