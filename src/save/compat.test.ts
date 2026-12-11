@@ -303,3 +303,54 @@ describe("stage specials in saves (no version bump)", () => {
     expect(r).toEqual({ ok: true, state: s, savedAt: 7, tab: "t" });
   });
 });
+
+describe("kitten upgrades in saves (no version bump, no new field)", () => {
+  /** 子猫の強化を持っている、実績の多いセーブ。 */
+  function withKittens() {
+    const s = played();
+    s.achievements = CONTENT.achievements.slice(0, 25).map((a) => a.id);
+    s.upgrades.push("kitten-1", "kitten-2", "kitten-3", "kitten-4", "kitten-5");
+    return s;
+  }
+
+  it("the OLD v1 decoder accepts it and keeps the kitten ids", () => {
+    const s = withKittens();
+    const text = encode(s, 5_000, "tab");
+    expect(JSON.parse(text).v).toBe(1);
+    const old = decodeV1(text);
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(old.state.upgrades).toEqual(s.upgrades);
+    expect(old.state.achievements).toEqual(s.achievements);
+  });
+
+  it("the shape check of eb07498 accepts it too, compact or not", () => {
+    const s = withKittens();
+    for (const compact of [false, true]) {
+      const env = JSON.parse(encode(s, 5_000, "tab", { compact }));
+      const data = JSON.parse(env.data);
+      if (compact) {
+        data.machines = s.machines;
+        delete data.machineGroups;
+      }
+      expect(data.upgrades).toEqual(s.upgrades);
+      expect(isGameStateEb07498(data)).toBe(true);
+    }
+  });
+
+  it("reads it back unchanged, plain and compact", () => {
+    const s = withKittens();
+    expect(decode(encode(s, 5_000, "tab"))).toEqual({
+      ok: true,
+      state: s,
+      savedAt: 5_000,
+      tab: "tab",
+    });
+    expect(decode(encode(s, 5_000, "tab", { compact: true }))).toEqual({
+      ok: true,
+      state: s,
+      savedAt: 5_000,
+      tab: "tab",
+    });
+  });
+});
