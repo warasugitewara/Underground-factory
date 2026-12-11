@@ -1,4 +1,5 @@
 import type { Content, LayerDef, Unlock } from "../content";
+import { countOf } from "./machine-index";
 import { currentLayer } from "./rates";
 import type { GameState } from "./types";
 
@@ -35,8 +36,7 @@ export function isUnlocked(u: Unlock | undefined, s: GameState): boolean {
   if (!u) return true;
   if (u.depth !== undefined && !(s.depth >= u.depth)) return false;
   if (u.machine) {
-    const n = s.machines.filter((m) => m.type === u.machine!.id).length;
-    if (n < u.machine.count) return false;
+    if (countOf(s, u.machine.id) < u.machine.count) return false;
   }
   if (u.blueprintUpgrade !== undefined && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
     return false;

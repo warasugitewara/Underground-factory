@@ -1,5 +1,6 @@
 import type { Content, MachineDef } from "../content";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
+import { countOf, stageCountAt } from "./machine-index";
 import { computeRates } from "./rates";
 import type { GameState } from "./types";
 
@@ -27,10 +28,7 @@ export function machineCost(def: MachineDef, owned: number, costMul = 1): number
 
 /** 種類 type の所持数。layer を渡すとその層（または 'surface' / 'frontier'）に置いた分だけ。 */
 export function ownedCount(s: GameState, type: string, layer?: string): number {
-  let n = 0;
-  for (const m of s.machines)
-    if (m.type === type && (layer === undefined || m.layer === layer)) n++;
-  return n;
+  return countOf(s, type, layer);
 }
 
 /**
@@ -111,10 +109,8 @@ export function buyMachine(s: GameState, c: Content, type: string, layer: string
   }
   const cost = machinePrice(s, c, def, layer);
   if (!(s.money >= cost)) return false;
-  const stageOf = new Map(c.machines.map((m) => [m.id, m.stage]));
-  const slot = s.machines.filter(
-    (m) => m.layer === layer && stageOf.get(m.type) === def.stage,
-  ).length;
+  // 置き場の中で同じ工程の何台目か（索引から数える。1台ずつ全部をなめない）
+  const slot = stageCountAt(s, c, layer, def.stage);
   s.money -= cost;
   s.machines.push({ id: s.nextMachineId++, type, layer, slot });
   return true;

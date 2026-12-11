@@ -1,4 +1,5 @@
 import type { Content, MachineDef, Stage } from "../content/types";
+import { machineIndex } from "../core/machine-index";
 import type { GameState, MachineInstance } from "../core/types";
 
 /**
@@ -149,6 +150,98 @@ function slotRect(g: Grid, idx: number): Rect {
   };
 }
 
+/** 機械のグループ（置き場×工程）。最前線のグリッドだけは深さで動くので、並べた順だけを持つ。 */
+interface PlacedGroup {
+  layer: string;
+  stage: string;
+  /** 最前線ならグリッドの位置は深さで決まる（null）。 */
+  grid: Grid | null;
+  /** グループの全台数（並べきれない分も含む）。 */
+  n: number;
+  /** 最前線：並べる機械の id（グリッドの順）。 */
+  ids: number[];
+}
+
+/**
+ * 機械の並べ方（深さに関係しない部分）。層と地上の機械の四角、最前線の機械の並び、
+ * あふれた数。機械が変わったときだけ作り直す（machinePlacement）。
+ */
+export interface MachinePlacement {
+  /** 層・地上の機械の四角。 */
+  fixed: ReadonlyMap<number, Rect>;
+  /** 見つけた順のグループ（あふれの表示の順）。 */
+  groups: readonly PlacedGroup[];
+}
+
+const FRONTIER_GRID = { cols: FRONTIER_COLS, rows: FRONTIER_ROWS };
+
+function placeMachines(s: GameState, c: Content): MachinePlacement {
+  const layerIndex = new Map(c.layers.map((l, i) => [l.id, i]));
+  const defs = new Map<string, MachineDef>(c.machines.map((m) => [m.id, m]));
+
+  /** 置き場のグリッド。最前線は深さで動くので null（列と段は FRONTIER_GRID）。 */
+  const gridFor = (layer: string, def: MachineDef): Grid | null | undefined => {
+    if (layer === "frontier") return null;
+    if (layer === "surface") {
+      if (def.stage === "ship") return SURFACE_GRID.ship;
+      if (def.stage === "cat") return SURFACE_GRID.cat;
+      return undefined;
+    }
+    const li = layerIndex.get(layer);
+    if (li === undefined || !(LAYER_STAGES as readonly Stage[]).includes(def.stage)) {
+      return undefined;
+    }
+    const z = ZONES[def.stage as LayerStage];
+    return {
+      x: z.x0,
+      y: SURFACE_H + li * LAYER_H + GRID_TOP,
+      cols: z.cols,
+      rows: ROWS,
+    };
+  };
+
+  const fixed = new Map<number, Rect>();
+  const groups = new Map<string, PlacedGroup>();
+  const sorted = [...s.machines].sort((a, b) => a.id - b.id);
+  for (const m of sorted) {
+    const def = defs.get(m.type);
+    if (!def) continue;
+    const grid = gridFor(m.layer, def);
+    if (grid === undefined) continue;
+    const key = `${m.layer}\u0000${def.stage}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { layer: m.layer, stage: def.stage, grid, n: 0, ids: [] };
+      groups.set(key, g);
+    }
+    const size = grid ?? FRONTIER_GRID;
+    if (g.n < size.cols * size.rows) {
+      if (grid) fixed.set(m.id, slotRect(grid, g.n));
+      else g.ids.push(m.id);
+    }
+    g.n++;
+  }
+  return { fixed, groups: [...groups.values()] };
+}
+
+const placements = new WeakMap<
+  GameState["machines"],
+  { version: number; c: Content; placement: MachinePlacement }
+>();
+
+/**
+ * 機械の並べ方。機械の索引の版（machineIndex）が変わったときだけ作り直す
+ * （掘っているあいだ、毎回すべての機械を並べ替えないように）。
+ */
+export function machinePlacement(s: GameState, c: Content): MachinePlacement {
+  const version = machineIndex(s).version;
+  const hit = placements.get(s.machines);
+  if (hit && hit.version === version && hit.c === c) return hit.placement;
+  const placement = placeMachines(s, c);
+  placements.set(s.machines, { version, c, placement });
+  return placement;
+}
+
 export function layoutWorld(s: GameState, c: Content): WorldLayout {
   const frontierY = depthToY(s.depth, c);
   const lastTop = SURFACE_H + (c.layers.length - 1) * LAYER_H;
@@ -168,66 +261,32 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
     },
     unlocked: s.depth >= l.startDepth,
   }));
-  const layerIndex = new Map(c.layers.map((l, i) => [l.id, i]));
-  const defs = new Map<string, MachineDef>(c.machines.map((m) => [m.id, m]));
 
-  const gridFor = (layer: string, def: MachineDef): Grid | null => {
-    if (layer === "frontier") {
-      return {
-        x: digFace.x,
-        y: digFace.y - SLOT,
-        cols: FRONTIER_COLS,
-        rows: FRONTIER_ROWS,
-        up: true,
-      };
-    }
-    if (layer === "surface") {
-      if (def.stage === "ship") return SURFACE_GRID.ship;
-      if (def.stage === "cat") return SURFACE_GRID.cat;
-      return null;
-    }
-    const li = layerIndex.get(layer);
-    if (li === undefined || !(LAYER_STAGES as readonly Stage[]).includes(def.stage)) return null;
-    const z = ZONES[def.stage as LayerStage];
-    return {
-      x: z.x0,
-      y: SURFACE_H + li * LAYER_H + GRID_TOP,
-      cols: z.cols,
-      rows: ROWS,
-    };
+  // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
+  const placement = machinePlacement(s, c);
+  const frontierGrid: Grid = {
+    x: digFace.x,
+    y: digFace.y - SLOT,
+    cols: FRONTIER_COLS,
+    rows: FRONTIER_ROWS,
+    up: true,
   };
-
-  const slots = new Map<number, Rect>();
-  const groups = new Map<string, { layer: string; stage: string; grid: Grid; n: number }>();
-  const sorted = [...s.machines].sort((a, b) => a.id - b.id);
-  for (const m of sorted) {
-    const def = defs.get(m.type);
-    if (!def) continue;
-    const grid = gridFor(m.layer, def);
-    if (!grid) continue;
-    const key = `${m.layer}\u0000${def.stage}`;
-    let g = groups.get(key);
-    if (!g) {
-      g = { layer: m.layer, stage: def.stage, grid, n: 0 };
-      groups.set(key, g);
-    }
-    if (g.n < grid.cols * grid.rows) slots.set(m.id, slotRect(grid, g.n));
-    g.n++;
-  }
-
+  const slots = new Map(placement.fixed);
   const overflow: WorldLayout["overflow"] = [];
-  for (const g of groups.values()) {
-    const cap = g.grid.cols * g.grid.rows;
+  for (const g of placement.groups) {
+    const grid = g.grid ?? frontierGrid;
+    if (!g.grid) g.ids.forEach((id, i) => slots.set(id, slotRect(grid, i)));
+    const cap = grid.cols * grid.rows;
     if (g.n <= cap) continue;
     overflow.push({
       layer: g.layer,
       stage: g.stage,
       count: g.n - cap,
       at: {
-        x: g.grid.x,
+        x: grid.x,
         // 上へ積むグリッド（地上）は最上段のさらに上、それ以外はグリッドの下
-        y: g.grid.up ? g.grid.y - (g.grid.rows - 1) * SLOT - 28 : g.grid.y + g.grid.rows * SLOT + 8,
-        w: g.grid.cols * SLOT,
+        y: grid.up ? grid.y - (grid.rows - 1) * SLOT - 28 : grid.y + grid.rows * SLOT + 8,
+        w: grid.cols * SLOT,
         h: 24,
       },
     });

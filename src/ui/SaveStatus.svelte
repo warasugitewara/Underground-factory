@@ -16,7 +16,7 @@
   const text = $derived.by(() => {
     if (!st) return t("ui.savePending");
     if (st.kind === "failed") return t("ui.saveFailed");
-    if (st.kind === "otherTab") return t("ui.otherTab");
+    if (st.kind === "otherTab") return t(st.newer ? "ui.newerSave" : "ui.otherTab");
     const ago = hud.now - st.at;
     return ago < 5_000 ? t("ui.saved.justNow") : t("ui.saved", { time: formatDuration(ago) });
   });

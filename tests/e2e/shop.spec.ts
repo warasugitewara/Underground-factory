@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { CONTENT } from "../../src/content";
+import { buyMachines } from "../../src/core/actions";
+import { checkAchievements } from "../../src/core/achievements";
 import { newGame } from "../../src/core/state";
 import type { GameState } from "../../src/core/types";
 import { encode } from "../../src/save/serialize";
@@ -128,6 +131,44 @@ test("a machine for another layer is listed but not for sale; its button switche
       window.__ugf!.game.state.machines.filter((m) => m.type === "gen-geo").map((m) => m.layer),
     ),
   ).toEqual(["magma"]);
+});
+
+/** 「+1,234/秒」「買うと +3.00/秒」の数（万より小さいもの）。 */
+const perSec = (text: string) => Number(/\+([\d.,]+)\/秒/.exec(text)![1]!.replaceAll(",", ""));
+
+test("a row's 「買うと +X/秒」 is what buying it adds to the income; unaffordable rows say how long", async ({
+  page,
+}) => {
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.cat.mood = 0; // 猫のボーナスで途中から収入が変わらないように
+    s.money = 1e6;
+    buyMachines(s, CONTENT, "drill", "topsoil", 3); // 3
+    buyMachines(s, CONTENT, "belt", "topsoil", 2); // 6
+    buyMachines(s, CONTENT, "ship-depot", "surface", 2); // 12
+    s.money = 30;
+    checkAchievements(s, CONTENT); // 開いてすぐ実績で収入が変わらないように
+  });
+  const income = page.locator(".hud-resources .money .sub");
+  await expect(income).toHaveText(/^\+3\.\d\d\/秒$/);
+  const before = perSec((await income.textContent())!);
+  const drill = page.locator('.hud-row[data-machine="drill"]');
+  const effect = drill.locator("[data-effect]");
+  await expect(effect).toHaveText(/^買うと \+[\d.]+\/秒$/);
+  const gain = perSec((await effect.textContent())!);
+  expect(gain).toBeGreaterThan(0);
+  // ベルトはまだ要らない：わけを出す。まだ買えないので「あと◯秒」
+  const belt = page.locator('.hud-row[data-machine="belt"]');
+  await expect(belt.locator("[data-effect]")).toHaveText("いまは採掘がボトルネック");
+  await expect(belt.getByRole("button", { name: /^ベルトコンベアを.*で買う$/ })).toBeDisabled();
+  await expect(belt.locator(".price .wait")).toHaveText(/^あと\d+秒$/);
+
+  await drill.getByRole("button", { name: /^採掘ドリルを.*で買う$/ }).click();
+  await expect(income).not.toHaveText(/^\+3\.\d\d\/秒$/);
+  const after = perSec((await income.textContent())!);
+  // 表示の切り捨てと、実績の特典（全体 +1%）が増えても「だいたい X」
+  expect(after - before).toBeGreaterThanOrEqual(gain * 0.97);
+  expect(after - before).toBeLessThanOrEqual(gain * 1.05);
 });
 
 test("a new game starts at ×1 even if ×100 was chosen before", async ({ page }) => {

@@ -37,6 +37,7 @@ const notify = () => {
   for (const l of listeners) l(cam, { w: innerWidth, h: innerHeight });
 };
 const map: MapView = {
+  render: () => {},
   camera: () => cam,
   jumpToDepth: (d) => {
     console.log("jumpToDepth", d);

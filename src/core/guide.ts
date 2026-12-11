@@ -1,5 +1,6 @@
 // はじめての遊び方の案内（「次にやること」）。止めない・強制しない：状態を見て、次の一行を決めるだけ。
 import type { Content } from "../content";
+import { countOf } from "./machine-index";
 import type { GameState, GuideState } from "./types";
 
 /** 案内を出す目印：ショップの機械の行、猫の「餌をあげる」、マップの掘削面。 */
@@ -16,7 +17,7 @@ export interface GuideStep {
   target: GuideTarget;
 }
 
-const owns = (s: GameState, type: string) => s.machines.some((m) => m.type === type);
+const owns = (s: GameState, type: string) => countOf(s, type) > 0;
 /** 2 番目の層（岩盤）の始まりの深さ。 */
 export const secondLayerDepth = (c: Content): number => c.layers[1]?.startDepth ?? 0;
 

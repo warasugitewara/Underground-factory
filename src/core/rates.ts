@@ -1,6 +1,6 @@
 import { BALANCE } from "../content";
-import type { Content, LayerDef, MachineDef } from "../content";
-import { collectEffects, mult } from "./effects";
+import type { Content, LayerDef } from "../content";
+import { collectEffects, isCatHappy, mult } from "./effects";
 import {
   computeFlows,
   type GraphNode,
@@ -8,6 +8,7 @@ import {
   type NodeStage,
   type ProductionGraph,
 } from "./graph";
+import { machineIndex, type MachineIndex } from "./machine-index";
 import type { GameState } from "./types";
 
 export interface LayerLine {
@@ -58,7 +59,31 @@ function reachedLayers(s: GameState, c: Content): LayerDef[] {
 
 type Effects = ReturnType<typeof collectEffects>;
 
-interface Scan {
+/** 買ったつもりで足す機械（種類 type を置き場 layer に n 台）。 */
+export interface ExtraMachines {
+  type: string;
+  layer: string;
+  n: number;
+}
+
+/**
+ * 台数の索引に extra を足した写し（索引そのものは変えない）。写すのは種類の一覧と、その種類の
+ * 置き場の一覧だけ。本当に買ったときの索引と同じ順に並ぶので、足し算の順も同じになる。
+ */
+function withExtra(
+  idx: MachineIndex,
+  extra: ExtraMachines,
+): Pick<MachineIndex, "byType" | "totals"> {
+  const byLayer = new Map(idx.byType.get(extra.type) ?? []);
+  byLayer.set(extra.layer, (byLayer.get(extra.layer) ?? 0) + extra.n);
+  const byType = new Map(idx.byType);
+  byType.set(extra.type, byLayer);
+  const totals = new Map(idx.totals);
+  totals.set(extra.type, (totals.get(extra.type) ?? 0) + extra.n);
+  return { byType, totals };
+}
+
+export interface Scan {
   gen: number;
   use: number;
   efficiency: number;
@@ -69,47 +94,50 @@ interface Scan {
 }
 
 /**
- * 機械を2回なめて、電力・工程ごとの処理能力・掘削力をまとめる（機械が数千台でも軽く済むように）。
- * 1回目で電力の効率を決め（forcedEfficiency があればそれを使う）、2回目で効率込みの能力を足す。
+ * 電力・工程ごとの処理能力・掘削力をまとめる。機械を1台ずつなめず、種類×置き場の台数の索引
+ * （machineIndex）から「台数 × 1台分」で足す（機械が数千台でも軽く済むように）。
+ * まず電力の効率を決め（forcedEfficiency があればそれを使う）、次に効率込みの能力を足す。
+ * 足す順が1台ずつのときと違うので、結果は最後の桁でずれることがある。テスト用にも公開する。
  */
-function scanMachines(s: GameState, c: Content, eff: Effects, forcedEfficiency?: number): Scan {
+export function scanMachines(
+  s: GameState,
+  c: Content,
+  eff: Effects,
+  forcedEfficiency?: number,
+  extra?: ExtraMachines,
+): Scan {
+  const idx = extra ? withExtra(machineIndex(s), extra) : machineIndex(s);
   const defs = new Map(c.machines.map((m) => [m.id, m]));
   const puMult = mult(eff, { kind: "powerUse" });
   let gen = 0;
   let use = 0;
-  for (const inst of s.machines) {
-    const d = defs.get(inst.type);
+  for (const [type, n] of idx.totals) {
+    const d = defs.get(type);
     if (!d) continue;
-    if (d.stage === "power") gen += d.output * mult(eff, { kind: "machine", id: d.id });
-    use += d.powerUse * puMult;
+    if (d.stage === "power") gen += n * (d.output * mult(eff, { kind: "machine", id: d.id }));
+    use += n * (d.powerUse * puMult);
   }
   const efficiency = forcedEfficiency ?? (use <= gen ? 1 : gen / use);
 
-  const perUnit = new Map<string, number>();
-  const unit = (d: MachineDef): number => {
-    let u = perUnit.get(d.id);
-    if (u === undefined) {
-      u =
-        d.output *
-        mult(eff, { kind: "machine", id: d.id }) *
-        mult(eff, { kind: "stage", stage: d.stage }) *
-        (d.powerUse > 0 ? efficiency : 1);
-      perUnit.set(d.id, u);
-    }
-    return u;
-  };
   const caps = new Map<string, Map<string, number>>();
   let dig = 0;
-  for (const inst of s.machines) {
-    const d = defs.get(inst.type);
+  for (const [type, byLayer] of idx.byType) {
+    const d = defs.get(type);
     if (!d) continue;
-    if (d.stage === "dig") {
-      dig += unit(d);
-      continue;
+    const unit =
+      d.output *
+      mult(eff, { kind: "machine", id: d.id }) *
+      mult(eff, { kind: "stage", stage: d.stage }) *
+      (d.powerUse > 0 ? efficiency : 1);
+    for (const [layer, n] of byLayer) {
+      if (d.stage === "dig") {
+        dig += n * unit;
+        continue;
+      }
+      let byStage = caps.get(layer);
+      if (!byStage) caps.set(layer, (byStage = new Map()));
+      byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + n * unit);
     }
-    let byStage = caps.get(inst.layer);
-    if (!byStage) caps.set(inst.layer, (byStage = new Map()));
-    byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + unit(d));
   }
   return { gen, use, efficiency, caps, dig };
 }
@@ -177,8 +205,20 @@ export function stageFlows(s: GameState, c: Content): StageFlows {
 }
 
 export function computeRates(s: GameState, c: Content): Rates {
+  return ratesWith(s, c);
+}
+
+/**
+ * extra の機械を買ったとしたときのレート（状態は変えない）。computeRates と同じ計算で、
+ * 本当に買ってから computeRates したときと同じ値になる。ショップの「買うと +◯/秒」に使う。
+ */
+export function ratesAfterBuying(s: GameState, c: Content, extra: ExtraMachines): Rates {
+  return ratesWith(s, c, extra);
+}
+
+function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
   const eff = collectEffects(s, c);
-  const { gen, use, efficiency, caps, dig } = scanMachines(s, c, eff);
+  const { gen, use, efficiency, caps, dig } = scanMachines(s, c, eff, undefined, extra);
   const g = graphFrom(s, c, caps);
   const flows = computeFlows(g);
   const cap = new Map(g.nodes.map((n) => [n.id, n.capacity]));
@@ -229,4 +269,47 @@ export function computeRates(s: GameState, c: Content): Rates {
     powerEfficiency: efficiency,
     lines,
   };
+}
+
+/**
+ * computeRates が読むものすべて（機械・買った効果・機械レベル・設計図・実績の数・猫の機嫌の
+ * しきい値・効いているフィーバー・着いた層）を1つの文字列にしたもの。同じなら結果も同じ。
+ */
+function ratesKey(s: GameState, c: Content): string {
+  let reached = 0;
+  for (const l of c.layers) if (l.startDepth <= s.depth) reached++;
+  let fever = "";
+  for (const f of s.fever.active) {
+    if (f.endsAt > s.now && (f.kind === "frenzy" || f.kind === "drillRush")) fever += `${f.kind},`;
+  }
+  let levels = "";
+  for (const [id, lvl] of Object.entries(s.machineLevels)) levels += `${id}:${lvl},`;
+  return [
+    machineIndex(s).version,
+    s.upgrades.join(),
+    s.cat.upgrades.join(),
+    s.blueprints.upgrades.join(),
+    levels,
+    s.blueprints.total,
+    s.achievements.length,
+    isCatHappy(s) ? 1 : 0,
+    fever,
+    reached,
+    currentLayer(s.depth, c).id,
+  ].join("|");
+}
+
+const memo = new WeakMap<GameState, { c: Content; key: string; rates: Rates }>();
+
+/**
+ * computeRates と同じ値。読むものが変わっていなければ前回の結果（同じオブジェクト）を返す。
+ * ティック・HUD・地図がこれを使い、状態が変わったときだけ1回計算する。結果は書き換えないこと。
+ */
+export function ratesFor(s: GameState, c: Content): Rates {
+  const key = ratesKey(s, c);
+  const m = memo.get(s);
+  if (m && m.c === c && m.key === key) return m.rates;
+  const rates = computeRates(s, c);
+  memo.set(s, { c, key, rates });
+  return rates;
 }

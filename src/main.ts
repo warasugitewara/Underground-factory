@@ -5,6 +5,7 @@ import { Game } from "./core/game";
 import { newGame } from "./core/state";
 import type { MapView, ScreenCover } from "./render/map-view";
 import { createScene } from "./render/scene";
+import { logFirstErrorPerStage, startLoop } from "./loop";
 import { layoutWorld, type WorldLayout } from "./render/world";
 import { createAutosaver, type SaveStatus } from "./save/autosave";
 import {
@@ -12,9 +13,11 @@ import {
   loadBest,
   LocalSaveStore,
   MAIN_SAVE_KEY,
+  newerSaveExists,
   type KeyValue,
 } from "./save/storage";
 import Hud from "./ui/Hud.svelte";
+import NewerSave from "./ui/NewerSave.svelte";
 import { saveBuyAmount } from "./ui/buy-amount";
 import { createHud } from "./ui/hud.svelte";
 
@@ -55,6 +58,15 @@ async function start(): Promise<void> {
   // これより後に別のタブが本体を書いたら、こちらは書かずに譲る
   const knownMain = local.peekMain();
   const loaded = await loadBest(local, snaps, realNow());
+  // 新しい版のページが書いたセーブ（この版では読めない）があれば、新しいゲームを始めず、何も書かない
+  // （本体・一つ前・スナップショット・「はじめから」の前のどれにも）。再読み込みをお願いする
+  if (await newerSaveExists(local, snaps)) {
+    mount(NewerSave, {
+      target: document.getElementById("hud")!,
+      props: { exportable: loaded?.state ?? null },
+    });
+    return;
+  }
   let state = loaded?.state ?? null;
   let keptBroken = false;
   if (!state) {
@@ -114,12 +126,21 @@ async function start(): Promise<void> {
     if (Date.now() - lastSavedAt >= PAGEHIDE_SKIP_MS) saver.saveNow();
   });
 
-  const loop = () => {
-    game.advance(realNow());
-    saver.tick();
-    requestAnimationFrame(loop);
-  };
-  loop();
+  // ループは1本：ゲームを進め、自動セーブを見て、マップを描く（Pixi の ticker は自分では回らない）。
+  // 1つの段が例外を投げても、ほかの段と次のフレームは続ける（地図の不具合で自動セーブを止めない）。
+  // タブが隠れているあいだは requestAnimationFrame が止まり、戻ると advance が留守の分をまとめて進める
+  startLoop(
+    [
+      ["advance", () => game.advance(realNow())],
+      ["autosave", () => saver.tick()],
+      ["render", (now) => map.render(now)],
+    ],
+    {
+      raf: (cb) => requestAnimationFrame(cb),
+      onError: logFirstErrorPerStage(),
+      now: () => performance.now(),
+    },
+  );
 
   window.__ugf = {
     game,

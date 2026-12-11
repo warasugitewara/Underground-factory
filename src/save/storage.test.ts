@@ -5,6 +5,7 @@ import {
   LocalSaveStore,
   createIndexedDbSnapshots,
   loadBest,
+  newerSaveExists,
   slotIsAhead,
   type KeyValue,
 } from "./storage";
@@ -291,5 +292,91 @@ describe("slotIsAhead (Ruling AC)", () => {
     expect(slotIsAhead(b, a)).toBe(false);
     b.earnedAllTime = 10;
     expect(slotIsAhead(a, b)).toBe(false);
+  });
+});
+
+/** 新しい版（このページでは読めない版）のゲームが書いたセーブ。 */
+const newerSave = (savedAt = 5) => {
+  const env = JSON.parse(encode(newGame(1), savedAt, "new-page"));
+  return JSON.stringify({ ...env, v: 99 });
+};
+
+describe("saves written by a newer build (step A guard)", () => {
+  it.each(["ugf.save.main", "ugf.save.prev", BEFORE_RESET_KEY])(
+    "notices a newer-version save in %s",
+    (key) => {
+      const kv = mem();
+      const st = new LocalSaveStore(kv);
+      st.save(encode(newGame(1), 1));
+      expect(st.hasNewerSave()).toBe(false);
+      kv.set(key, newerSave());
+      expect(st.hasNewerSave()).toBe(true);
+    },
+  );
+
+  it("refuses to write main or the before-reset slot over a newer-version main", () => {
+    const kv = mem();
+    const st = new LocalSaveStore(kv);
+    const text = newerSave();
+    kv.set("ugf.save.main", text);
+    expect(() => st.save(encode(newGame(1), 9))).toThrow();
+    expect(() => st.saveBeforeReset(encode(newGame(1), 9))).toThrow();
+    expect(kv.get("ugf.save.main")).toBe(text);
+    expect(kv.m.has("ugf.save.prev")).toBe(false);
+    expect(kv.m.has(BEFORE_RESET_KEY)).toBe(false);
+  });
+
+  it.each(["ugf.save.prev", BEFORE_RESET_KEY])(
+    "refuses to write anything while %s holds a newer-version save",
+    (key) => {
+      const kv = mem();
+      const st = new LocalSaveStore(kv);
+      st.save(encode(newGame(1), 1));
+      st.save(encode(newGame(1), 2));
+      const text = newerSave();
+      kv.set(key, text);
+      const before = new Map(kv.m);
+      expect(() => st.save(encode(newGame(1), 9))).toThrow();
+      expect(() => st.saveBeforeReset(encode(newGame(1), 9))).toThrow();
+      expect(kv.m).toEqual(before);
+      expect(kv.get(key)).toBe(text);
+    },
+  );
+
+  it("a snapshot put neither adds nor prunes while a snapshot is from a newer version", async () => {
+    const snaps = createIndexedDbSnapshots("t-newer-prune", 3);
+    await snaps.put(newerSave(1), 1);
+    await snaps.put(encode(newGame(1), 2), 2).catch(() => {});
+    await expect(snaps.put(encode(newGame(1), 3), 3)).rejects.toThrow();
+    expect((await snaps.list()).map((x) => x.at)).toEqual([1]);
+    // 新しい版のスナップショットが無ければ、いつもどおり足して間引く
+    const plain = createIndexedDbSnapshots("t-plain-prune", 2);
+    for (let i = 1; i <= 3; i++) await plain.put(encode(newGame(1), i), i);
+    expect((await plain.list()).map((x) => x.at)).toEqual([3, 2]);
+  });
+
+  it("newerSaveExists also looks at the snapshots", async () => {
+    const local = new LocalSaveStore(mem());
+    const snaps = createIndexedDbSnapshots("t-newer");
+    expect(await newerSaveExists(local, snaps)).toBe(false);
+    await snaps.put(encode(newGame(1), 3), 3);
+    expect(await newerSaveExists(local, snaps)).toBe(false);
+    await snaps.put(newerSave(4), 4);
+    expect(await newerSaveExists(local, snaps)).toBe(true);
+  });
+
+  it("newerSaveExists still answers from localStorage when the snapshots cannot be read", async () => {
+    const kv = mem();
+    kv.set("ugf.save.main", newerSave());
+    const broken = {
+      put: async () => {},
+      latest: async () => null,
+      list: async () => [],
+      all: async () => {
+        throw new Error("blocked");
+      },
+    };
+    expect(await newerSaveExists(new LocalSaveStore(kv), broken)).toBe(true);
+    expect(await newerSaveExists(new LocalSaveStore(mem()), broken)).toBe(false);
   });
 });

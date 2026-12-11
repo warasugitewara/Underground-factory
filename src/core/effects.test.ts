@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
 import type { Effect } from "../content";
-import { collectEffects, globalMultiplier, isCatHappy, mult } from "./effects";
+import { collectEffects, globalMultiplier, isCatHappy, mult, purchasedEffects } from "./effects";
 import { newGame } from "./state";
 import { SAVE_VERSION } from "./types";
 
@@ -83,5 +83,27 @@ describe("expired fevers", () => {
     expect(globalMultiplier(s, CONTENT)).toBeCloseTo(1);
     s.fever.active = [{ kind: "frenzy", endsAt: 1001 }];
     expect(globalMultiplier(s, CONTENT)).toBeCloseTo(7);
+  });
+});
+
+describe("purchasedEffects", () => {
+  it("is the bought part of collectEffects (upgrades, cat, blueprints, machine levels), in the same order", () => {
+    const s = newGame(0);
+    s.upgrades = [CONTENT.upgrades[0]!.id, CONTENT.upgrades[1]!.id];
+    s.cat.upgrades = [CONTENT.catUpgrades[0]!.id];
+    s.blueprints = { total: 5, unspent: 0, upgrades: [CONTENT.blueprintUpgrades[0]!.id] };
+    s.machineLevels = { drill: 3, belt: 0 };
+    s.achievements = ["machines-1"];
+    const bought = purchasedEffects(s, CONTENT);
+    const expected = [
+      ...CONTENT.upgrades[0]!.effects,
+      ...CONTENT.upgrades[1]!.effects,
+      ...CONTENT.catUpgrades[0]!.effects,
+      ...CONTENT.blueprintUpgrades[0]!.effects,
+      { target: { kind: "machine", id: "drill" }, mul: 1.03 },
+    ];
+    expect(bought).toEqual(expected);
+    // collectEffects はその後ろに設計図・実績・猫・フィーバーの分を足す
+    expect(collectEffects(s, CONTENT).slice(0, bought.length)).toEqual(bought);
   });
 });

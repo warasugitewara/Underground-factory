@@ -324,3 +324,72 @@ describe("autosaver", () => {
     expect(x.channel.onmessage).toBeNull();
   });
 });
+
+describe("autosaver and a save from a newer build (step A guard)", () => {
+  const newer = (savedAt: number, tab = "new-page") =>
+    JSON.stringify({ ...JSON.parse(encode(newGame(1), savedAt, tab)), v: 99 });
+
+  it("a newer-version main appearing later (storage event) stops all writing", () => {
+    const { a, m, put, statuses, advance } = setup();
+    a.saveNow();
+    expect(statuses.at(-1)).toMatchObject({ kind: "ok" });
+    const text = newer(5_000);
+    m.set("ugf.save.main", text);
+    const prev = m.get("ugf.save.prev");
+    a.checkExternalWrite();
+    expect(statuses.at(-1)).toEqual({ kind: "otherTab", newer: true });
+    put.mockClear();
+    a.saveNow();
+    expect(a.snapshotNow()).toBe(false);
+    expect(a.keepBeforeReset()).toBe("otherTab");
+    advance(BALANCE.snapshotMs + BALANCE.autosaveMs);
+    a.tick();
+    expect(m.get("ugf.save.main")).toBe(text);
+    expect(m.get("ugf.save.prev")).toBe(prev);
+    expect(m.has("ugf.save.beforeReset")).toBe(false);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it("even if the newer page wrote with this tab's id, saving does not overwrite it", () => {
+    const { a, m, statuses } = setup();
+    a.saveNow();
+    const text = newer(1_000, "me");
+    m.set("ugf.save.main", text);
+    a.saveNow();
+    expect(m.get("ugf.save.main")).toBe(text);
+    expect(statuses.at(-1)).toEqual({ kind: "otherTab", newer: true });
+  });
+
+  it("a 'saved' message from a newer page shows the newer-version message", () => {
+    const { a, m, channel, statuses } = setup();
+    a.saveNow();
+    m.set("ugf.save.main", newer(5_000));
+    channel.onmessage!({ data: { type: "saved", tabId: "new-page", savedAt: 5_000 } });
+    expect(statuses.at(-1)).toEqual({ kind: "otherTab", newer: true });
+  });
+
+  it("a newer-version prev or before-reset slot also stops this tab's writing, with that message", () => {
+    for (const key of ["ugf.save.prev", "ugf.save.beforeReset"]) {
+      const { a, m, put, statuses } = setup();
+      a.saveNow();
+      const text = newer(5_000);
+      m.set(key, text);
+      const main = m.get("ugf.save.main");
+      put.mockClear();
+      a.saveNow();
+      expect(a.snapshotNow()).toBe(false);
+      expect(statuses.at(-1)).toEqual({ kind: "otherTab", newer: true });
+      expect(m.get("ugf.save.main")).toBe(main);
+      expect(m.get(key)).toBe(text);
+      expect(put).not.toHaveBeenCalled();
+    }
+  });
+
+  it("another tab of the same version is still just 「別のタブ」", () => {
+    const { a, m, statuses } = setup();
+    a.saveNow();
+    m.set("ugf.save.main", encode(newGame(1), 9_999, "other"));
+    a.checkExternalWrite();
+    expect(statuses.at(-1)).toEqual({ kind: "otherTab" });
+  });
+});

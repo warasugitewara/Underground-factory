@@ -57,16 +57,17 @@ const game: GameLike = {
   },
 };
 
+const map = await createScene(document.getElementById("map")!, game, CONTENT);
+
 let last = performance.now();
 const loop = (now: number) => {
   s.now += now - last;
   last = now;
   emit("tick");
+  map.render(now);
   requestAnimationFrame(loop);
 };
 requestAnimationFrame(loop);
-
-const map = await createScene(document.getElementById("map")!, game, CONTENT);
 const view = q.get("view");
 if (view === "top") map.jumpToDepth(0);
 else if (view === "frontier") map.jumpToFrontier();

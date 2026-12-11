@@ -4,10 +4,14 @@ import { buyMachine, bulkQuote, machinePrice } from "../core/actions";
 import { formatJa } from "../core/numbers";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
-import { machineRow } from "./shop-rows";
+import { digText, formatGain, gainEffect, machineRow, waitText } from "./shop-rows";
 
 const c = CONTENT;
 const def = (id: string) => c.machines.find((m) => m.id === id)!;
+
+function put(s: GameState, type: string, layer: string, n: number) {
+  for (let i = 0; i < n; i++) s.machines.push({ id: s.nextMachineId++, type, layer, slot: i });
+}
 
 function game(depth: number, money: number): GameState {
   const s = newGame(0);
@@ -110,5 +114,206 @@ describe("machineRow: machines bound to a layer", () => {
 
   it("machines that go anywhere have no home", () => {
     expect(machineRow(game(900, 0), c, def("gen-coal"), "magma", 1).home).toBeUndefined();
+  });
+});
+
+describe("machineRow: what buying adds", () => {
+  /** 表土に、採掘 drills 台・ベルト belts 本・出荷 1 つ。猫の機嫌は 0（倍率なし）。 */
+  function line(drills: number, belts: number): GameState {
+    const s = game(0, 0);
+    s.cat.mood = 0;
+    put(s, "drill", "topsoil", drills);
+    put(s, "belt", "topsoil", belts);
+    put(s, "ship-depot", "surface", 1);
+    return s;
+  }
+
+  it("shows the money per second one more adds", () => {
+    const row = machineRow(line(1, 1), c, def("drill"), "topsoil", 1);
+    expect(row.effect).toEqual({ text: "買うと +1.00/秒", tone: "up" });
+  });
+
+  it("shows what the chosen amount adds", () => {
+    const row = machineRow(line(1, 2), c, def("drill"), "topsoil", 10);
+    // 運搬 6・出荷 6 まで：+5
+    expect(row.effect).toEqual({ text: "買うと +5.00/秒", tone: "up" });
+  });
+
+  it("explains a gain of about 0 with the stage that limits", () => {
+    const row = machineRow(line(4, 1), c, def("drill"), "topsoil", 1);
+    expect(row.effect).toEqual({ text: "いまは運搬がボトルネック", tone: "flat" });
+    expect(machineRow(line(1, 1), c, def("belt"), "topsoil", 1).effect).toEqual({
+      text: "いまは採掘がボトルネック",
+      tone: "flat",
+    });
+  });
+
+  it("says shipping is at its limit", () => {
+    const row = machineRow(line(10, 4), c, def("drill"), "topsoil", 1);
+    expect(row.effect).toEqual({ text: "出荷が上限", tone: "flat" });
+  });
+
+  it("gives diggers in meters per second", () => {
+    const s = game(0, 0);
+    s.cat.mood = 0;
+    const row = machineRow(s, c, def("digger"), "topsoil", 1);
+    // 0.005 m/秒 → m/時
+    expect(row.effect).toEqual({ text: "深さ +18.0m/時", tone: "info" });
+    const ten = machineRow(s, c, def("digger"), "topsoil", 10);
+    expect(ten.effect?.text).toBe("深さ +3.00m/分");
+    // 硬い層では cm/時・mm/時
+    s.depth = 3_000;
+    expect(machineRow(s, c, def("digger"), "topsoil", 1).effect?.text).toMatch(
+      /^深さ \+\d[\d.]*(cm|mm)\/時$/,
+    );
+  });
+
+  it("gives generators their power and the money it unlocks", () => {
+    const s = game(60, 0);
+    s.cat.mood = 0;
+    put(s, "drill", "topsoil", 30);
+    put(s, "belt", "topsoil", 10);
+    put(s, "smelter", "topsoil", 10);
+    put(s, "gen-coal", "topsoil", 1);
+    put(s, "ship-depot", "surface", 10);
+    const gen = machineRow(s, c, def("gen-coal"), "topsoil", 1);
+    expect(gen.effect?.text).toMatch(/^電力 \+10・買うと \+[\d.]+\/秒$/);
+    expect(gen.effect?.tone).toBe("up");
+    expect(machineRow(s, c, def("smelter"), "topsoil", 1).effect).toEqual({
+      text: "電力が足りない",
+      tone: "flat",
+    });
+    // 電力が足りていれば、電力だけ
+    put(s, "gen-coal", "topsoil", 5);
+    expect(machineRow(s, c, def("gen-coal"), "topsoil", 1).effect).toEqual({
+      text: "電力 +10",
+      tone: "info",
+    });
+  });
+
+  it("shows a loss when a powered machine makes power short", () => {
+    const s = game(60, 0);
+    s.cat.mood = 0;
+    put(s, "drill", "topsoil", 40); // 40
+    put(s, "belt", "topsoil", 14); // 42
+    put(s, "smelter", "topsoil", 10); // 40、使う 20
+    put(s, "gen-coal", "topsoil", 2); // 20 ちょうど
+    put(s, "ship-depot", "surface", 10);
+    // 電気で動く採掘機を足すと電力が足りなくなり、精錬が遅くなって、増える鉱石より減るインゴットが大きい
+    const row = machineRow(s, c, def("drill-fast"), "topsoil", 1);
+    expect(row.effect?.tone).toBe("down");
+    // この買い物で足りなくなる
+    expect(row.effect?.text).toMatch(/^買うと −[\d.]+\/秒（電力が足りなくなる）$/);
+  });
+
+  it("has no effect line for machines bought for another layer, or the cat", () => {
+    const s = game(1200, 0);
+    expect(machineRow(s, c, def("gen-geo"), "topsoil", 1).effect).toBeUndefined();
+    expect(machineRow(s, c, def("auto-feeder"), "topsoil", 1).effect).toBeUndefined();
+  });
+});
+
+describe("machineRow: time until affordable", () => {
+  it("shows how long at the current income, only while it cannot be bought", () => {
+    const s = game(0, 0);
+    s.cat.mood = 0;
+    put(s, "drill", "topsoil", 1);
+    put(s, "belt", "topsoil", 1);
+    put(s, "ship-depot", "surface", 1); // 1 G/秒
+    s.money = machinePrice(s, c, def("belt"), "topsoil") - 12;
+    expect(machineRow(s, c, def("belt"), "topsoil", 1).wait).toBe("あと12秒");
+    s.money += 12;
+    expect(machineRow(s, c, def("belt"), "topsoil", 1).wait).toBeUndefined();
+  });
+
+  it("has nothing to show without income", () => {
+    expect(machineRow(game(0, 0), c, def("drill"), "topsoil", 1).wait).toBeUndefined();
+  });
+});
+
+describe("waitText", () => {
+  it.each([
+    [10, 0, 1, "あと10秒"],
+    [10, 9.5, 1, "あと1秒"],
+    [600, 0, 1, "あと10分"],
+    [61, 0, 1, "あと2分"],
+    [3 * 3600, 0, 1, "あと3時間"],
+    [5_400, 0, 1, "あと2時間"],
+    [3_600, 0, 1, "あと1時間"],
+    [3_660, 0, 1, "あと2時間"], // 61分を「あと1時間」と短く言わない
+    [1e9, 0, 1, undefined],
+    [10, 0, 0, undefined],
+    [10, 20, 1, undefined],
+    [10, 0, Number.NaN, undefined],
+  ])("cost %d, money %d, %d/秒 → %s", (cost, money, perSec, text) => {
+    expect(waitText(cost, money, perSec)).toBe(text);
+  });
+});
+
+describe("gainEffect: one-off upgrades", () => {
+  it("names each kind of gain", () => {
+    const g = { money: 0, meters: 0, power: 0, click: 0, reason: null };
+    expect(gainEffect({ ...g, money: 1234 }, c)).toEqual({ text: "買うと +1,234/秒", tone: "up" });
+    expect(gainEffect({ ...g, click: 2 }, c)).toEqual({ text: "クリック1回 +2.00 G", tone: "up" });
+    expect(gainEffect({ ...g, meters: 0.5, reason: { kind: "dig" } }, c)).toEqual({
+      text: "深さ +30.0m/分",
+      tone: "info",
+    });
+    expect(gainEffect({ ...g, reason: { kind: "powerSpare" } }, c)).toEqual({
+      text: "電力は足りている",
+      tone: "flat",
+    });
+    expect(gainEffect({ ...g, reason: { kind: "smeltSpare" } }, c)?.text).toBe("精錬は足りている");
+    expect(gainEffect({ ...g, reason: { kind: "shipSpare" } }, c)?.text).toBe("出荷は足りている");
+    expect(gainEffect({ ...g, reason: { kind: "other" } }, c)?.text).toBe("いまは増えない");
+    expect(gainEffect({ ...g, reason: { kind: "dig" } }, c)?.text).toBe(
+      "深さが進む（お金は増えない）",
+    );
+    expect(gainEffect({ ...g, reason: { kind: "notPlaced" } }, c)?.text).toBe("まだ置いていない");
+    expect(gainEffect({ ...g, reason: { kind: "powerRunsOut" } }, c)?.text).toBe(
+      "電力が足りなくなる",
+    );
+    expect(
+      gainEffect({ ...g, reason: { kind: "bottleneck", stage: "transport", layer: "bedrock" } }, c)
+        ?.text,
+    ).toBe("岩盤：運搬がボトルネック");
+    expect(gainEffect({ ...g, money: 0.004567 }, c)?.text).toBe("買うと +0.00456/秒");
+    expect(gainEffect(g, c)).toBeUndefined();
+  });
+});
+
+describe("digText: depth gain in a readable unit, floored to 3 digits", () => {
+  it.each([
+    [2, "深さ +2.00m/秒"],
+    [1, "深さ +1.00m/秒"],
+    [0.5, "深さ +30.0m/分"],
+    [1 / 60, "深さ +1.00m/分"],
+    [0.005, "深さ +18.0m/時"],
+    [3e-4, "深さ +1.08m/時"],
+    [8.83e-5, "深さ +31.7cm/時"],
+    [7.07e-6, "深さ +2.54cm/時"],
+    [1e-6, "深さ +3.60mm/時"],
+    [6.3e-7, "深さ +2.26mm/時"],
+    [1e-8, "深さ +0.03mm/時"], // ここまで遅いものは無い：formatJa の小数2桁
+  ])("%d m/秒 → %s", (mps, text) => {
+    expect(digText(mps)).toBe(text);
+  });
+
+  it("never rounds up", () => {
+    // 0.0019999… m/秒 × 3600 = 7.19999… m/時
+    expect(digText(0.0019999999)).toBe("深さ +7.19m/時");
+  });
+});
+
+describe("formatGain", () => {
+  it.each([
+    [1234, "1,234"],
+    [0.019, "0.01"],
+    [0.009999, "0.00999"],
+    [0.004567, "0.00456"],
+    [0.001, "0.00100"],
+    [0, "0"],
+  ])("%d → %s", (n, text) => {
+    expect(formatGain(n)).toBe(text);
   });
 });

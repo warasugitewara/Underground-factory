@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vite-plus/test";
-import { NEWEST_READABLE_VERSION, checksum, decode, encode } from "./serialize";
+import { describe, it, expect, vi } from "vite-plus/test";
+import { NEWEST_READABLE_VERSION, checksum, decode, encode, isNewerVersion } from "./serialize";
 import { BALANCE } from "../content";
 import { migrate } from "./migrations";
 import { newGame } from "../core/state";
@@ -26,6 +26,46 @@ describe("serialize", () => {
     const env = JSON.parse(encode(newGame(1), 1));
     env.v = NEWEST_READABLE_VERSION + 1;
     expect(decode(JSON.stringify(env))).toEqual({ ok: false, reason: "version" });
+  });
+
+  it("tells a save from a newer build (version too new) from other failures", () => {
+    const env = JSON.parse(encode(newGame(1), 1));
+    const as = (v: unknown, app = "underground-factory") => JSON.stringify({ ...env, v, app });
+    expect(isNewerVersion(as(99))).toBe(true);
+    expect(isNewerVersion(as(NEWEST_READABLE_VERSION + 1))).toBe(true);
+    // 読める版・壊れた版・ほかのアプリ・読めない文字列は「新しい版」ではない
+    for (const v of [1, NEWEST_READABLE_VERSION, 0, -1, 1.5, "99", null]) {
+      expect(isNewerVersion(as(v)), String(v)).toBe(false);
+    }
+    expect(isNewerVersion(as(99, "other-app"))).toBe(false);
+    expect(isNewerVersion("garbage{")).toBe(false);
+    expect(isNewerVersion("[]")).toBe(false);
+    expect(isNewerVersion(null)).toBe(false);
+  });
+
+  it("reads the version of a big save without parsing all of it", () => {
+    const s = newGame(1);
+    for (let i = 1; i <= 2_000; i++)
+      s.machines.push({ id: i, type: "drill", layer: "topsoil", slot: i });
+    const text = JSON.stringify({ ...JSON.parse(encode(s, 1)), v: 99 });
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      expect(isNewerVersion(text)).toBe(true);
+      expect(isNewerVersion(encode(s, 1))).toBe(false);
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+    // 封筒の欄の順が違うもの（手で直したファイルなど）も、同じ決まりで読む
+    const env = JSON.parse(encode(newGame(1), 1));
+    const reordered = (v: unknown) =>
+      JSON.stringify({ v, savedAt: 1, sum: env.sum, data: env.data, app: env.app });
+    expect(isNewerVersion(reordered(99))).toBe(true);
+    expect(isNewerVersion(reordered(1))).toBe(false);
+    expect(isNewerVersion(reordered(99.5))).toBe(false);
+    expect(isNewerVersion('{"app":"underground-factory","v":99.5,"data":""}')).toBe(false);
+    expect(isNewerVersion('{"app":"underground-factory","v":1e2,"data":""}')).toBe(true);
+    expect(isNewerVersion('{"app":"other","v":99}')).toBe(false);
   });
 
   it("rejects wrong app and unparsable text", () => {

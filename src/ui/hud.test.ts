@@ -45,6 +45,7 @@ const stubSaver = (over: Partial<HudSaver> = {}) => {
 };
 
 const stubMap = (): MapView => ({
+  render: () => {},
   camera: () => ({ x: 0, y: 0, zoom: 1 }),
   jumpToDepth: vi.fn(),
   jumpToFrontier: vi.fn(),
@@ -169,6 +170,29 @@ describe("buildView", () => {
     expect(new Set(v.chips.map((c) => c.key)).size).toBe(v.chips.length);
   });
 
+  it("shows on each one-off upgrade what it adds now, and how long until it can be bought", () => {
+    const g = game((s) => {
+      s.cat.mood = 0;
+      const put = (type: string, layer: string, n: number) => {
+        for (let i = 0; i < n; i++)
+          s.machines.push({ id: s.nextMachineId++, type, layer, slot: i });
+      };
+      put("drill", "topsoil", 1);
+      put("belt", "topsoil", 2);
+      put("ship-depot", "surface", 1); // 1 G/秒、採掘がボトルネック
+      s.money = 40;
+    });
+    const v = buildView(g, null, 1, "effects");
+    const drill = v.upgrades.find((u) => u.id === "drill-1")!;
+    expect(drill.effect).toEqual({ text: "買うと +1.00/秒", tone: "up" });
+    expect(drill.wait).toBe("あと1分"); // 100 G まで 60 G、1 G/秒
+    const belt = v.upgrades.find((u) => u.id === "belt-1")!;
+    expect(belt.effect).toEqual({ text: "いまは採掘がボトルネック", tone: "flat" });
+    // 買える行には「あと」は無い
+    g.state.money = 1e9;
+    expect(buildView(g, null, 1, "effects").upgrades.every((u) => u.wait === undefined)).toBe(true);
+  });
+
   it("multiplies effects on the same target into one chip", () => {
     const drillUps = CONTENT.upgrades.filter((u) =>
       u.effects.some((e) => e.target.kind === "machine" && e.target.id === "drill"),
@@ -271,6 +295,141 @@ describe("createHud welcome", () => {
       expect(hud.welcome).toBeNull();
     } finally {
       hud.destroy();
+    }
+  });
+});
+
+describe("buildView builds only the open shop tab (P3)", () => {
+  /** 機械・効果・猫・設計図・実績のどのタブにも中身がある状態。 */
+  const rich = () =>
+    game((s) => {
+      s.money = 1e12;
+      s.cat.points = 50;
+      s.earnedAllTime = 1e30;
+      s.machines.push({ id: 1, type: "drill", layer: "topsoil", slot: 0 });
+      s.nextMachineId = 2;
+    });
+  const all = buildView(rich());
+
+  it("without a tab it builds every tab (as before)", () => {
+    expect(all.machines.length).toBeGreaterThan(0);
+    expect(all.upgrades.length).toBeGreaterThan(0);
+    expect(all.catUpgrades.length).toBeGreaterThan(0);
+    expect(all.levels.length).toBeGreaterThan(0);
+    expect(all.bpUpgrades.length).toBeGreaterThan(0);
+    expect(all.achievements.rows.length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["machines", ["machines", "machinesLocked"]],
+    ["effects", ["upgrades", "upgradesLocked"]],
+    ["cat", ["catUpgrades", "levels"]],
+    ["prestige", ["bpUpgrades", "bpUpgradesLocked"]],
+    ["achievements", ["achievements"]],
+  ] as const)("the %s tab gets its rows; the other tabs' rows are left empty", (tab, own) => {
+    const v = buildView(rich(), null, 1, tab);
+    const lists = [
+      "machines",
+      "machinesLocked",
+      "upgrades",
+      "upgradesLocked",
+      "catUpgrades",
+      "levels",
+      "bpUpgrades",
+      "bpUpgradesLocked",
+    ] as const;
+    for (const k of lists) {
+      if ((own as readonly string[]).includes(k)) expect(v[k], k).toEqual(all[k]);
+      else expect(v[k], k).toEqual([]);
+    }
+    if (tab === "achievements") expect(v.achievements).toEqual(all.achievements);
+    else expect(v.achievements.rows).toEqual([]);
+    // いつも見えている部分はタブに関係なく同じ
+    for (const k of [
+      "money",
+      "moneyPerSec",
+      "chips",
+      "layers",
+      "lines",
+      "placeLayer",
+      "guide",
+      "guideHidden",
+      "upgradesOwned",
+      "catUpgradesOwned",
+      "blueprints",
+      "feverSpot",
+    ] as const) {
+      expect(v[k], k).toEqual(all[k]);
+    }
+  });
+
+  it("the HUD rebuilds at once when the tab changes (no empty flash), also from the chip", () => {
+    const hud = createHud(rich(), stubMap(), stubSaver(), () => null);
+    try {
+      expect(hud.view.machines.length).toBeGreaterThan(0);
+      expect(hud.view.upgrades).toEqual([]);
+      hud.shopTab = "effects";
+      expect(hud.view.upgrades.length).toBeGreaterThan(0);
+      expect(hud.view.machines).toEqual([]);
+      hud.openShopTab("achievements");
+      expect(hud.view.achievements.rows.length).toBeGreaterThan(0);
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("does not rebuild the view while the page is hidden", () => {
+    vi.useFakeTimers();
+    const page = { hidden: false };
+    vi.stubGlobal("document", page);
+    try {
+      const g = rich();
+      const hud = createHud(g, stubMap(), stubSaver(), () => null);
+      try {
+        const before = hud.view;
+        page.hidden = true;
+        g.state.money = 5;
+        vi.advanceTimersByTime(500);
+        expect(hud.view).toBe(before);
+        page.hidden = false;
+        vi.advanceTimersByTime(100);
+        expect(hud.view.money).toBe(5);
+      } finally {
+        hud.destroy();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("createHud refresh errors", () => {
+  it("an exception in one refresh is logged and the next refreshes still run", () => {
+    vi.useFakeTimers();
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const g = game();
+      const hud = createHud(g, stubMap(), stubSaver(), () => null);
+      try {
+        const rates = g.rates.bind(g);
+        let broken = true;
+        g.rates = () => {
+          if (broken) throw new Error("boom");
+          return rates();
+        };
+        vi.advanceTimersByTime(300);
+        expect(err).toHaveBeenCalledTimes(1);
+        broken = false;
+        g.state.money = 4321;
+        vi.advanceTimersByTime(100);
+        expect(hud.view.money).toBe(4321);
+      } finally {
+        hud.destroy();
+      }
+    } finally {
+      err.mockRestore();
+      vi.useRealTimers();
     }
   });
 });

@@ -64,6 +64,9 @@
         {:else if row.placement === "surface" || row.placement === "frontier"}
           <div class="where">{t(`ui.placement.${row.placement}`)}</div>
         {/if}
+        {#if row.effect && !away}
+          <div class="effect {row.effect.tone}" data-effect>{row.effect.text}</div>
+        {/if}
       </div>
       {#if row.home && away}
         <!-- ほかの層では買えない：置く層をその層へ切り替える -->
@@ -74,14 +77,19 @@
           onclick={() => hud.setPlaceLayer(row.home!.layer)}>{row.home.go}</button
         >
       {:else}
+        {@const wait = !row.affordable ? row.wait : undefined}
         <button
           class="price"
           disabled={!row.affordable}
           aria-label={row.amountText
             ? t("ui.buyForN", { name: row.name, n: row.buyCount ?? 1, cost: row.costText })
             : t("ui.buyFor", { name: row.name, cost: row.costText })}
+          aria-describedby={wait ? `hud-wait-${row.id}` : undefined}
           onclick={() => buy(row)}
-          >{#if row.amountText}<span class="n">{row.amountText}</span>{/if}{row.costText}</button
+          >{#if row.amountText}<span class="n">{row.amountText}</span>{/if}{row.costText}{#if wait}<span
+              class="wait"
+              id="hud-wait-{row.id}">{wait}</span
+            >{/if}</button
         >
       {/if}
     </div>

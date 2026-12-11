@@ -1,6 +1,7 @@
 import { BALANCE } from "../content";
 import type { Content } from "../content";
 import { collectEffects, isCatHappy, mult } from "./effects";
+import { countOf } from "./machine-index";
 import type { GameState, Rng } from "./types";
 
 const HOUR_MS = 3_600_000;
@@ -58,8 +59,7 @@ export function accrueCatPoints(s: GameState, c: Content, dtMs: number): number 
 }
 
 export function hasAutoFeeder(s: GameState, c: Content): boolean {
-  const stageOf = new Map(c.machines.map((m) => [m.id, m.stage]));
-  return s.machines.some((m) => stageOf.get(m.type) === "cat");
+  return c.machines.some((d) => d.stage === "cat" && countOf(s, d.id) > 0);
 }
 
 /** 自動給餌機があれば餌をあげる。増えた猫ポイント数を返す。 */
