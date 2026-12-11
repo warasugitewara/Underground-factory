@@ -1,7 +1,15 @@
 // バランス確認用の「ふつうに遊ぶ人」の真似（テスト専用。ゲーム本体からは使わない）。
 // 決まった手順で買い物・クリック・餌やりをし、放置は applyOffline でまとめて進める。
+import { BALANCE } from "../content";
 import type { Content, LayerDef, MachineDef } from "../content";
-import { buyCatUpgrade, buyMachine, buyUpgrade, canPlace, machineCost } from "./actions";
+import {
+  buyCatUpgrade,
+  buyMachine,
+  buyUpgrade,
+  canPlace,
+  machineCost,
+  mergeMachines,
+} from "./actions";
 import { canFeed, feedCat } from "./cat";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
@@ -9,6 +17,7 @@ import { applyOffline } from "./offline";
 import { pendingBlueprints } from "./prestige";
 import { computeRates, currentLayer, type Rates } from "./rates";
 import { newGame } from "./state";
+import { tierOf, tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import { tick } from "./tick";
 import type { GameState } from "./types";
 
@@ -54,8 +63,10 @@ interface Model {
   digPlain: number;
   digPowered: number;
   gm: number;
-  /** 「種類\u0000置き場」ごとの台数（値段の計算用）。 */
+  /** 「種類\u0000置き場」ごとの台数分（値段の計算用。まとめても変わらない）。 */
   counts: Map<string, number>;
+  /** 「種類\u0000置き場」ごとの、ティアごとの機械の数 [ティア1, 改良型, 上位型]（まとめる候補用）。 */
+  tiers: Map<string, [number, number, number]>;
   unit: (d: MachineDef) => number;
   genUnit: (d: MachineDef) => number;
   puMult: number;
@@ -88,6 +99,7 @@ function buildModel(s: GameState, c: Content): Model {
     digPowered: 0,
     gm: mult(eff, { kind: "global" }),
     counts: new Map(),
+    tiers: new Map(),
     unit,
     genUnit,
     puMult,
@@ -104,16 +116,24 @@ function buildModel(s: GameState, c: Content): Model {
     const d = defs.get(inst.type);
     if (!d) continue;
     const k = countKey(d.id, inst.layer);
-    m.counts.set(k, (m.counts.get(k) ?? 0) + 1);
-    addToModel(m, d, inst.layer, 1);
+    const tier = tierOf(inst);
+    m.counts.set(k, (m.counts.get(k) ?? 0) + tierUnits(tier));
+    let t = m.tiers.get(k);
+    if (!t) m.tiers.set(k, (t = [0, 0, 0]));
+    t[tier - 1]!++;
+    addToModel(m, d, inst.layer, tierOutput(tier), tierPower(tier));
   }
   return m;
 }
 
-/** 模型に機械を n 台（負なら取り除く）足す。 */
-function addToModel(m: Model, d: MachineDef, place: string, n: number): void {
+/**
+ * 模型に機械を足す（負なら取り除く）。out は生産、pow は電力を、ティア1の何台分として足すか
+ * （ふつうの機械 n 台なら両方 n。まとめた機械は生産が多く電力が少ない）。
+ */
+function addToModel(m: Model, d: MachineDef, place: string, out: number, pow = out): void {
+  const n = out;
   if (d.stage === "power") m.gen += n * m.genUnit(d);
-  m.use += n * d.powerUse * m.puMult;
+  m.use += pow * d.powerUse * m.puMult;
   const u = n * m.unit(d);
   if (d.stage === "dig") {
     if (d.powerUse > 0) m.digPowered += u;
@@ -200,6 +220,35 @@ function trial(s: GameState, c: Content, m: Model, base: Gain, items: Item[]): O
   };
 }
 
+/**
+ * 置き場 place の d を tier に1組まとめる候補（まとめられる組があるときだけ）。値段はその置き場の
+ * 次の1台の値段の tierMergeCost 倍（mergeCost と同じ）。伸びは模型で見積もる（電力が減る分も入る）。
+ */
+function mergeTrial(
+  s: GameState,
+  c: Content,
+  m: Model,
+  base: Gain,
+  d: MachineDef,
+  place: string,
+  tier: MergeTier,
+): Option | null {
+  const t = m.tiers.get(countKey(d.id, place));
+  if (!t || t[tier - 2]! < BALANCE.tierSize) return null;
+  const from = (tier - 1) as 1 | 2;
+  const out = tierOutput(tier) - BALANCE.tierSize * tierOutput(from);
+  const pow = tierPower(tier) - BALANCE.tierSize * tierPower(from);
+  addToModel(m, d, place, out, pow);
+  const v = modelValue(m);
+  addToModel(m, d, place, -out, -pow);
+  return {
+    cost: BALANCE.tierMergeCost[tier] * price(s, c, m, d, place),
+    prod: v.prod - base.prod,
+    dig: v.dig - base.dig,
+    buy: (st) => void mergeMachines(st, c, d.id, place, tier, 1),
+  };
+}
+
 /** 置き場で、出力あたりの値段（電力の分の発電機代も足す）がいちばん安い機械（その置き場に置けるものだけ）。 */
 function cheapestOf(
   s: GameState,
@@ -262,6 +311,17 @@ function options(s: GameState, c: Content, upgradeGains: Map<string, Gain>): Opt
   const gen = bestGen(s, c, m);
   if (gen && m.use > m.gen) add([gen.item]);
   for (const d of byStage("dig")) add([[d, "frontier"]]);
+  // 機械のティア：同じ種類・同じ置き場に10台（改良型10台）あれば、まとめるのも候補にする
+  for (const [k, t] of m.tiers) {
+    if (t[0] < BALANCE.tierSize && t[1] < BALANCE.tierSize) continue;
+    const [type, place] = k.split("\u0000") as [string, string];
+    const d = c.machines.find((x) => x.id === type);
+    if (!d || d.stage === "cat") continue;
+    for (const tier of [2, 3] as const) {
+      const o = mergeTrial(s, c, m, base, d, place, tier);
+      if (o) out.push(o);
+    }
+  }
   let before: Gain | null = null;
   for (const u of c.upgrades) {
     if (s.upgrades.includes(u.id) || !isUnlocked(u.unlock, s)) continue;
