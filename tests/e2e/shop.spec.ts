@@ -134,6 +134,43 @@ test("a machine for another layer is listed but not for sale; its button switche
   ).toEqual(["magma"]);
 });
 
+test("with five achievements the kitten upgrade is for sale; buying it shows the 子猫の手伝い chip", async ({
+  page,
+}) => {
+  let n = 0;
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.depth = 60;
+    s.stats.clicks = 40;
+    s.earnedAllTime = 5_000;
+    s.money = 1e6;
+    s.upgrades = ["drill-1"]; // 「はじめての強化」は先に（子猫を買っても実績が増えないように）
+    buyMachines(s, CONTENT, "drill", "topsoil", 2);
+    buyMachines(s, CONTENT, "belt", "topsoil", 1);
+    buyMachines(s, CONTENT, "ship-depot", "surface", 1);
+    s.money = 60_000;
+    checkAchievements(s, CONTENT); // 開いてすぐ実績が増えてミルクが変わらないように
+    n = s.achievements.length;
+  });
+  expect(n).toBe(5);
+  const chips = page.getByRole("list", { name: "発動中の効果" });
+  await expect(chips).not.toContainText("子猫の手伝い");
+  await page.getByRole("tab", { name: "効果" }).click();
+  const row = page.locator('.hud-row[data-machine="kitten-1"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("子猫の見習い");
+  await expect(row).toContainText(
+    "子猫が手伝う。猫のミルク100%につき生産 +10%（ミルクは実績1つで4%）。",
+  );
+  await expect(row.locator("[data-effect]")).toHaveText(/^買うと \+[\d.]+\/秒$/);
+  await row.getByRole("button", { name: /^子猫の見習いを.*で買う$/ }).click();
+  await expect(row).toHaveCount(0);
+  // ミルク n×4% × 0.10
+  await expect(chips).toContainText(`子猫の手伝い +${Math.round(n * 0.4)}%`);
+  await page.getByRole("tab", { name: "実績" }).click();
+  await expect(page.locator("#hud-shop-body")).toContainText(`・猫のミルク ${n * 4}%`);
+});
+
 /** 「+1,234/秒」「買うと +3.00/秒」の数（万より小さいもの）。 */
 const perSec = (text: string) => Number(/\+([\d.,]+)\/秒/.exec(text)![1]!.replaceAll(",", ""));
 
