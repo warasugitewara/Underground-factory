@@ -11,8 +11,10 @@ describe("fever texts", () => {
       "採掘スペシャル：採掘の機械23台で生産×3.3",
     );
     expect(specialChipText({ stage: "power", mul: 20, endsAt: 0 })).toBe("電力スペシャル ×20");
-    expect(feverMul(2.25)).toBeLessThanOrEqual(2.3);
-    expect(String(feverMul(1 + 0.1 * 13))).toBe("2.3");
+    expect(String(feverMul(1 + 0.1 * 13))).toBe("2.3"); // 2.3000000000000003
+    expect(feverMul(3.26)).toBe(3.3);
+    expect(feverMul(19.94)).toBe(19.9);
+    expect(feverMul(20)).toBe(20);
   });
   it("keeps the old toasts for the other kinds", () => {
     for (const kind of ["frenzy", "drillRush", "lucky"] as const)
