@@ -267,12 +267,14 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
 /**
  * ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。
  * placeLayer は機械を置く層（解放済みでなければ、いちばん深い解放済みの層）。
- * buyAmount は機械のまとめ買いの数。
+ * buyAmount は機械のまとめ買いの数。tab を渡すと、ショップはそのタブの行だけを作り、
+ * ほかのタブの行は空にする（毎秒10回作り直すので、見ていないタブは作らない）。省けば全部。
  */
 export function buildView(
   game: Game,
   placeLayer?: string | null,
   buyAmount: BuyAmount = 1,
+  tab?: ShopTab,
 ): HudView {
   const s = game.state;
   const c = game.content;
@@ -284,57 +286,69 @@ export function buildView(
   let orePerSec = 0;
   for (const l of r.lines) orePerSec += l.ore + l.ingot;
 
-  const machines: ShopRow[] = c.machines
-    .filter((d) => isUnlocked(d.unlock, s))
-    .map((d) => machineRow(s, c, d, place, buyAmount));
+  const shows = (which: ShopTab) => tab === undefined || tab === which;
 
-  const upgrades: ShopRow[] = c.upgrades
-    .filter((u) => !s.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-    .sort((a, b) => a.cost - b.cost)
-    .map((u) => ({
-      id: u.id,
-      name: t(u.nameKey),
-      desc: t(u.descKey),
-      costText: money(u.cost),
-      affordable: s.money >= u.cost,
-    }));
+  const machines: ShopRow[] = !shows("machines")
+    ? []
+    : c.machines
+        .filter((d) => isUnlocked(d.unlock, s))
+        .map((d) => machineRow(s, c, d, place, buyAmount));
 
-  const catUpgrades: ShopRow[] = c.catUpgrades
-    .filter((u) => !s.cat.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-    .sort((a, b) => a.cost - b.cost)
-    .map((u) => ({
-      id: u.id,
-      name: t(u.nameKey),
-      desc: t(u.descKey),
-      costText: t("ui.cost.catPoints", { n: formatCount(u.cost) }),
-      affordable: s.cat.points >= u.cost,
-    }));
+  const upgrades: ShopRow[] = !shows("effects")
+    ? []
+    : c.upgrades
+        .filter((u) => !s.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
+        .sort((a, b) => a.cost - b.cost)
+        .map((u) => ({
+          id: u.id,
+          name: t(u.nameKey),
+          desc: t(u.descKey),
+          costText: money(u.cost),
+          affordable: s.money >= u.cost,
+        }));
 
-  const levels: ShopRow[] = c.machines
-    .filter((d) => ownedCount(s, d.id) > 0)
-    .map((d) => {
-      const lv = s.machineLevels[d.id] ?? 0;
-      const cost = machineLevelCost(lv);
-      return {
-        id: d.id,
-        name: t(d.nameKey),
-        desc: t("ui.level.desc", { pct: lv }),
-        count: lv,
-        costText: t("ui.cost.catPoints", { n: formatCount(cost) }),
-        affordable: s.cat.points >= cost,
-      };
-    });
+  const catUpgrades: ShopRow[] = !shows("cat")
+    ? []
+    : c.catUpgrades
+        .filter((u) => !s.cat.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
+        .sort((a, b) => a.cost - b.cost)
+        .map((u) => ({
+          id: u.id,
+          name: t(u.nameKey),
+          desc: t(u.descKey),
+          costText: t("ui.cost.catPoints", { n: formatCount(u.cost) }),
+          affordable: s.cat.points >= u.cost,
+        }));
 
-  const bpUpgrades: ShopRow[] = c.blueprintUpgrades
-    .filter((u) => !s.blueprints.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-    .sort((a, b) => a.cost - b.cost)
-    .map((u) => ({
-      id: u.id,
-      name: t(u.nameKey),
-      desc: t(u.descKey),
-      costText: t("ui.cost.blueprints", { n: formatCount(u.cost) }),
-      affordable: s.blueprints.unspent >= u.cost,
-    }));
+  const levels: ShopRow[] = !shows("cat")
+    ? []
+    : c.machines
+        .filter((d) => ownedCount(s, d.id) > 0)
+        .map((d) => {
+          const lv = s.machineLevels[d.id] ?? 0;
+          const cost = machineLevelCost(lv);
+          return {
+            id: d.id,
+            name: t(d.nameKey),
+            desc: t("ui.level.desc", { pct: lv }),
+            count: lv,
+            costText: t("ui.cost.catPoints", { n: formatCount(cost) }),
+            affordable: s.cat.points >= cost,
+          };
+        });
+
+  const bpUpgrades: ShopRow[] = !shows("prestige")
+    ? []
+    : c.blueprintUpgrades
+        .filter((u) => !s.blueprints.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
+        .sort((a, b) => a.cost - b.cost)
+        .map((u) => ({
+          id: u.id,
+          name: t(u.nameKey),
+          desc: t(u.descKey),
+          costText: t("ui.cost.blueprints", { n: formatCount(u.cost) }),
+          affordable: s.blueprints.unspent >= u.cost,
+        }));
 
   const fedAgo = s.now - s.cat.lastFedAt;
   return {
@@ -360,14 +374,16 @@ export function buildView(
       bottleneck: l.bottleneck,
     })),
     machines,
-    machinesLocked: lockedPreview(c.machines, s, c),
+    machinesLocked: shows("machines") ? lockedPreview(c.machines, s, c) : [],
     buyAmount,
     upgrades,
-    upgradesLocked: lockedPreview(
-      c.upgrades.filter((u) => !s.upgrades.includes(u.id)),
-      s,
-      c,
-    ),
+    upgradesLocked: shows("effects")
+      ? lockedPreview(
+          c.upgrades.filter((u) => !s.upgrades.includes(u.id)),
+          s,
+          c,
+        )
+      : [],
     upgradesOwned: s.upgrades.length,
     catUpgrades,
     catUpgradesOwned: s.cat.upgrades.length,
@@ -378,17 +394,22 @@ export function buildView(
       total: s.blueprints.total,
     },
     bpUpgrades,
-    bpUpgradesLocked: lockedPreview(
-      c.blueprintUpgrades.filter((u) => !s.blueprints.upgrades.includes(u.id)),
-      s,
-      c,
-    ),
+    bpUpgradesLocked: shows("prestige")
+      ? lockedPreview(
+          c.blueprintUpgrades.filter((u) => !s.blueprints.upgrades.includes(u.id)),
+          s,
+          c,
+        )
+      : [],
     feverSpot: s.fever.spot ? { layer: s.fever.spot.layer, v: s.fever.spot.v } : null,
     guide: guideView(s),
     guideHidden: s.guide.hidden && !guideFinished(s),
-    achievements: achievementList(s, c),
+    achievements: shows("achievements") ? achievementList(s, c) : NO_ACHIEVEMENTS,
   };
 }
+
+/** 「実績」タブを開いていないときの空の一覧。 */
+const NO_ACHIEVEMENTS: AchievementList = { header: "", done: 0, total: 0, rows: [] };
 
 function guideView(s: GameState): GuideView | null {
   const line = guideLine(s);
@@ -533,9 +554,12 @@ export interface HudModel {
   destroy(): void;
 }
 
+/** ページ（タブ）が隠れているか。document の無いところ（テスト）では隠れていない。 */
+const pageHidden = (): boolean => typeof document !== "undefined" && document.hidden === true;
+
 class Hud implements HudModel {
   view: HudView = $state.raw() as unknown as HudView;
-  shopTab: ShopTab = $state("machines");
+  #shopTab: ShopTab = $state("machines");
   shopOpen: boolean = $state(false);
   saveStatus: SaveStatus | null = $state.raw(null);
   welcome: OfflineReport | null = $state.raw(null);
@@ -598,12 +622,26 @@ class Hud implements HudModel {
       mq.addEventListener("change", sync);
       this.offs.push(() => mq.removeEventListener("change", sync));
     }
-    this.timer = setInterval(() => this.refresh(), REFRESH_MS);
+    // タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）
+    this.timer = setInterval(() => {
+      if (!pageHidden()) this.refresh();
+    }, REFRESH_MS);
+  }
+
+  /** ショップで開いているタブ。変えたらすぐに作り直す（そのタブの行だけを作るので）。 */
+  get shopTab(): ShopTab {
+    return this.#shopTab;
+  }
+
+  set shopTab(tab: ShopTab) {
+    if (tab === this.#shopTab) return;
+    this.#shopTab = tab;
+    this.refresh();
   }
 
   refresh(): void {
     this.now = Date.now();
-    this.view = buildView(this.game, this.placeLayer, this.buyAmount);
+    this.view = buildView(this.game, this.placeLayer, this.buyAmount, this.#shopTab);
     this.saveStatus = this.getSaveStatus();
     if (this.toasts.some((x) => x.until <= this.now)) {
       this.toasts = this.toasts.filter((x) => x.until > this.now);
