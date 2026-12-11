@@ -19,13 +19,25 @@ export function isCatHappy(s: GameState): boolean {
   return s.cat.mood >= BALANCE.catBonusThreshold;
 }
 
-/** 買って得た永続効果（アップグレード・猫の強化・設計図アップグレード・機械レベル）。collectEffects の前半。 */
+/** 猫のミルク（実績の数 × milkPerAchievement。1 = 100%）。 */
+export function milk(s: GameState): number {
+  return s.achievements.length * BALANCE.milkPerAchievement;
+}
+
+/**
+ * 買って得た永続効果（アップグレード・猫の強化・設計図アップグレード・機械レベル）。collectEffects の前半。
+ * ミルクに比例する効果（perMilk）は、ここでいまのミルクの倍率に直す（perMilk は目印として残す）。
+ */
 export function purchasedEffects(s: GameState, c: Content): Effect[] {
   const out: Effect[] = [];
+  const m = milk(s);
   const own = (ids: string[], defs: { id: string; effects: Effect[] }[]) => {
     for (const id of ids) {
       const d = defs.find((x) => x.id === id);
-      if (d) out.push(...d.effects);
+      if (!d) continue;
+      for (const e of d.effects) {
+        out.push(e.perMilk === undefined ? e : { ...e, mul: e.mul * (1 + m * e.perMilk) });
+      }
     }
   };
   own(s.upgrades, c.upgrades);

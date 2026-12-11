@@ -28,6 +28,8 @@ export const BALANCE = {
   blueprintDivisor: 5e12,
   /** 実績1つごとの全体の生産の上乗せ（0.01 = +1%）。 */
   achievementBonus: 0.01,
+  /** 実績1つごとの猫のミルク（0.04 = 4%）。子猫の強化はミルクに比例して効く。 */
+  milkPerAchievement: 0.04,
   autosaveMs: 30_000,
   snapshotMs: 600_000,
   snapshotKeep: 10,

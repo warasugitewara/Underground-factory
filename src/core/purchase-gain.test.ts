@@ -224,6 +224,22 @@ describe("upgradeGain (what a one-off upgrade adds)", () => {
     expect(g.reason).toBeNull();
   });
 
+  it("shows the real gain of a kitten upgrade (global, grows with the milk)", () => {
+    const s = game();
+    add(s, "drill", "topsoil", 1);
+    add(s, "belt", "topsoil", 2);
+    add(s, "ship-depot", "surface", 1);
+    s.achievements = CONTENT.achievements.slice(0, 25).map((a) => a.id);
+    const before = computeRates(s, CONTENT).moneyPerSec;
+    const g = upgradeGain(s, CONTENT, "kitten-1");
+    const t = structuredClone(s);
+    expect(buyUpgrade(t, CONTENT, "kitten-1")).toBe(true);
+    expect(g.money).toBeCloseTo(computeRates(t, CONTENT).moneyPerSec - before, 12);
+    // ミルク 100% × 0.10 = +10%
+    expect(g.money).toBeCloseTo(before * 0.1, 12);
+    expect(g.reason).toBeNull();
+  });
+
   it("is about 0 with a reason when the upgraded stage is not the bottleneck", () => {
     const s = game();
     add(s, "drill", "topsoil", 5);

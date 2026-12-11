@@ -24,7 +24,7 @@ describe("content integrity", () => {
   it("collection sizes match the brief", () => {
     expect(c.layers).toHaveLength(7);
     expect(c.upgrades.length).toBeGreaterThanOrEqual(30);
-    expect(c.upgrades.length).toBeLessThanOrEqual(40);
+    expect(c.upgrades.length).toBeLessThanOrEqual(45);
     expect(c.catUpgrades.length).toBeGreaterThanOrEqual(8);
     expect(c.catUpgrades.length).toBeLessThanOrEqual(12);
     expect(c.blueprintUpgrades.length).toBeGreaterThanOrEqual(8);

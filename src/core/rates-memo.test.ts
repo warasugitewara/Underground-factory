@@ -81,6 +81,19 @@ describe("ratesFor (one rates computation per state change)", () => {
     expectFresh(s);
   });
 
+  it("recomputes when an achievement is reached while a kitten upgrade is owned (more milk)", () => {
+    const s = factory();
+    s.achievements = CONTENT.achievements.slice(0, 5).map((a) => a.id);
+    s.upgrades.push("kitten-1");
+    const r = ratesFor(s, CONTENT);
+    s.achievements.push(CONTENT.achievements[5]!.id);
+    const r2 = ratesFor(s, CONTENT);
+    expect(r2).not.toBe(r);
+    // 実績の +1% と、ミルクが 4% 増えた子猫の分（1 + 0.24×0.1）/（1 + 0.20×0.1）
+    expect(r2.moneyPerSec / r.moneyPerSec).toBeCloseTo((1.06 / 1.05) * (1.024 / 1.02), 12);
+    expectFresh(s);
+  });
+
   it("recomputes when a fever runs out with time", () => {
     const s = factory();
     s.fever.active.push({ kind: "frenzy", endsAt: s.now + 100 });

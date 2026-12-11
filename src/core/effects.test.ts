@@ -1,7 +1,14 @@
 import { describe, it, expect } from "vite-plus/test";
-import { CONTENT } from "../content";
+import { BALANCE, CONTENT } from "../content";
 import type { Effect } from "../content";
-import { collectEffects, globalMultiplier, isCatHappy, mult, purchasedEffects } from "./effects";
+import {
+  collectEffects,
+  globalMultiplier,
+  isCatHappy,
+  milk,
+  mult,
+  purchasedEffects,
+} from "./effects";
 import { newGame } from "./state";
 import { SAVE_VERSION } from "./types";
 
@@ -105,5 +112,72 @@ describe("purchasedEffects", () => {
     expect(bought).toEqual(expected);
     // collectEffects はその後ろに設計図・実績・猫・フィーバーの分を足す
     expect(collectEffects(s, CONTENT).slice(0, bought.length)).toEqual(bought);
+  });
+});
+
+describe("cat milk and kitten upgrades", () => {
+  /** 実績を n 個持った状態（id は中身を問わない：数だけで決まる）。 */
+  const withAchievements = (n: number) => {
+    const s = newGame(0);
+    s.achievements = CONTENT.achievements.slice(0, n).map((a) => a.id);
+    return s;
+  };
+
+  it("milk is the achievement count × 4% (0 → 0, 25 → 100%)", () => {
+    expect(BALANCE.milkPerAchievement).toBe(0.04);
+    expect(milk(withAchievements(0))).toBe(0);
+    expect(milk(withAchievements(25))).toBeCloseTo(1, 12);
+  });
+
+  it("kitten-1 with 25 achievements multiplies global by 1.10 on top of the other multipliers", () => {
+    const s = withAchievements(25);
+    s.upgrades = ["global-1"];
+    const before = globalMultiplier(s, CONTENT);
+    s.upgrades.push("kitten-1");
+    expect(globalMultiplier(s, CONTENT) / before).toBeCloseTo(1.1, 12);
+    // 実績の +1%/個 はそのまま（ミルクとは別に効く）
+    expect(collectEffects(s, CONTENT)).toContainEqual({
+      target: { kind: "global" },
+      mul: 1 + BALANCE.achievementBonus * 25,
+    });
+  });
+
+  it("owning kitten-1 and kitten-2 multiplies (1.10 × 1.125)", () => {
+    const s = withAchievements(25);
+    const before = globalMultiplier(s, CONTENT);
+    s.upgrades = ["kitten-1", "kitten-2"];
+    expect(globalMultiplier(s, CONTENT) / before).toBeCloseTo(1.1 * 1.125, 12);
+  });
+
+  it("grows with the milk: the same kitten gives more with more achievements", () => {
+    const at = (n: number) => {
+      const s = withAchievements(n);
+      const base = globalMultiplier(s, CONTENT);
+      s.upgrades = ["kitten-5"];
+      return globalMultiplier(s, CONTENT) / base;
+    };
+    expect(at(25)).toBeCloseTo(1.2, 12);
+    expect(at(36)).toBeCloseTo(1 + 1.44 * 0.2, 12);
+  });
+
+  it("the five kittens: k 0.10–0.20, costs ×100 apart, unlocked by 5–25 achievements", () => {
+    const ks = CONTENT.upgrades.filter((u) => u.id.startsWith("kitten-"));
+    expect(ks.map((u) => u.id)).toEqual([
+      "kitten-1",
+      "kitten-2",
+      "kitten-3",
+      "kitten-4",
+      "kitten-5",
+    ]);
+    expect(ks.map((u) => u.effects)).toEqual(
+      [0.1, 0.125, 0.15, 0.175, 0.2].map((k) => [
+        { target: { kind: "global" }, mul: 1, perMilk: k },
+      ]),
+    );
+    expect(ks.map((u) => u.cost)).toEqual([5e4, 5e6, 5e8, 5e10, 5e12]);
+    expect(ks.map((u) => u.unlock)).toEqual([5, 10, 15, 20, 25].map((n) => ({ achievements: n })));
+    // 鉱脈探知機のすぐ後ろ
+    const ids = CONTENT.upgrades.map((u) => u.id);
+    expect(ids.indexOf("kitten-1")).toBe(ids.indexOf("fever-often") + 1);
   });
 });
