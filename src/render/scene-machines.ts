@@ -3,6 +3,7 @@ import { Container, Graphics, Sprite, type Text } from "pixi.js";
 import { slotSpriteName } from "../art/registry";
 import { t } from "../content/strings";
 import type { Content, MachineDef } from "../content/types";
+import { tierOf } from "../core/tier";
 import type { GameState } from "../core/types";
 import { intersects, PX } from "./scene-logic";
 import { label } from "./scene-terrain";
@@ -14,12 +15,16 @@ interface Entry {
   name: string;
   rect: Rect;
   phase: number;
+  /** まとめた機械（改良型・上位型）の印。 */
+  badge: Sprite | null;
 }
 
 export class Machines {
   readonly view = new Container();
   readonly labels = new Container();
   private entries = new Map<number, Entry>();
+  /** まとめた機械の印（機械と流れる品物の上に描く）。 */
+  private badges = new Container();
   private defs: Map<string, MachineDef>;
   private overflowTexts: Text[] = [];
   /** 説明を出している機械の枠。 */
@@ -31,7 +36,7 @@ export class Machines {
     private tex: SpriteTextures,
   ) {
     this.defs = new Map(c.machines.map((m) => [m.id, m]));
-    this.labels.addChild(this.focusFrame);
+    this.labels.addChild(this.badges, this.focusFrame);
   }
 
   /** 説明を出している機械（null で枠を消す）。 */
@@ -50,9 +55,17 @@ export class Machines {
       const name = slotSpriteName(def.sprite); // スロットは常に 16x16 を 2 倍
       if (!e || e.name !== name) {
         e?.sprite.destroy();
+        e?.badge?.destroy();
         const sprite = new Sprite(this.tex.first(name));
         sprite.scale.set(PX);
-        e = { sprite, name, rect, phase: (m.id * 0.37) % 1 };
+        const tier = tierOf(m);
+        let badge: Sprite | null = null;
+        if (tier > 1) {
+          badge = new Sprite(this.tex.first(`tier-${tier}`));
+          badge.scale.set(PX);
+          this.badges.addChild(badge);
+        }
+        e = { sprite, name, rect, phase: (m.id * 0.37) % 1, badge };
         this.entries.set(m.id, e);
         this.view.addChild(sprite);
       }
@@ -65,10 +78,16 @@ export class Machines {
       );
       sp.visible = intersects(rect, view);
       if (sp.visible) sp.texture = this.tex.at(name, time + e.phase);
+      if (e.badge) {
+        // 機械の右上の角に少し掛けて重ねる（スロットの中に収まる）
+        e.badge.position.set(sp.x + sp.width - e.badge.width + 2 * PX, sp.y - PX);
+        e.badge.visible = sp.visible;
+      }
     }
     for (const [id, e] of this.entries) {
       if (seen.has(id)) continue;
       e.sprite.destroy();
+      e.badge?.destroy();
       this.entries.delete(id);
     }
 

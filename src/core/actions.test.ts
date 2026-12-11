@@ -203,3 +203,17 @@ describe("actions", () => {
     expect(Number.isFinite(s.depth)).toBe(true);
   });
 });
+
+describe("kitten upgrades unlock by achievement count", () => {
+  it("kitten-2 is not buyable at 9 achievements, buyable at 10 (with money)", () => {
+    const s = newGame(0);
+    s.money = 1e7;
+    s.achievements = CONTENT.achievements.slice(0, 9).map((a) => a.id);
+    expect(buyUpgrade(s, CONTENT, "kitten-2")).toBe(false);
+    expect(s.money).toBe(1e7);
+    s.achievements = CONTENT.achievements.slice(0, 10).map((a) => a.id);
+    expect(buyUpgrade(s, CONTENT, "kitten-2")).toBe(true);
+    expect(s.upgrades).toContain("kitten-2");
+    expect(s.money).toBe(1e7 - 5_000_000);
+  });
+});

@@ -50,8 +50,9 @@ describe("perf guard: work does not grow with the number of machines", () => {
     ratesFor(s, CONTENT);
     for (let i = 0; i < 10; i++) tick(s, CONTENT, 100, () => 0.5);
     for (const d of CONTENT.machines) ownedCount(s, d.id, "topsoil");
-    // 索引が最新か確かめるため、最後の1台だけは読む
-    expect(c.reads()).toBeLessThanOrEqual(50);
+    // 索引が最新か確かめるため、索引を引くたびに最後の1台だけは読む（ティックごとの実績の判定で、
+    // 「機械を◯台置く」・「ひとまとめ」・「上位型」も索引を引く）
+    expect(c.reads()).toBeLessThanOrEqual(80);
   });
 
   it("a bulk buy of 1,000 reads a bounded number of machines, not 1,000 × 3,500", () => {

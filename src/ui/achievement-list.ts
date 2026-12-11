@@ -1,6 +1,7 @@
 // ショップの「実績」タブの中身（純粋。DOM に触らない）。
 import { BALANCE, t } from "../content";
 import type { AchievementDef, Content } from "../content";
+import { milk } from "../core/effects";
 import { formatCount } from "../core/numbers";
 import type { GameState } from "../core/types";
 
@@ -14,7 +15,7 @@ export interface AchievementRow {
   progress: string | null;
 }
 export interface AchievementList {
-  /** 「実績 3/33・1つにつき全体の生産 +1%（いま +3%）」 */
+  /** 「実績 3/33・1つにつき全体の生産 +1%（いま +3%）・猫のミルク 12%」 */
   header: string;
   done: number;
   total: number;
@@ -57,6 +58,7 @@ export function achievementList(s: GameState, c: Content): AchievementList {
       each: achievementPct(1),
       // 効果（core/effects）と同じく、持っている実績の数で
       pct: achievementPct(s.achievements.length),
+      milk: Math.round(milk(s) * 100),
     }),
     done,
     total: rows.length,

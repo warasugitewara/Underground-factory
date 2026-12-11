@@ -41,5 +41,6 @@ export function isUnlocked(u: Unlock | undefined, s: GameState): boolean {
   if (u.blueprintUpgrade !== undefined && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
     return false;
   }
+  if (u.achievements !== undefined && s.achievements.length < u.achievements) return false;
   return true;
 }

@@ -12,15 +12,23 @@ export type EffectTarget =
   | { kind: "catBonus" }
   | { kind: "catPointRate" }
   | { kind: "catMoodDecay" }
-  | { kind: "feverDuration" };
+  | { kind: "feverDuration" }
+  | { kind: "feverInterval" };
 export interface Effect {
   target: EffectTarget;
   mul: number;
+  /**
+   * 猫のミルク（実績の数で決まる）に比例して効く分（子猫の強化）。あれば、効く倍率は
+   * mul ×（1 + ミルク × perMilk）。core/effects の purchasedEffects だけがこれを倍率に直す。
+   */
+  perMilk?: number;
 }
 export interface Unlock {
   depth?: number;
   machine?: { id: string; count: number };
   blueprintUpgrade?: string;
+  /** 持っている実績の数がこれ以上。 */
+  achievements?: number;
 }
 export interface LayerDef {
   id: string;

@@ -56,10 +56,13 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     catFellAsleep: false,
   };
   let keptFevers = s.fever.active;
+  let keptSpecials = s.fever.specials;
   if (applied > 0) {
     // 収入計算にフィーバーは含めない（定常レート）。効果中のものは期限が残っていれば戻す。
     keptFevers = s.fever.active;
+    keptSpecials = s.fever.specials;
     s.fever.active = [];
+    s.fever.specials = [];
     const startDepth = s.depth;
     const startMood = s.cat.mood;
     const feeder = hasAutoFeeder(s, c);
@@ -111,6 +114,7 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
   // 猫が見つけてくるのは遊んでいるあいだだけ。予定は留守の分だけ後ろへずらす
   s.cat.nextFindAt += elapsed;
   s.fever.active = keptFevers.filter((f) => f.endsAt > s.now);
+  s.fever.specials = keptSpecials.filter((f) => f.endsAt > s.now);
   s.savedAt = s.now;
   return report;
 }

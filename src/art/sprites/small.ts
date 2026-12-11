@@ -1,7 +1,7 @@
 // マップのスロット用の 16x16 版（32x32 の建物は地上の固定建物にだけ使う）と、ベルトに載せる 8x8 の品物。
 // マップ上のドット密度を 1 種類（2 倍）にそろえるため。
 import type { SpriteDef } from "../types";
-import { AMBER, BRICK, METAL, ORE, STONE, WOOD, make } from "./draw";
+import { AMBER, BRICK, METAL, ORE, STONE, WOOD, make, sprite } from "./draw";
 
 const shipDepotSmall = make("ship-depot-small", 16, 16, 1, 0, (c) => {
   // 木箱
@@ -64,7 +64,32 @@ const ingotSmall = make("ingot-small", 8, 8, 1, 0, (c) => {
   c.px(3, 2, "h");
 });
 
+/**
+ * まとめた機械の印（機械の右上に重ねる）。改良型は鋼の札に白い山形（7x7）、上位型はひとまわり大きい
+ * 金の星（11x11）。小さく描いても形で見分けられるように。
+ */
+const tier2Badge = sprite("tier-2", 7, 7, [
+  [".kkkkk.", "knnnnnk", "knnhnnk", "knhnhnk", "khnnnhk", "knnnnnk", ".kkkkk."],
+]);
+const tier3Badge = sprite("tier-3", 11, 11, [
+  [
+    ".....k.....",
+    "....kAk....",
+    "...kAabk...",
+    ".kkkAabkkk.",
+    "kAAAaaaaabk",
+    ".kAaaaaabk.",
+    "..kAaaabk..",
+    "..kAaaabk..",
+    ".kAabkAabk.",
+    ".kAbk.kAbk.",
+    "..kk...kk..",
+  ],
+]);
+
 export const smallSprites: SpriteDef[] = [
+  tier2Badge,
+  tier3Badge,
   shipDepotSmall,
   hqSmall,
   blastFurnaceSmall,

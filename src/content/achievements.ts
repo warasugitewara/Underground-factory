@@ -1,3 +1,5 @@
+import { comboCount } from "../core/combo";
+import { machineIndex, unitTotal } from "../core/machine-index";
 import type { GameState } from "../core/types";
 import type { AchievementDef, AchievementUnit } from "./types";
 
@@ -24,7 +26,15 @@ function once(id: string, check: (s: GameState) => boolean): AchievementDef {
 
 const earned = (s: GameState) => s.earnedAllTime;
 const depth = (s: GameState) => s.depth;
-const machines = (s: GameState) => s.machines.length;
+// 台数分（改良型は10台、上位型は100台と数える。まとめても減らない）
+const machines = (s: GameState) => unitTotal(s);
+/** 上位型の機械がどこかにあるか（索引から：機械の一覧はなめない）。 */
+function hasTier3(s: GameState): boolean {
+  for (const byLayer of machineIndex(s).tiered.values()) {
+    for (const [, t3] of byLayer.values()) if (t3 > 0) return true;
+  }
+  return false;
+}
 const clicks = (s: GameState) => s.stats.clicks;
 const blueprints = (s: GameState) => s.blueprints.total;
 const fevers = (s: GameState) => s.stats.feversClaimed;
@@ -49,6 +59,11 @@ export const achievements: AchievementDef[] = [
   reach("machines-10", machines, 10, "machines"),
   reach("machines-50", machines, 50, "machines"),
   reach("machines-100", machines, 100, "machines"),
+  // 機械のティア（I2）：まとめた機械が残っていれば「まとめた」とみなせる（移転で消えても実績は残る）
+  once("merge-1", (s) => machineIndex(s).tiered.size > 0),
+  once("merge-3", (s) => hasTier3(s)),
+  once("overclock-1", (s) => Object.values(s.layerSettings).some((x) => x.overclock)),
+  once("module-1", (s) => Object.values(s.layerSettings).some((x) => x.modules.length > 0)),
   reach("clicks-1", clicks, 1, "clicks"),
   reach("clicks-100", clicks, 100, "clicks"),
   reach("clicks-1000", clicks, 1000, "clicks"),
@@ -61,6 +76,10 @@ export const achievements: AchievementDef[] = [
   reach("blueprint-100", blueprints, 100, "blueprints"),
   reach("fever-1", fevers, 1, "times"),
   reach("fever-10", fevers, 10, "times"),
+  // 判定は毎ティックなので、効果中の工程スペシャルがあれば「引いた」とみなせる
+  once("special-1", (s) => s.fever.specials.some((f) => f.endsAt > s.now)),
+  once("combo-2", (s) => comboCount(s) >= 2),
+  once("combo-3", (s) => comboCount(s) >= 3),
   reach("upgrade-1", upgrades, 1, "items"),
   reach("upgrade-10", upgrades, 10, "items"),
   reach("upgrade-25", upgrades, 25, "items"),

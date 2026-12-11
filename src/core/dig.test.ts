@@ -56,5 +56,8 @@ describe("unlockedLayers / isUnlocked", () => {
     expect(isUnlocked({ blueprintUpgrade: "x" }, s)).toBe(false);
     s.blueprints.upgrades.push("x");
     expect(isUnlocked({ blueprintUpgrade: "x" }, s)).toBe(true);
+    expect(isUnlocked({ achievements: 2 }, s)).toBe(false);
+    s.achievements = ["earn-1k", "depth-50"];
+    expect(isUnlocked({ achievements: 2 }, s)).toBe(true);
   });
 });

@@ -1,9 +1,18 @@
 // 買うと何が増えるか（ショップの「買うと +◯/秒」）。状態は変えない。
 import type { Content, EffectTarget, MachineDef, Stage } from "../content";
 import type { NodeStage } from "./graph";
+import { affectedBySettings, mulsOf, settingOf } from "./layer-settings";
 import { countOf, stageCountAt } from "./machine-index";
-import { computeRates, ratesAfterBuying, ratesFor, type LayerLine, type Rates } from "./rates";
-import type { GameState } from "./types";
+import {
+  computeRates,
+  ratesAfterBuying,
+  ratesFor,
+  type ExtraMachines,
+  type LayerLine,
+  type Rates,
+} from "./rates";
+import type { MergeTier } from "./tier";
+import type { GameState, LayerSetting } from "./types";
 
 /** 買ってもお金が増えない（減る）わけ。 */
 export type GainReason =
@@ -136,6 +145,29 @@ function stageReason(
   }
 }
 
+/** extra の機械を足した（まとめた）ときの増え方と、増えないわけ。 */
+function extraGain(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  extra: ExtraMachines,
+  base: Rates,
+): PurchaseGain {
+  const after = ratesAfterBuying(s, c, extra);
+  const d = diff(base, after);
+  let reason: GainReason | null = null;
+  if (d.money <= 0) {
+    if (def.powerUse > 0 && after.powerEfficiency < 1) {
+      reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
+    } else {
+      reason = stageReason(def.stage, base, after, [
+        after.lines.find((l) => l.layer === extra.layer),
+      ]);
+    }
+  }
+  return { ...d, reason };
+}
+
 /**
  * def を置き場 layer に n 台買ったら、いまより何が増えるか。本当に買ってから computeRates したのと
  * 同じ値（機械の台数の索引に n 台足した写しで計算する）。状態が変わるまで同じ結果を使い回す。
@@ -147,19 +179,26 @@ export function machineGain(
   layer: string,
   n: number,
 ): PurchaseGain {
-  return cached(s, c, `m\u0000${def.id}\u0000${layer}\u0000${n}`, (base) => {
-    const after = ratesAfterBuying(s, c, { type: def.id, layer, n });
-    const d = diff(base, after);
-    let reason: GainReason | null = null;
-    if (d.money <= 0) {
-      if (def.powerUse > 0 && after.powerEfficiency < 1) {
-        reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
-      } else {
-        reason = stageReason(def.stage, base, after, [after.lines.find((l) => l.layer === layer)]);
-      }
-    }
-    return { ...d, reason };
-  });
+  return cached(s, c, `m\u0000${def.id}\u0000${layer}\u0000${n}`, (base) =>
+    extraGain(s, c, def, { type: def.id, layer, n }, base),
+  );
+}
+
+/**
+ * 置き場 layer の def の機械を tier に count 組まとめたら、いまより何が増えるか（まとめた機械は生産が増え、
+ * 電力が減る）。本当にまとめてから computeRates したのと同じ値。状態が変わるまで同じ結果を使い回す。
+ */
+export function mergeGain(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  layer: string,
+  tier: MergeTier,
+  count: number,
+): PurchaseGain {
+  return cached(s, c, `g\u0000${def.id}\u0000${layer}\u0000${tier}\u0000${count}`, (base) =>
+    extraGain(s, c, def, { type: def.id, layer, n: 0, merge: { tier, count } }, base),
+  );
 }
 
 /** 効果の対象の工程（"global" は全体、null はレートに効かないもの）。 */
@@ -205,6 +244,53 @@ export function upgradeGain(s: GameState, c: Content, id: string): PurchaseGain 
         const lines = after.lines.filter((l) => has(l.layer));
         reason = stageReason(stage, base, after, lines);
       }
+    }
+    return { ...d, reason };
+  });
+}
+
+/**
+ * 層 layer の設定（オーバークロック・モジュール）を next に変えたら、いまより何が増えるか（減るか）。
+ * 本当に変えてから computeRates したのと同じ値。状態が変わるまで同じ結果を使い回す。増えないときのわけ：
+ * 効く機械を置いていない、電力が足りない（足りなくなる）、電力はもう足りている（電力だけ減らすとき）、
+ * その層のラインが別の所（出荷・別の工程）で詰まっている。
+ */
+export function settingGain(
+  s: GameState,
+  c: Content,
+  layer: string,
+  next: Readonly<LayerSetting>,
+): PurchaseGain {
+  const key = `l\u0000${layer}\u0000${next.overclock ? 1 : 0}\u0000${next.modules.join("+")}`;
+  return cached(s, c, key, (base) => {
+    // 設定だけを差し替えた浅い写し（機械の配列は同じなので、台数の索引も使い回す）
+    const after = computeRates(
+      { ...s, layerSettings: { ...s.layerSettings, [layer]: { ...next } } },
+      c,
+    );
+    const d = diff(base, after);
+    let reason: GainReason | null = null;
+    const from = mulsOf(settingOf(s, layer));
+    const to = mulsOf(next);
+    const short = to.power > from.power && after.powerEfficiency < 1;
+    // 減るとき：電力が足りない（足りなくなる）ならそのわけ。ほかは変えたこと（遅くした・外した）そのもの
+    if (d.money < 0 && short) {
+      reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
+    } else if (d.money === 0) {
+      // 効く機械：電動の機械（生産性は電動でない機械と品物の値段にも効く）
+      const plainToo = from.plainOut !== to.plainOut || from.value !== to.value;
+      const has = c.machines.some(
+        (m) => affectedBySettings(m) && (m.powerUse > 0 || plainToo) && countOf(s, m.id, layer) > 0,
+      );
+      const line = after.lines.find((l) => l.layer === layer);
+      if (!has) reason = { kind: "notPlaced" };
+      else if (short) {
+        reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
+      } else if (to.power < from.power && to.out === from.out && to.value === from.value) {
+        reason = base.powerEfficiency >= 1 ? { kind: "powerSpare" } : { kind: "other" };
+      } else if (line?.bottleneck === "ship") reason = { kind: "ship" };
+      else if (line?.bottleneck) reason = { kind: "bottleneck", stage: line.bottleneck };
+      else reason = { kind: "other" };
     }
     return { ...d, reason };
   });

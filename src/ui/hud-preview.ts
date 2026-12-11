@@ -3,6 +3,7 @@ import { mount } from "svelte";
 import { CONTENT } from "../content";
 import { Game } from "../core/game";
 import { newGame } from "../core/state";
+import { tierOf } from "../core/tier";
 import type { Camera } from "../render/camera";
 import type { MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
@@ -59,7 +60,14 @@ const map: MapView = {
   onMachineHover: (cb) => {
     const m = s.machines.find((x) => x.type === "drill");
     if (params.has("info") && m) {
-      cb({ id: m.id, type: m.type, layer: m.layer, stage: "mine", screen: { x: 420, y: 360 } });
+      cb({
+        id: m.id,
+        type: m.type,
+        layer: m.layer,
+        tier: tierOf(m),
+        stage: "mine",
+        screen: { x: 420, y: 360 },
+      });
     }
     return () => {};
   },
@@ -83,6 +91,8 @@ notify();
 // 3時間ぶりに開いた扱い → 「おかえり」
 game.advance(now);
 s.fever.active = [{ kind: "frenzy", endsAt: s.now + 42_000 }];
+// 工程スペシャルも重ねて、コンボの札も見えるように
+s.fever.specials = [{ stage: "transport", mul: 2.3, endsAt: s.now + 25_000 }];
 s.fever.spot = { layer: "bedrock", u: 0.4, v: 0.5, expiresAt: s.now + 10_000 };
 const loop = () => {
   game.advance(Date.now());

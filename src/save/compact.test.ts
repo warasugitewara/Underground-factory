@@ -104,7 +104,8 @@ describe("the compact save format (P6 step B)", () => {
 
   it("is told apart by its envelope version, which this build can read", () => {
     expect(COMPACT_VERSION).toBe(3);
-    expect(NEWEST_READABLE_VERSION).toBe(COMPACT_VERSION);
+    // 版4（短い形＋まとめた機械、Ruling AP）まで読める
+    expect(NEWEST_READABLE_VERSION).toBe(4);
     const env = JSON.parse(encode(bigFactory(), 1, "tab", { compact: true }));
     expect(env.v).toBe(COMPACT_VERSION);
     const data = JSON.parse(env.data);

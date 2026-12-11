@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
+import { buyMachines, mergeMachines } from "../core/actions";
 import { newGame } from "../core/state";
 import {
   SURFACE_H,
@@ -37,6 +38,26 @@ describe("world layout", () => {
     expect(depthToY(CONTENT.layers[0]!.endDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
     expect(depthToY(CONTENT.layers[1]!.startDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
   });
+  it("the overflow label counts units: a hidden 改良型 counts 10, a 上位型 100", () => {
+    const L = CONTENT.layers[0]!.id;
+    const cap = ZONES.mine.cols * ROWS;
+    const s = withMachines(Array.from({ length: cap + 2 }, () => ["drill", L] as [string, string]));
+    s.machines.forEach((m, i) => (m.slot = i));
+    s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 2, tier: 2 });
+    s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 3, tier: 3 });
+    const lay = layoutWorld(s, CONTENT);
+    expect(lay.slots.size).toBe(cap);
+    expect(lay.overflow).toHaveLength(1);
+    expect(lay.overflow[0]).toMatchObject({ layer: L, stage: "mine", count: 2 + 10 + 100 });
+    // 描いている改良型は数えない（並べきれない分だけ）
+    const front = withMachines([]);
+    front.machines.push({ id: 1, type: "drill", layer: L, slot: 0, tier: 2 });
+    for (let i = 0; i < cap; i++) {
+      front.machines.push({ id: i + 2, type: "drill", layer: L, slot: i + 1 });
+    }
+    expect(layoutWorld(front, CONTENT).overflow[0]).toMatchObject({ count: 1 });
+  });
+
   it("machines get stable slots per layer and stage; overflow beyond the zone's grid", () => {
     const L = CONTENT.layers[0]!.id;
     const a = layoutWorld(withMachines([["drill", L]]), CONTENT);
@@ -230,5 +251,23 @@ describe("world layout", () => {
     expect(lay.layers[1]!.unlocked).toBe(true);
     expect(lay.layers[2]!.unlocked).toBe(false);
     expect(lay.height).toBe(SURFACE_H + CONTENT.layers.length * LAYER_H);
+  });
+});
+
+describe("world layout: merged machines", () => {
+  it("a merge draws one machine where its ten were, and fewer machines in all", () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    buyMachines(s, CONTENT, "belt", "topsoil", 14);
+    const before = layoutWorld(s, CONTENT);
+    const first = before.slots.get(s.machines[0]!.id)!;
+    const cap = ZONES.transport.cols * ROWS;
+    expect(before.slots.size).toBe(Math.min(14, cap));
+    expect(mergeMachines(s, CONTENT, "belt", "topsoil", 2, 1)).toBe(1);
+    const after = layoutWorld(s, CONTENT);
+    expect(after.slots.size).toBe(5);
+    const merged = s.machines.find((m) => m.tier === 2)!;
+    expect(after.slots.get(merged.id)).toEqual(first);
+    expect(machineAt(after, s, { x: first.x + 4, y: first.y + 4 })).toBe(merged);
   });
 });

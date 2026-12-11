@@ -244,7 +244,7 @@ describe("Game actions", () => {
     expect(game.feedCat()).toBe(true);
     expect(game.state.cat.mood).toBe(10 + BALANCE.catFeedMood);
     expect(game.feedCat()).toBe(false); // クールダウン中
-    expect(game.claimFever()).toBe("drillRush"); // rng 0.5 → drillRush
+    expect(game.claimFever()?.kind).toBe("drillRush"); // rng 0.5 → drillRush
     expect(game.relocate()).toBe(2);
     expect(game.buyBlueprintUpgrade("bp-global")).toBe(true);
     expect(changes).toHaveLength(8);
@@ -274,6 +274,7 @@ describe("Game actions", () => {
     next.cat.nextFindAt = oldNow + 700_000;
     next.fever.spot = { layer: FIRST.id, u: 0.5, v: 0.5, expiresAt: oldNow + 5_000 };
     next.fever.active = [{ kind: "frenzy", endsAt: oldNow + 30_000 }];
+    next.fever.specials = [{ stage: "mine", mul: 2, endsAt: oldNow + 20_000 }];
     const offline = record(game, "offline");
     game.replaceState(next);
     const s = game.state;
@@ -283,6 +284,7 @@ describe("Game actions", () => {
     expect(s.fever.nextSpawnAt - s.now).toBe(1_000_000);
     expect(s.fever.spot!.expiresAt - s.now).toBe(5_000);
     expect(s.fever.active[0]!.endsAt - s.now).toBe(30_000);
+    expect(s.fever.specials[0]!.endsAt - s.now).toBe(20_000);
     expect(s.cat.nextFindAt - s.now).toBe(700_000);
     game.advance(NOW + 2_100);
     expect(offline).toHaveLength(0);

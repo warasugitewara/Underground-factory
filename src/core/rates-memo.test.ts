@@ -66,6 +66,10 @@ describe("ratesFor (one rates computation per state change)", () => {
       (s) => s.fever.active.push({ kind: "drillRush", endsAt: s.now + 10_000 }),
     ],
     [
+      "a stage special starts",
+      (s) => s.fever.specials.push({ stage: "transport", mul: 2, endsAt: s.now + 10_000 }),
+    ],
+    [
       "the dig reaches the next layer",
       (s) => (s.depth = CONTENT.layers.find((l) => l.startDepth > s.depth)!.startDepth),
     ],
@@ -77,12 +81,38 @@ describe("ratesFor (one rates computation per state change)", () => {
     expectFresh(s);
   });
 
+  it("recomputes when an achievement is reached while a kitten upgrade is owned (more milk)", () => {
+    const s = factory();
+    s.achievements = CONTENT.achievements.slice(0, 5).map((a) => a.id);
+    s.upgrades.push("kitten-1");
+    const r = ratesFor(s, CONTENT);
+    s.achievements.push(CONTENT.achievements[5]!.id);
+    const r2 = ratesFor(s, CONTENT);
+    expect(r2).not.toBe(r);
+    // 実績の +1% と、ミルクが 4% 増えた子猫の分（1 + 0.24×0.1）/（1 + 0.20×0.1）
+    expect(r2.moneyPerSec / r.moneyPerSec).toBeCloseTo((1.06 / 1.05) * (1.024 / 1.02), 12);
+    expectFresh(s);
+  });
+
   it("recomputes when a fever runs out with time", () => {
     const s = factory();
     s.fever.active.push({ kind: "frenzy", endsAt: s.now + 100 });
     const during = ratesFor(s, CONTENT);
     s.now += 100;
     expect(ratesFor(s, CONTENT)).not.toBe(during);
+    expectFresh(s);
+  });
+
+  it("recomputes when a stage special runs out with time, and when one is extended to a larger mul", () => {
+    const s = factory();
+    s.fever.specials.push({ stage: "mine", mul: 1.9, endsAt: s.now + 100 });
+    const during = ratesFor(s, CONTENT);
+    s.fever.specials[0]!.mul = 2.5;
+    const bigger = ratesFor(s, CONTENT);
+    expect(bigger).not.toBe(during);
+    expectFresh(s);
+    s.now += 100;
+    expect(ratesFor(s, CONTENT)).not.toBe(bigger);
     expectFresh(s);
   });
 

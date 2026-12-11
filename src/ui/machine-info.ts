@@ -3,8 +3,11 @@ import { t } from "../content";
 import type { Content, Stage } from "../content";
 import { ownedCount } from "../core/actions";
 import { collectEffects, mult } from "../core/effects";
+import { activeLayerMuls, affectedBySettings, settingOf } from "../core/layer-settings";
+import { tierCountsAt } from "../core/machine-index";
 import { formatJa } from "../core/numbers";
 import { computeRates, stageFlows, type StageFlow } from "../core/rates";
+import { tierPower } from "../core/tier";
 import type { GameState } from "../core/types";
 
 export interface InfoLine {
@@ -20,8 +23,10 @@ export interface MachineInfoView {
   stage: string;
   /** 何に作用しているか。 */
   role: string;
-  /** 「この層に 3台」 */
+  /** 「この層に 3台」（台数分：改良型は10台、上位型は100台と数える）。 */
   count: string;
+  /** 説明を出している機械がまとめた機械なら「改良型・10台分」。 */
+  tier: string | null;
   lines: InfoLine[];
   /** この工程が層のボトルネックのときだけ。 */
   bottleneck: string | null;
@@ -46,11 +51,11 @@ const flowText = (key: string, f: StageFlow) =>
 /** 倍率を短く（×1、×1.5、×2.25）。 */
 const mulText = (m: number) => String(Number(m.toFixed(2)));
 
-/** type の機械が layer に 1 台も無ければ null。 */
+/** type の機械が layer に 1 台も無ければ null。target.tier は説明を出している機械のティア。 */
 export function machineInfo(
   s: GameState,
   c: Content,
-  target: { type: string; layer: string },
+  target: { type: string; layer: string; tier?: number },
 ): MachineInfoView | null {
   const def = c.machines.find((m) => m.id === target.type);
   if (!def) return null;
@@ -93,11 +98,27 @@ export function machineInfo(
     lines.push({ text: t("ui.home.why", { layer, why: t(`machine.${def.id}.home`) }) });
   }
 
+  // 層の設定（オーバークロック・モジュール）：効いていればその名前と、電力・生産の倍率（rates と同じ）
+  const lm = affectedBySettings(def) ? activeLayerMuls(s, c).get(target.layer) : undefined;
+  if (lm) {
+    const set = settingOf(s, target.layer);
+    const names = [
+      ...(set.overclock ? [t("ui.layer.overclock")] : []),
+      ...set.modules.map((k) => t(`module.${k}.name`)),
+    ];
+    lines.push({ text: t("info.layerSet", { list: names.join("・") }) });
+  }
+  const powMul = lm && def.powerUse > 0 ? lm.power : 1;
+  const outMul = lm ? (def.powerUse > 0 ? lm.out : lm.plainOut) : 1;
+
   if (def.stage !== "power") {
     if (def.powerUse > 0) {
-      const each = def.powerUse * mult(eff, { kind: "powerUse" });
+      const each = def.powerUse * mult(eff, { kind: "powerUse" }) * powMul;
+      // まとめた機械は電力が少ない（ティア1の何台分の電力か）
+      const [t1, t2, t3] = tierCountsAt(s, def.id, target.layer);
+      const units = t1 + t2 * tierPower(2) + t3 * tierPower(3);
       lines.push({
-        text: t("info.power.use", { total: formatJa(each * n), each: formatJa(each) }),
+        text: t("info.power.use", { total: formatJa(each * units), each: formatJa(each) }),
       });
       if (rates.powerEfficiency < 1) {
         lines.push({
@@ -110,10 +131,11 @@ export function machineInfo(
     }
   }
 
-  // 発電機の出力には機械ごとの倍率だけが掛かる（rates の scanMachines と同じ）
+  // 発電機の出力には機械ごとの倍率だけが掛かる（rates の scanMachines と同じ。層の設定の倍率も込み）
   const m =
     mult(eff, { kind: "machine", id: def.id }) *
-    (def.stage === "power" ? 1 : mult(eff, { kind: "stage", stage: def.stage }));
+    (def.stage === "power" ? 1 : mult(eff, { kind: "stage", stage: def.stage })) *
+    outMul;
   if (def.stage !== "cat") lines.push({ text: t("info.effect", { mul: mulText(m) }) });
 
   return {
@@ -123,6 +145,7 @@ export function machineInfo(
     stage: t("info.stage", { stage: stageName }),
     role: t(`info.role.${def.stage}`),
     count: t(countKey(target.layer), { n }),
+    tier: target.tier === 2 || target.tier === 3 ? t(`ui.tier.${target.tier}`) : null,
     lines,
     bottleneck,
   };

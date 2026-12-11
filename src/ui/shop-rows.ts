@@ -1,12 +1,28 @@
 // ショップの「機械」タブの1行（純粋。DOM に触らない）。
-import { t } from "../content";
+import { BALANCE, t } from "../content";
 import type { Content, MachineDef, Placement } from "../content";
-import { bulkQuote, canPlace, ownedCount, type BuyAmount } from "../core/actions";
+import { bulkQuote, canPlace, mergeQuote, ownedCount, type BuyAmount } from "../core/actions";
 import { unlockedLayers } from "../core/dig";
+import {
+  canConfigure,
+  MAX_SLOTS,
+  MODULE_KINDS,
+  nextSlotCost,
+  settingOf,
+  withModule,
+} from "../core/layer-settings";
+import { tierCountsAt } from "../core/machine-index";
 import { formatCount, formatJa } from "../core/numbers";
-import { machineGain, type GainReason, type PurchaseGain } from "../core/purchase-gain";
+import {
+  machineGain,
+  mergeGain,
+  settingGain,
+  type GainReason,
+  type PurchaseGain,
+} from "../core/purchase-gain";
 import { ratesFor } from "../core/rates";
-import type { GameState } from "../core/types";
+import type { MergeTier } from "../core/tier";
+import type { GameState, ModuleKind } from "../core/types";
 
 /** 「あと◯」を出すのはこの時間まで（これより長いのは、待っても買えないのと同じ）。 */
 const WAIT_MAX_SEC = 1000 * 3600;
@@ -34,6 +50,27 @@ export interface HomeInfo {
   open: boolean;
 }
 
+/** 機械の行の「改良型にまとめる」ボタン（その層に同じティアの機械が10台以上あるときだけ）。 */
+export interface MergeRow {
+  /** まとめた先のティア。 */
+  tier: MergeTier;
+  /** 「改良型にまとめる（10台→1台）」 */
+  label: string;
+  /** 押したときにまとめる組の数。 */
+  count: number;
+  /** まとめる回数「3回」（1回だけのときは無し）。 */
+  amountText?: string;
+  /** count 組の合計。 */
+  costText: string;
+  affordable: boolean;
+  /** 読み上げ「ベルトコンベアを改良型にまとめる（10台→1台）（1回・200 G）」。 */
+  ariaLabel: string;
+  /** まとめると何が増えるか。 */
+  effect?: RowEffect;
+  /** 払えないとき「あと12秒」。 */
+  wait?: string;
+}
+
 export interface MachineRow {
   id: string;
   name: string;
@@ -53,6 +90,8 @@ export interface MachineRow {
   effect?: RowEffect;
   /** 買えないとき、いまのお金/秒で買えるまでの時間「あと12秒」（収入が無い・長すぎるときは無し）。 */
   wait?: string;
+  /** 置く層でまとめられるとき：改良型・上位型にまとめるボタン。 */
+  merges?: MergeRow[];
 }
 
 /**
@@ -97,20 +136,30 @@ function reasonText(r: GainReason, c: Content): string {
   return t(`ui.gain.why.${r.kind}`);
 }
 
-/** 買うと何が増えるかの一行。出すものが無ければ undefined。 */
-export function gainEffect(g: PurchaseGain, c: Content): RowEffect | undefined {
+/**
+ * 買うと何が増えるかの一行。出すものが無ければ undefined。verb が "merge" なら「まとめると +◯/秒」
+ * （まとめても生産は減らないので、減るときの文は買うときのまま）。"set" なら層の設定を変えたとき
+ * （オーバークロック・モジュール）で、動詞を付けずに「+◯/秒」「−◯/秒」。
+ */
+export function gainEffect(
+  g: PurchaseGain,
+  c: Content,
+  verb: "buy" | "merge" | "set" = "buy",
+): RowEffect | undefined {
   if (g.money > 0) {
     const rate = formatGain(g.money);
+    const key = verb === "merge" ? "ui.gain.merge" : verb === "set" ? "ui.gain.set" : "ui.gain";
     return g.power > 0
-      ? { text: t("ui.gain.powerMoney", { n: formatCount(g.power), rate }), tone: "up" }
-      : { text: t("ui.gain.money", { rate }), tone: "up" };
+      ? { text: t(`${key}.powerMoney`, { n: formatCount(g.power), rate }), tone: "up" }
+      : { text: t(`${key}.money`, { rate }), tone: "up" };
   }
   if (g.money < 0) {
     const rate = formatGain(-g.money);
+    const key = verb === "set" ? "ui.gain.set" : "ui.gain";
     return {
       text: g.reason
-        ? t("ui.gain.lossWhy", { rate, why: reasonText(g.reason, c) })
-        : t("ui.gain.loss", { rate }),
+        ? t(`${key}.lossWhy`, { rate, why: reasonText(g.reason, c) })
+        : t(`${key}.loss`, { rate }),
       tone: "down",
     };
   }
@@ -152,6 +201,49 @@ function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): Hom
   };
 }
 
+const MERGE_TIERS: readonly MergeTier[] = [2, 3];
+
+/**
+ * 置く層 where で def をまとめるボタン（まとめられるティアだけ）。まとめる組の数はまとめ買いの数に従い、
+ * まとめられる組の数とお金で減らす。猫の機械と、その層に置けない機械には無い。
+ */
+function mergeRows(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  where: string,
+  amount: BuyAmount,
+): MergeRow[] {
+  if (def.stage === "cat" || !canPlace(def, where)) return [];
+  const [t1, t2] = tierCountsAt(s, def.id, where);
+  const out: MergeRow[] = [];
+  for (const tier of MERGE_TIERS) {
+    if ((tier === 2 ? t1 : t2) < BALANCE.tierSize) continue;
+    const q = mergeQuote(s, c, def, where, tier, amount);
+    const label = t(`ui.merge.t${tier}`);
+    const costText = t("ui.moneyValue", { n: formatCount(q.total) });
+    const effect = gainEffect(mergeGain(s, c, def, where, tier, q.count), c, "merge");
+    const wait = q.affordable ? undefined : waitText(q.total, s.money, ratesFor(s, c).moneyPerSec);
+    out.push({
+      tier,
+      label,
+      count: q.count,
+      ...(q.count > 1 ? { amountText: t("ui.merge.count", { n: q.count }) } : {}),
+      costText,
+      affordable: q.affordable,
+      ariaLabel: t("ui.merge.aria", {
+        name: t(def.nameKey),
+        what: label,
+        n: q.count,
+        cost: costText,
+      }),
+      ...(effect ? { effect } : {}),
+      ...(wait ? { wait } : {}),
+    });
+  }
+  return out;
+}
+
 /**
  * def の行。place は置く層（地上・最前線の機械はそちらに置く）。amount はまとめ買いの数。
  * その層に置けない機械（homeLayer が別の層）は、買えない行として出す。
@@ -173,6 +265,7 @@ export function machineRow(
       : undefined;
   const wait =
     placeable && !q.affordable ? waitText(q.total, s.money, ratesFor(s, c).moneyPerSec) : undefined;
+  const merges = mergeRows(s, c, def, where, amount);
   return {
     id: def.id,
     name: t(def.nameKey),
@@ -186,5 +279,111 @@ export function machineRow(
     ...(def.homeLayer !== undefined ? { home: homeInfo(s, c, def, where) } : {}),
     ...(effect ? { effect } : {}),
     ...(wait ? { wait } : {}),
+    ...(merges.length > 0 ? { merges } : {}),
+  };
+}
+
+/** モジュールの枠の1つの選択肢（null は「空き」：外す）。 */
+export interface ModuleChoice {
+  kind: ModuleKind | null;
+  /** 「速度」「空き」 */
+  name: string;
+  /** 「電動の機械が速さ×1.25・電力×1.6」（空きには無い）。 */
+  desc?: string;
+  /** いまはまっている（空きなら、枠が空いている）。 */
+  selected: boolean;
+  /** これに変えると何が増えるか（いまのものには無い）。 */
+  effect?: RowEffect;
+}
+export interface SlotView {
+  index: number;
+  /** 「枠1」 */
+  label: string;
+  /** いまはまっているモジュール（空きなら null）。 */
+  module: ModuleKind | null;
+  choices: ModuleChoice[];
+}
+/** 「機械」タブの置く層の設定（オーバークロック・モジュールの枠）。 */
+export interface LayerSettingsView {
+  layer: string;
+  /** 「岩盤の設定」（まとまりの読み上げ）。 */
+  label: string;
+  overclock: {
+    on: boolean;
+    /** 入れる（切る）と何が増えるか（減るか）。 */
+    effect?: RowEffect;
+  };
+  slots: SlotView[];
+  /**
+   * モジュールの説明の一覧（速度・生産性・効率。いつも見せる：触って選ぶ人もキーボードの人も、
+   * 選ぶ前に読めるように）。
+   */
+  modules: { kind: ModuleKind; name: string; desc: string }[];
+  /** 枠を増やすボタン（もう2つなら無い）。 */
+  buySlot?: {
+    costText: string;
+    affordable: boolean;
+    ariaLabel: string;
+    /** 払えないとき「あと12秒」。 */
+    wait?: string;
+  };
+}
+
+/**
+ * 置く層 layer の設定のまとまり。深さが足りない（50m より上）・層ではない（地上など）なら null。
+ * オーバークロックのスイッチとモジュールの選択肢には、変えると何が増えるか（減るか）を付ける。
+ */
+export function layerSettingsView(
+  s: GameState,
+  c: Content,
+  layer: string,
+): LayerSettingsView | null {
+  if (!canConfigure(s, c, layer)) return null;
+  const def = c.layers.find((l) => l.id === layer)!;
+  const name = t(def.nameKey);
+  const cur = settingOf(s, layer);
+  const set = (next: Parameters<typeof settingGain>[3]) =>
+    gainEffect(settingGain(s, c, layer, next), c, "set");
+  const ocEffect = set({ ...cur, overclock: !cur.overclock });
+  const slots: SlotView[] = [];
+  for (let i = 0; i < Math.min(cur.slots, MAX_SLOTS); i++) {
+    const module = cur.modules[i] ?? null;
+    const choices: ModuleChoice[] = [null, ...MODULE_KINDS].map((kind) => {
+      const next = withModule(cur, i, kind);
+      const effect = next ? set(next) : undefined;
+      return {
+        kind,
+        name: kind === null ? t("ui.layer.slotEmpty") : t(`module.${kind}.name`),
+        ...(kind !== null ? { desc: t(`module.${kind}.desc`) } : {}),
+        selected: module === kind,
+        ...(effect && module !== kind ? { effect } : {}),
+      };
+    });
+    slots.push({ index: i, label: t("ui.layer.slot", { n: i + 1 }), module, choices });
+  }
+  const cost = nextSlotCost(s, c, layer);
+  let buySlot: LayerSettingsView["buySlot"];
+  if (cost !== null) {
+    const costText = t("ui.moneyValue", { n: formatCount(cost) });
+    const affordable = s.money >= cost;
+    const wait = affordable ? undefined : waitText(cost, s.money, ratesFor(s, c).moneyPerSec);
+    buySlot = {
+      costText,
+      affordable,
+      ariaLabel: t("ui.layer.slotBuyAria", { layer: name, cost: costText }),
+      ...(wait ? { wait } : {}),
+    };
+  }
+  return {
+    layer,
+    label: t("ui.layer.aria", { layer: name }),
+    overclock: { on: cur.overclock, ...(ocEffect ? { effect: ocEffect } : {}) },
+    slots,
+    modules: MODULE_KINDS.map((kind) => ({
+      kind,
+      name: t(`module.${kind}.name`),
+      desc: t(`module.${kind}.desc`),
+    })),
+    ...(buySlot ? { buySlot } : {}),
   };
 }

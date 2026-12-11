@@ -2,6 +2,8 @@ import { BALANCE, t } from "../content";
 import type { Content, EffectTarget, Placement, Unlock } from "../content";
 import { machineLevelCost, ownedCount, type BuyAmount } from "../core/actions";
 import { canFeed, feedsToNextPoint } from "../core/cat";
+import { comboCount } from "../core/combo";
+import { specialChipText } from "../content/fever-text";
 import { isUnlocked, unlockedLayers } from "../core/dig";
 import { collectEffects, isCatHappy, mult, purchasedEffects } from "../core/effects";
 import type { Game } from "../core/game";
@@ -13,6 +15,7 @@ import {
   type GuideLine,
   type GuideTarget,
 } from "../core/guide";
+import { overclockedLayers } from "../core/layer-settings";
 import { formatCount } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
@@ -28,7 +31,16 @@ import { achievementList, achievementPct, type AchievementList } from "./achieve
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
-import { gainEffect, machineRow, waitText, type HomeInfo, type RowEffect } from "./shop-rows";
+import {
+  gainEffect,
+  layerSettingsView,
+  machineRow,
+  waitText,
+  type HomeInfo,
+  type LayerSettingsView,
+  type MergeRow,
+  type RowEffect,
+} from "./shop-rows";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
 const LOCKED_PREVIEW = 3;
@@ -75,6 +87,8 @@ export interface ShopRow {
   effect?: RowEffect;
   /** 機械・効果：買えないとき、いまの収入で買えるまでの時間「あと12秒」。 */
   wait?: string;
+  /** 機械：置く層でまとめられるとき、改良型・上位型にまとめるボタン。 */
+  merges?: MergeRow[];
 }
 export interface LockedRow {
   id: string;
@@ -105,6 +119,8 @@ export interface HudView {
   lines: LineView[];
   /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
   placeLayer: string;
+  /** 置く層の設定（オーバークロック・モジュールの枠）。50m より上・「機械」タブ以外では null。 */
+  layerSettings: LayerSettingsView | null;
   machines: ShopRow[];
   machinesLocked: LockedRow[];
   /** 機械のまとめ買いの数（値段はその台数の合計）。 */
@@ -154,7 +170,17 @@ function lockText(u: Unlock | undefined, c: Content): string {
     const def = c.blueprintUpgrades.find((b) => b.id === u.blueprintUpgrade);
     parts.push(t("ui.lock.blueprint", { name: def ? t(def.nameKey) : u.blueprintUpgrade }));
   }
+  if (u?.achievements !== undefined) parts.push(t("ui.lock.achievements", { n: u.achievements }));
   return t("ui.locked", { cond: parts.join(t("ui.lock.join")) });
+}
+
+/**
+ * 未解放の見せる順：深さの近いものから。実績の数だけで開くもの（子猫）は深さで並べられないので
+ * 後ろに回す（先頭に並ぶと、近い深さで開くものが見えなくなる）。
+ */
+function previewOrder(u: Unlock | undefined): number {
+  if (u?.depth === undefined && u?.achievements !== undefined) return Number.MAX_VALUE;
+  return u?.depth ?? 0;
 }
 
 function lockedPreview<T extends { id: string; unlock?: Unlock }>(
@@ -164,7 +190,7 @@ function lockedPreview<T extends { id: string; unlock?: Unlock }>(
 ): LockedRow[] {
   return defs
     .filter((d) => !isUnlocked(d.unlock, s))
-    .sort((a, b) => (a.unlock?.depth ?? 0) - (b.unlock?.depth ?? 0))
+    .sort((a, b) => previewOrder(a.unlock) - previewOrder(b.unlock))
     .slice(0, LOCKED_PREVIEW)
     .map((d) => ({ id: d.id, text: lockText(d.unlock, c) }));
 }
@@ -194,6 +220,10 @@ function mulLabel(name: string, m: number): string {
 export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
   const eff = collectEffects(s, c);
   const out: Chip[] = [];
+  // 2つ以上のフィーバーが同時に効いていればコンボの札を先頭に
+  const combo = comboCount(s);
+  if (combo >= 2)
+    out.push({ key: "combo", label: t("ui.chip.combo", { n: combo }), tone: "fever" });
   for (const f of s.fever.active) {
     if (f.endsAt <= s.now) continue;
     out.push({
@@ -202,6 +232,14 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
         label: t(`fever.${f.kind}.chip`),
         time: clock(f.endsAt - s.now),
       }),
+      tone: "fever",
+    });
+  }
+  for (const sp of s.fever.specials) {
+    if (sp.endsAt <= s.now) continue;
+    out.push({
+      key: `fever-special-${sp.stage}`,
+      label: t("ui.chip.fever", { label: specialChipText(sp), time: clock(sp.endsAt - s.now) }),
       tone: "fever",
     });
   }
@@ -221,10 +259,19 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       tone: "warn",
     });
   }
-  // 買った効果を、対象ごとに倍率をまとめて1枚ずつ
+  const oc = overclockedLayers(s, c);
+  if (oc > 0) {
+    out.push({ key: "overclock", label: t("ui.chip.overclock", { n: oc }), tone: "teal" });
+  }
+  // 買った効果を、対象ごとに倍率をまとめて1枚ずつ（子猫の強化＝ミルクに比例する分は別の1枚）
   const byTarget = new Map<string, { target: EffectTarget; mul: number }>();
+  let kitten: number | null = null;
   for (const e of purchasedEffects(s, c)) {
     if (e.target.kind === "catBonus") continue;
+    if (e.perMilk !== undefined) {
+      kitten = (kitten ?? 1) * e.mul;
+      continue;
+    }
     const k = targetKey(e.target);
     const cur = byTarget.get(k);
     if (cur) cur.mul *= e.mul;
@@ -236,6 +283,13 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       key: k,
       label: mulLabel(targetName(target, c), m),
       tone: target.kind === "powerUse" ? "teal" : "amber",
+    });
+  }
+  if (kitten !== null) {
+    out.push({
+      key: "kitten",
+      label: t("ui.chip.kitten", { pct: Math.round((kitten - 1) * 100) }),
+      tone: "amber",
     });
   }
   if (s.blueprints.total > 0) {
@@ -379,6 +433,7 @@ export function buildView(
     chips: chips(s, c, r.powerEfficiency),
     layers: open.map((l) => ({ id: l.id, name: t(l.nameKey) })),
     placeLayer: place,
+    layerSettings: shows("machines") ? layerSettingsView(s, c, place) : null,
     lines: r.lines.map((l) => ({
       layer: l.layer,
       name: layerName.get(l.layer) ?? l.layer,

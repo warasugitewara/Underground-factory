@@ -4,11 +4,13 @@ import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
 import { claimFever } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
+import * as layerSettings from "./layer-settings";
 import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
+import type { MergeTier } from "./tier";
 import { tick } from "./tick";
-import type { FeverKind, FeverViewHint, GameState, Rng } from "./types";
+import type { FeverClaim, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
 
 /**
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
@@ -129,6 +131,28 @@ export class Game {
     return bought;
   }
 
+  /** 置き場 layer の type を tier に n 組まとめる（まとめられて払えるときだけ全部）。まとめた組の数を返す。 */
+  mergeMachines(type: string, layer: string, tier: MergeTier, n: number): number {
+    const merged = actions.mergeMachines(this.state, this.content, type, layer, tier, n);
+    this.mutate(merged > 0);
+    return merged;
+  }
+
+  /** 層 layer のオーバークロックを入れる・切る（無料）。 */
+  setOverclock(layer: string, on: boolean): boolean {
+    return this.mutate(layerSettings.setOverclock(this.state, this.content, layer, on));
+  }
+
+  /** 層 layer のモジュールの枠を1つ買う。 */
+  buySlot(layer: string): boolean {
+    return this.mutate(layerSettings.buySlot(this.state, this.content, layer));
+  }
+
+  /** 層 layer の枠 index にモジュールをはめる（null で外す。無料）。 */
+  setModule(layer: string, index: number, kind: ModuleKind | null): boolean {
+    return this.mutate(layerSettings.setModule(this.state, this.content, layer, index, kind));
+  }
+
   buyUpgrade(id: string): boolean {
     return this.mutate(actions.buyUpgrade(this.state, this.content, id));
   }
@@ -167,12 +191,13 @@ export class Game {
     this.viewHint = view;
   }
 
-  claimFever(): FeverKind | null {
-    const kind = claimFever(this.state, this.content, this.rng);
-    if (kind) {
+  /** 鉱脈をつかまえる。引いたもの（工程スペシャルなら工程・台数・倍率、コンボの数）を返す。 */
+  claimFever(): FeverClaim | null {
+    const claim = claimFever(this.state, this.content, this.rng);
+    if (claim) {
       this.emit("change");
     }
-    return kind;
+    return claim;
   }
 
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */
@@ -206,6 +231,7 @@ export class Game {
       s.cat.nextFindAt += delta;
       if (s.fever.spot) s.fever.spot.expiresAt += delta;
       for (const f of s.fever.active) f.endsAt += delta;
+      for (const f of s.fever.specials) f.endsAt += delta;
     }
     s.savedAt = s.now;
     settleGuide(s, this.content);

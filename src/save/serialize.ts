@@ -1,6 +1,17 @@
 import { BALANCE } from "../content/balance";
+import type { Stage } from "../content/types";
+import { SPECIAL_STAGES } from "../core/combo";
 import { guideFromSave } from "../core/guide";
-import { BALANCE_REV, SAVE_VERSION, type GameState } from "../core/types";
+import { MAX_SLOTS, MODULE_KINDS } from "../core/layer-settings";
+import { tierOf } from "../core/tier";
+import {
+  BALANCE_REV,
+  SAVE_VERSION,
+  type ActiveSpecial,
+  type GameState,
+  type LayerSetting,
+  type ModuleKind,
+} from "../core/types";
 import { packMachines, unpackMachines } from "./compact";
 import { migrate } from "./migrations";
 
@@ -13,12 +24,19 @@ import { migrate } from "./migrations";
  * 版2と短い形を同じ版にしなかったのは、版2を「版1と同じ形」として読む古いページ（42d266d まで）や
  * 公開しなかった版が、短い形を読めない形として扱って新しいゲームを始めないように：版3なら、
  * 新しい版を守る仕組み（isNewerVersion）のあるページは書かずに再読み込みをお願いする。
+ * - 4：短い形で、まとめた機械（改良型・上位型）がある（TIERED_COMPACT_VERSION。Ruling AP）。形は版3と同じで、
+ *   ティアのある行（compact.ts）を含みうる。ティアを知らない版3のページはその行を「形がおかしい」として
+ *   新しいゲームを始めてしまうので、版を分けて、新しい版を守る仕組みのあるページには「新しすぎる」と
+ *   分かるようにした。まとめた機械の無い短い形は版3のまま。ふつうの形（版1）は tier 欄をそのまま持つ
+ *   （古いページも機械をそのまま通す）。
  */
 export const COMPACT_VERSION = 3;
+/** 短い形で、まとめた機械があるときの版（Ruling AP）。 */
+export const TIERED_COMPACT_VERSION = 4;
 /** 読める版の上限。 */
-export const NEWEST_READABLE_VERSION = COMPACT_VERSION;
+export const NEWEST_READABLE_VERSION = TIERED_COMPACT_VERSION;
 /**
- * 短い形（版3）で書くか。この版では書かない（読めるだけ）：新しい版を守る仕組みの入ったページが
+ * 短い形（版3・4）で書くか。この版では書かない（読めるだけ）：新しい版を守る仕組みの入ったページが
  * しばらく公開されてから切り替える。
  */
 export const WRITE_COMPACT = false;
@@ -45,7 +63,7 @@ export function checksum(s: string): string {
 
 /**
  * セーブの文字列を作る。tab は書いたタブ（別のタブとの書き合いを見分けるため）。
- * compact（既定は WRITE_COMPACT）なら短い形（版3）で書く。
+ * compact（既定は WRITE_COMPACT）なら短い形で書く（まとめた機械が無ければ版3、あれば版4：Ruling AP）。
  */
 export function encode(
   s: GameState,
@@ -62,7 +80,11 @@ export function encode(
   } else data = JSON.stringify(s);
   const env: Envelope = {
     app: "underground-factory",
-    v: compact ? COMPACT_VERSION : SAVE_VERSION,
+    v: compact
+      ? s.machines.some((m) => tierOf(m) > 1)
+        ? TIERED_COMPACT_VERSION
+        : COMPACT_VERSION
+      : SAVE_VERSION,
     savedAt,
     sum: checksum(data),
     data,
@@ -107,6 +129,50 @@ const NUMS = [
 ] as const;
 const FEVER_KINDS = ["frenzy", "drillRush", "lucky"];
 
+/** 工程スペシャルの一覧：無い（古いセーブ）なら []、形のおかしいものは捨てる（セーブごとは捨てない）。 */
+function specialsFromSave(x: unknown): ActiveSpecial[] {
+  if (!Array.isArray(x)) return [];
+  const out: ActiveSpecial[] = [];
+  for (const sp of x) {
+    if (
+      isObj(sp) &&
+      isStr(sp.stage) &&
+      (SPECIAL_STAGES as readonly string[]).includes(sp.stage) &&
+      isNum(sp.mul) &&
+      sp.mul > 0 &&
+      isNum(sp.endsAt)
+    )
+      out.push({ stage: sp.stage as Stage, mul: sp.mul, endsAt: sp.endsAt });
+  }
+  return out;
+}
+
+/**
+ * 層の設定（あとで足した欄）：無い・形がおかしいなら {}。層ごとに見て、形のおかしい層は捨て、
+ * おかしい値は直す（セーブごとは捨てない）：オーバークロックは true のときだけ入、枠の数は 0..2 の整数
+ * （でなければ 0）、モジュールは知っている種類だけを枠の数まで。
+ */
+export function layerSettingsFromSave(x: unknown): Record<string, LayerSetting> {
+  const out: Record<string, LayerSetting> = {};
+  if (!isObj(x)) return out;
+  for (const [layer, v] of Object.entries(x)) {
+    // "__proto__" は普通のオブジェクトのキーにすると欄ではなく元の型を変えてしまうので読まない
+    if (layer === "__proto__" || !isObj(v)) continue;
+    const slots =
+      isNum(v.slots) && Number.isInteger(v.slots) && v.slots >= 0 && v.slots <= MAX_SLOTS
+        ? v.slots
+        : 0;
+    const modules = (Array.isArray(v.modules) ? v.modules : [])
+      .filter((k): k is ModuleKind => (MODULE_KINDS as readonly unknown[]).includes(k))
+      .slice(0, slots);
+    out[layer] = { overclock: v.overclock === true, slots, modules };
+  }
+  return out;
+}
+
+/** 機械の tier 欄があって、2・3 のどちらでもない。 */
+const badTier = (m: unknown): boolean => isObj(m) && "tier" in m && m.tier !== 2 && m.tier !== 3;
+
 const isGuide = (g: unknown): boolean =>
   isObj(g) && isStr(g.step) && typeof g.hidden === "boolean" && isNum(g.closeAt);
 
@@ -129,6 +195,19 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
   // はじめての案内：無い（古いセーブ）・壊れていれば最初から、公開前の添字は段の id へ。済んだ段は
   // 読み込んだあとに黙って済む
   out.guide = guideFromSave(raw.guide);
+  // 工程スペシャル（あとで足した欄）：無ければ []、壊れたものだけ捨てる
+  if (isObj(raw.fever))
+    out.fever = { ...raw.fever, specials: specialsFromSave(raw.fever.specials) };
+  // 層の設定（あとで足した欄）：無ければ {}、壊れた層だけ捨てる・直す
+  out.layerSettings = layerSettingsFromSave(raw.layerSettings);
+  // 機械のティア（あとで足した欄）：無ければふつうの機械、おかしい値はふつうの機械にする（捨てない）
+  if (Array.isArray(raw.machines) && raw.machines.some(badTier)) {
+    out.machines = raw.machines.map((m: unknown) => {
+      if (!badTier(m)) return m;
+      const { tier: _, ...rest } = m as Obj;
+      return rest;
+    });
+  }
   return out;
 }
 
@@ -162,10 +241,12 @@ function isGameState(x: unknown): x is GameState {
     if (!isObj(a) || !isStr(a.kind) || !FEVER_KINDS.includes(a.kind) || !isNum(a.endsAt))
       return false;
   }
+  if (!Array.isArray(fv.specials)) return false;
   const st = x.stats;
   if (!isObj(st) || !hasNums(st, ["clicks", "relocations", "feversClaimed", "playMs"]))
     return false;
   if (!isGuide(x.guide)) return false;
+  if (!isObj(x.layerSettings)) return false;
   return true;
 }
 
@@ -219,7 +300,7 @@ export function decode(text: string): DecodeResult {
   } catch {
     return fail("parse");
   }
-  // 短い形（版3）：機械のまとめを展開する。版1・2の封筒では展開しない（その形には無いもの）
+  // 短い形（版3・4）：機械のまとめを展開する。版1・2の封筒では展開しない（その形には無いもの）
   if (env.v >= COMPACT_VERSION && isObj(raw) && raw.machineGroups !== undefined) {
     if (raw.machines !== undefined) return fail("shape");
     const machines = unpackMachines(raw.machineGroups);

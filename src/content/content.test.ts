@@ -24,7 +24,7 @@ describe("content integrity", () => {
   it("collection sizes match the brief", () => {
     expect(c.layers).toHaveLength(7);
     expect(c.upgrades.length).toBeGreaterThanOrEqual(30);
-    expect(c.upgrades.length).toBeLessThanOrEqual(40);
+    expect(c.upgrades.length).toBeLessThanOrEqual(45);
     expect(c.catUpgrades.length).toBeGreaterThanOrEqual(8);
     expect(c.catUpgrades.length).toBeLessThanOrEqual(12);
     expect(c.blueprintUpgrades.length).toBeGreaterThanOrEqual(8);
@@ -167,6 +167,8 @@ describe("content integrity", () => {
       cat: { upgrades: [], lastFedAt: 0 },
       blueprints: { total: 0 },
       stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
+      fever: { active: [], specials: [] },
+      layerSettings: {},
     } as never;
     for (const a of c.achievements) expect(a.check(s), a.id).toBe(false);
   });

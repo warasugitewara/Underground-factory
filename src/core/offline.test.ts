@@ -78,6 +78,25 @@ describe("applyOffline", () => {
     applyOffline(s, CONTENT, 6_000); // 56s: frenzy (60s long, ends 110s) survives
     expect(s.fever.active).toEqual([{ kind: "frenzy", endsAt: 110_000 }]);
   });
+  it("keeps a still-running stage special after the gap and drops an expired one", () => {
+    const s = withLine();
+    s.now = 50_000;
+    s.fever.specials = [
+      { stage: "transport", mul: 2, endsAt: 80_000 },
+      { stage: "mine", mul: 3, endsAt: 55_000 },
+    ];
+    applyOffline(s, CONTENT, 6_000);
+    expect(s.fever.specials).toEqual([{ stage: "transport", mul: 2, endsAt: 80_000 }]);
+  });
+  it("income is steady-rate even while a stage special is active", () => {
+    const a = withLine();
+    const b = withLine();
+    b.fever.specials = [{ stage: "mine", mul: 5, endsAt: 10 * H }];
+    expect(applyOffline(b, CONTENT, 1000).money).toBeCloseTo(
+      applyOffline(a, CONTENT, 1000).money,
+      9,
+    );
+  });
   it("adds money to the earned totals", () => {
     const s = withLine();
     const r = applyOffline(s, CONTENT, H);

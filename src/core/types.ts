@@ -1,15 +1,42 @@
+import type { Stage } from "../content/types";
+
 export type Rng = () => number;
+/** fever.active に入る種類。古いページが読めるのはこの3つだけ（工程スペシャルは fever.specials）。 */
 export type FeverKind = "frenzy" | "drillRush" | "lucky";
 export interface MachineInstance {
   id: number;
   type: string;
   layer: string;
   slot: number;
+  /**
+   * 機械のティア（I2）。無い = 1（ふつうの機械）、2 = 改良型（10台分）、3 = 上位型（100台分）。
+   * あとで足した欄なので省ける（古いセーブ・古いページはこの欄を知らないまま、そのまま通す）。
+   */
+  tier?: 2 | 3;
 } // layer: 層id または 'surface' | 'frontier'
 export interface ActiveFever {
   kind: FeverKind;
   endsAt: number;
 }
+/**
+ * 効果中の工程スペシャル。mul は引いたときの台数で決めた全体の生産の倍率（あとで買い足しても変わらない）。
+ * fever.active とは別の欄に持つ（古いページの読み込みが知らない種類で失敗しないように）。
+ */
+export interface ActiveSpecial {
+  stage: Stage;
+  mul: number;
+  endsAt: number;
+}
+/** 鉱脈から引いたもの。工程スペシャルは工程・引いたときの台数・倍率つき。 */
+export type FeverOutcome =
+  | { kind: FeverKind }
+  | { kind: "special"; stage: Stage; count: number; mul: number };
+/** 鉱脈をつかまえた結果（演出と文言に使う）。combo は効いている時間つきフィーバーの種類の数。 */
+export type FeverClaim = FeverOutcome & {
+  combo: number;
+  /** この1回でコンボ（2つ以上）になった・増えた。 */
+  comboUp: boolean;
+};
 export interface FeverSpot {
   layer: string;
   u: number;
@@ -40,7 +67,13 @@ export interface GameState {
   };
   blueprints: { total: number; unspent: number; upgrades: string[] };
   achievements: string[];
-  fever: { nextSpawnAt: number; spot: FeverSpot | null; active: ActiveFever[] };
+  fever: {
+    nextSpawnAt: number;
+    spot: FeverSpot | null;
+    active: ActiveFever[];
+    /** 効果中の工程スペシャル（古いセーブには無い。読み込みで [] にする）。 */
+    specials: ActiveSpecial[];
+  };
   stats: { clicks: number; relocations: number; feversClaimed: number; playMs: number };
   /**
    * どのバランスで始めた（または、お知らせを読んだ）セーブか。BALANCE_REV より小さければ、
@@ -49,6 +82,20 @@ export interface GameState {
   balanceRev: number;
   /** はじめての遊び方の案内（「次にやること」）。core/guide.ts。 */
   guide: GuideState;
+  /**
+   * 層ごとの設定（I3 オーバークロック・I4 モジュールの枠）。層 id → 設定。設定していない層は無い。
+   * あとで足した欄（古いセーブには無い。読み込みで {} にする）。移転で消える。core/layer-settings.ts。
+   */
+  layerSettings: Record<string, LayerSetting>;
+}
+/** モジュールの種類：速度・生産性・効率。 */
+export type ModuleKind = "speed" | "prod" | "eff";
+/** 層の設定。modules.length ≤ slots ≤ 2（modules は詰めて並べる：枠 i にはまっているのは modules[i]）。 */
+export interface LayerSetting {
+  overclock: boolean;
+  /** 買った枠の数。 */
+  slots: number;
+  modules: ModuleKind[];
 }
 /**
  * 案内の進み具合。step は今の段の id（GUIDE_STEPS の id。"closing" は締めの一行、"done" は終わり）。

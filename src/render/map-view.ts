@@ -1,7 +1,8 @@
+import type { Tier } from "../core/tier";
 import type { Stage } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import type { Rates } from "../core/rates";
-import type { FeverKind, FeverViewHint, GameState } from "../core/types";
+import type { FeverClaim, FeverViewHint, GameState } from "../core/types";
 import type { Camera } from "./camera";
 import type { Rect, WorldLayout } from "./world";
 
@@ -10,6 +11,8 @@ export interface MachineHover {
   id: number;
   type: string;
   layer: string;
+  /** まとめた機械のティア（2 = 改良型、3 = 上位型。ふつうの機械は 1）。 */
+  tier: Tier;
   stage: Stage;
   screen: { x: number; y: number };
 }
@@ -128,7 +131,7 @@ export interface GameLike {
   state: GameState;
   rates(): Rates;
   click(): ClickResult;
-  claimFever(): FeverKind | null;
+  claimFever(): FeverClaim | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: string, cb: (...a: any[]) => void): () => void;
 }

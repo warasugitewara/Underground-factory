@@ -50,8 +50,9 @@ test("the achievement chip opens the achievement tab with every achievement and 
   await page.getByRole("button", { name: "実績 +3%" }).click();
   await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
   const body = page.locator("#hud-shop-body");
-  await expect(body).toContainText("実績 3/33・1つにつき全体の生産 +1%（いま +3%）");
-  await expect(body.locator("[data-ach]")).toHaveCount(33);
+  const total = CONTENT.achievements.length;
+  await expect(body).toContainText(`実績 3/${total}・1つにつき全体の生産 +1%（いま +3%）`);
+  await expect(body.locator("[data-ach]")).toHaveCount(total);
   const got = body.locator('[data-ach="depth-50"]');
   await expect(got).toContainText("岩盤が見えた");
   await expect(got).toContainText("達成");
@@ -133,6 +134,43 @@ test("a machine for another layer is listed but not for sale; its button switche
   ).toEqual(["magma"]);
 });
 
+test("with five achievements the kitten upgrade is for sale; buying it shows the 子猫の手伝い chip", async ({
+  page,
+}) => {
+  let n = 0;
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.depth = 60;
+    s.stats.clicks = 40;
+    s.earnedAllTime = 5_000;
+    s.money = 1e6;
+    s.upgrades = ["drill-1"]; // 「はじめての強化」は先に（子猫を買っても実績が増えないように）
+    buyMachines(s, CONTENT, "drill", "topsoil", 2);
+    buyMachines(s, CONTENT, "belt", "topsoil", 1);
+    buyMachines(s, CONTENT, "ship-depot", "surface", 1);
+    s.money = 60_000;
+    checkAchievements(s, CONTENT); // 開いてすぐ実績が増えてミルクが変わらないように
+    n = s.achievements.length;
+  });
+  expect(n).toBe(5);
+  const chips = page.getByRole("list", { name: "発動中の効果" });
+  await expect(chips).not.toContainText("子猫の手伝い");
+  await page.getByRole("tab", { name: "効果" }).click();
+  const row = page.locator('.hud-row[data-machine="kitten-1"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("子猫の見習い");
+  await expect(row).toContainText(
+    "子猫が手伝う。猫のミルク100%につき生産 +10%（ミルクは実績1つで4%）。",
+  );
+  await expect(row.locator("[data-effect]")).toHaveText(/^買うと \+[\d.]+\/秒$/);
+  await row.getByRole("button", { name: /^子猫の見習いを.*で買う$/ }).click();
+  await expect(row).toHaveCount(0);
+  // ミルク n×4% × 0.10
+  await expect(chips).toContainText(`子猫の手伝い +${Math.round(n * 0.4)}%`);
+  await page.getByRole("tab", { name: "実績" }).click();
+  await expect(page.locator("#hud-shop-body")).toContainText(`・猫のミルク ${n * 4}%`);
+});
+
 /** 「+1,234/秒」「買うと +3.00/秒」の数（万より小さいもの）。 */
 const perSec = (text: string) => Number(/\+([\d.,]+)\/秒/.exec(text)![1]!.replaceAll(",", ""));
 
@@ -171,6 +209,62 @@ test("a row's 「買うと +X/秒」 is what buying it adds to the income; unaff
   expect(after - before).toBeLessThanOrEqual(gain * 1.05);
 });
 
+test("twelve belts in a layer can be merged: fewer machines drawn, the card says 改良型", async ({
+  page,
+}) => {
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.money = 1e7;
+    // 運搬が詰まっている：ドリル 40/秒、ベルト 36/秒、出荷 60/秒
+    buyMachines(s, CONTENT, "drill", "topsoil", 40);
+    buyMachines(s, CONTENT, "belt", "topsoil", 12);
+    buyMachines(s, CONTENT, "ship-depot", "surface", 10);
+    s.money = 1e7;
+    checkAchievements(s, CONTENT);
+  });
+  const row = page.locator('.hud-row[data-machine="belt"]');
+  await expect(row).toContainText("ベルトコンベア×12");
+  const merge = page.getByRole("button", {
+    name: /^ベルトコンベアを改良型にまとめる（10台→1台）（1回・.* G）$/,
+  });
+  await expect(merge).toBeEnabled();
+  await expect(page.locator('[data-merge="belt:2"]')).toContainText("改良型にまとめる（10台→1台）");
+  await expect(page.locator('[data-merge="belt:2"] [data-effect]')).toHaveText(
+    /^まとめると \+[\d.,]+\/秒$/,
+  );
+  const drawn = () => page.evaluate(() => window.__ugf!.layout().slots.size);
+  const before = await drawn();
+  await merge.click();
+  await expect.poll(drawn).toBe(before - 9);
+  // 台数分はそのまま、10台以上のティア1がもう無いのでボタンは消える
+  await expect(row).toContainText("ベルトコンベア×12");
+  await expect(page.locator('[data-merge="belt:2"]')).toHaveCount(0);
+  const tiers = await page.evaluate(() =>
+    window.__ugf!.game.state.machines.filter((m) => m.type === "belt").map((m) => m.tier ?? 1),
+  );
+  expect(tiers.sort((a, b) => a - b)).toEqual([1, 1, 2]);
+
+  // まとめた機械にカーソルを合わせると、説明に「改良型・10台分」
+  await page.evaluate(() => {
+    const u = window.__ugf!;
+    const m = u.game.state.machines.find((x) => x.tier === 2)!;
+    const r = u.layout().slots.get(m.id)!;
+    u.map.jumpToDepth(((r.y + r.h / 2 - 192) / 384) * 50);
+  });
+  const p = await page.evaluate(() => {
+    const u = window.__ugf!;
+    const m = u.game.state.machines.find((x) => x.tier === 2)!;
+    const r = u.layout().slots.get(m.id)!;
+    return u.toScreen({ x: r.x + r.w / 2, y: r.y + r.h / 2 + 8 });
+  });
+  await page.mouse.move(p.x, p.y);
+  const card = page.getByTestId("machine-info");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("ベルトコンベア");
+  await expect(card).toContainText("改良型・10台分");
+  await expect(card).toContainText("この層に 12台");
+});
+
 test("a new game starts at ×1 even if ×100 was chosen before", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ugf.ui.buyAmount", "100"));
   await page.goto("/");
@@ -207,7 +301,9 @@ test.describe("on a phone", () => {
     expect(hitRows).toBeGreaterThanOrEqual(44);
     await chip.tap();
     await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.locator("#hud-shop-body")).toContainText("実績 1/33");
+    await expect(page.locator("#hud-shop-body")).toContainText(
+      `実績 1/${CONTENT.achievements.length}`,
+    );
     for (const name of ["機械", "効果", "猫", "転生", "実績"]) {
       const tab = (await page.getByRole("tab", { name }).boundingBox())!;
       expect(tab.x + tab.width, name).toBeLessThanOrEqual(390);

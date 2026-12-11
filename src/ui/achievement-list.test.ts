@@ -31,13 +31,26 @@ describe("achievementList", () => {
         total: c.achievements.length,
         each: BALANCE.achievementBonus * 100,
         pct: 3,
+        milk: 12,
       }),
+    );
+    expect(list.header).toBe(
+      "実績 3/" + c.achievements.length + "・1つにつき全体の生産 +1%（いま +3%）・猫のミルク 12%",
     );
     expect(list.header).toContain(`3/${c.achievements.length}`);
     expect(list.header).toContain("+1%");
     expect(list.header).toContain("+3%");
     expect(row(list, "earn-1k").done).toBe(true);
     expect(row(list, "earn-1m").done).toBe(false);
+  });
+
+  it("header shows the cat's milk: 4% per achievement, 36 → 144%", () => {
+    const s = newGame(0);
+    expect(achievementList(s, c).header).toBe(
+      `実績 0/${c.achievements.length}・1つにつき全体の生産 +1%（いま +0%）・猫のミルク 0%`,
+    );
+    s.achievements = Array.from({ length: 36 }, (_, i) => `a${i}`);
+    expect(achievementList(s, c).header).toContain("・猫のミルク 144%");
   });
 
   it("shows progress toward goals that are not done yet", () => {
