@@ -6,7 +6,7 @@ import { claimFever } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
 import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
-import { computeRates, type Rates } from "./rates";
+import { ratesFor, type Rates } from "./rates";
 import { tick } from "./tick";
 import type { FeverKind, FeverViewHint, GameState, Rng } from "./types";
 
@@ -45,7 +45,6 @@ export class Game {
   state: GameState;
   private readonly rng: Rng;
   private readonly listeners = new Map<string, Set<Listener>>();
-  private cached: Rates | null = null;
   private lastRealNow: number | null = null;
   private pendingMs = 0;
   private offlineReport: OfflineReport | null = null;
@@ -59,10 +58,12 @@ export class Game {
     settleGuide(this.state, this.content);
   }
 
-  /** 状態が変わるまで同じオブジェクトを返す。 */
+  /**
+   * いまの状態のレート。ティックで計算したものを使い回し、レートの元（機械・効果・層など）が
+   * 変わるまで同じオブジェクトを返す（ratesFor）。
+   */
   rates(): Rates {
-    this.cached ??= computeRates(this.state, this.content);
-    return this.cached;
+    return ratesFor(this.state, this.content);
   }
 
   /**
@@ -81,7 +82,6 @@ export class Game {
       const report = applyOffline(s, this.content, dt);
       this.offlineReport = report;
       updateGuide(s, this.content);
-      this.touch();
       for (const id of report.newLayers) this.emit("layerUnlocked", id);
       this.emit("offline", report);
       this.emit("change");
@@ -105,7 +105,6 @@ export class Game {
       // セーブ本体は savedAt を書き換えないので、ここで「最後に進めた時刻」を持たせる。
       // 次回起動時の初回 advance はここからの経過をオフラインとして扱う。
       s.savedAt = s.now;
-      this.touch();
       this.emit("change");
     }
   }
@@ -113,7 +112,6 @@ export class Game {
   click(): ClickResult {
     const r = actions.click(this.state, this.content);
     updateGuide(this.state, this.content);
-    this.touch();
     for (const id of r.newLayers) this.emit("layerUnlocked", id);
     this.emit("click", r);
     this.emit("change");
@@ -172,7 +170,6 @@ export class Game {
   claimFever(): FeverKind | null {
     const kind = claimFever(this.state, this.content, this.rng);
     if (kind) {
-      this.touch();
       this.emit("change");
     }
     return kind;
@@ -215,7 +212,6 @@ export class Game {
     this.offlineReport = null;
     this.state = s;
     this.pendingMs = 0;
-    this.touch();
     this.emit("change");
   }
 
@@ -237,14 +233,9 @@ export class Game {
     for (const cb of set) cb(payload);
   }
 
-  private touch(): void {
-    this.cached = null;
-  }
-
   private mutate(changed: boolean): boolean {
     if (changed) {
       updateGuide(this.state, this.content);
-      this.touch();
       this.emit("change");
     }
     return changed;

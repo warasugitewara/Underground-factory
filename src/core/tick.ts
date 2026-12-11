@@ -3,7 +3,7 @@ import { checkAchievements } from "./achievements";
 import { accrueCatPoints, decayMood, runAutoFeeder, updateCatFind } from "./cat";
 import { advanceDepth } from "./dig";
 import { updateFever } from "./fever";
-import { computeRates } from "./rates";
+import { ratesFor } from "./rates";
 import type { FeverViewHint, GameState, Rng } from "./types";
 
 export interface TickEvents {
@@ -31,7 +31,7 @@ export function tick(
   s.stats.playMs += dtMs;
   decayMood(s, c, dtMs);
   let catPoints = runAutoFeeder(s, c);
-  const rates = computeRates(s, c);
+  const rates = ratesFor(s, c);
   const gain = rates.moneyPerSec * dt;
   s.money += gain;
   s.earnedThisRun += gain;

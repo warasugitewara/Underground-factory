@@ -1,6 +1,6 @@
 import { BALANCE } from "../content";
 import type { Content, LayerDef } from "../content";
-import { collectEffects, mult } from "./effects";
+import { collectEffects, isCatHappy, mult } from "./effects";
 import {
   computeFlows,
   type GraphNode,
@@ -232,4 +232,47 @@ export function computeRates(s: GameState, c: Content): Rates {
     powerEfficiency: efficiency,
     lines,
   };
+}
+
+/**
+ * computeRates が読むものすべて（機械・買った効果・機械レベル・設計図・実績の数・猫の機嫌の
+ * しきい値・効いているフィーバー・着いた層）を1つの文字列にしたもの。同じなら結果も同じ。
+ */
+function ratesKey(s: GameState, c: Content): string {
+  let reached = 0;
+  for (const l of c.layers) if (l.startDepth <= s.depth) reached++;
+  let fever = "";
+  for (const f of s.fever.active) {
+    if (f.endsAt > s.now && (f.kind === "frenzy" || f.kind === "drillRush")) fever += `${f.kind},`;
+  }
+  let levels = "";
+  for (const [id, lvl] of Object.entries(s.machineLevels)) levels += `${id}:${lvl},`;
+  return [
+    machineIndex(s).version,
+    s.upgrades.join(),
+    s.cat.upgrades.join(),
+    s.blueprints.upgrades.join(),
+    levels,
+    s.blueprints.total,
+    s.achievements.length,
+    isCatHappy(s) ? 1 : 0,
+    fever,
+    reached,
+    currentLayer(s.depth, c).id,
+  ].join("|");
+}
+
+const memo = new WeakMap<GameState, { c: Content; key: string; rates: Rates }>();
+
+/**
+ * computeRates と同じ値。読むものが変わっていなければ前回の結果（同じオブジェクト）を返す。
+ * ティック・HUD・地図がこれを使い、状態が変わったときだけ1回計算する。結果は書き換えないこと。
+ */
+export function ratesFor(s: GameState, c: Content): Rates {
+  const key = ratesKey(s, c);
+  const m = memo.get(s);
+  if (m && m.c === c && m.key === key) return m.rates;
+  const rates = computeRates(s, c);
+  memo.set(s, { c, key, rates });
+  return rates;
 }
