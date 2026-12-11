@@ -1,5 +1,5 @@
 import { comboCount } from "../core/combo";
-import { unitTotal } from "../core/machine-index";
+import { machineIndex, unitTotal } from "../core/machine-index";
 import type { GameState } from "../core/types";
 import type { AchievementDef, AchievementUnit } from "./types";
 
@@ -28,6 +28,13 @@ const earned = (s: GameState) => s.earnedAllTime;
 const depth = (s: GameState) => s.depth;
 // 台数分（改良型は10台、上位型は100台と数える。まとめても減らない）
 const machines = (s: GameState) => unitTotal(s);
+/** 上位型の機械がどこかにあるか（索引から：機械の一覧はなめない）。 */
+function hasTier3(s: GameState): boolean {
+  for (const byLayer of machineIndex(s).tiered.values()) {
+    for (const [, t3] of byLayer.values()) if (t3 > 0) return true;
+  }
+  return false;
+}
 const clicks = (s: GameState) => s.stats.clicks;
 const blueprints = (s: GameState) => s.blueprints.total;
 const fevers = (s: GameState) => s.stats.feversClaimed;
@@ -52,6 +59,9 @@ export const achievements: AchievementDef[] = [
   reach("machines-10", machines, 10, "machines"),
   reach("machines-50", machines, 50, "machines"),
   reach("machines-100", machines, 100, "machines"),
+  // 機械のティア（I2）：まとめた機械が残っていれば「まとめた」とみなせる（移転で消えても実績は残る）
+  once("merge-1", (s) => machineIndex(s).tiered.size > 0),
+  once("merge-3", (s) => hasTier3(s)),
   reach("clicks-1", clicks, 1, "clicks"),
   reach("clicks-100", clicks, 100, "clicks"),
   reach("clicks-1000", clicks, 1000, "clicks"),

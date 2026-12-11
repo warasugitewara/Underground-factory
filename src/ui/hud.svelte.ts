@@ -30,7 +30,14 @@ import { achievementList, achievementPct, type AchievementList } from "./achieve
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
-import { gainEffect, machineRow, waitText, type HomeInfo, type RowEffect } from "./shop-rows";
+import {
+  gainEffect,
+  machineRow,
+  waitText,
+  type HomeInfo,
+  type MergeRow,
+  type RowEffect,
+} from "./shop-rows";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
 const LOCKED_PREVIEW = 3;
@@ -77,6 +84,8 @@ export interface ShopRow {
   effect?: RowEffect;
   /** 機械・効果：買えないとき、いまの収入で買えるまでの時間「あと12秒」。 */
   wait?: string;
+  /** 機械：置く層でまとめられるとき、改良型・上位型にまとめるボタン。 */
+  merges?: MergeRow[];
 }
 export interface LockedRow {
   id: string;

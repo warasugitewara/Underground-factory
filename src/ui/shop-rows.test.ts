@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT, t } from "../content";
 import { buyMachine, bulkQuote, machinePrice } from "../core/actions";
-import { formatJa } from "../core/numbers";
+import { formatCount, formatJa } from "../core/numbers";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
 import { digText, formatGain, gainEffect, machineRow, waitText } from "./shop-rows";
@@ -315,5 +315,86 @@ describe("formatGain", () => {
     [0, "0"],
   ])("%d → %s", (n, text) => {
     expect(formatGain(n)).toBe(text);
+  });
+});
+
+describe("machineRow: merging into 改良型 / 上位型", () => {
+  /** 表土に採掘・運搬・出荷のそろった、収入のある工場。 */
+  function factory(belts: number): GameState {
+    const s = game(60, 0);
+    put(s, "drill", "topsoil", 60);
+    put(s, "belt", "topsoil", belts);
+    put(s, "ship-depot", "surface", 20);
+    return s;
+  }
+
+  it("has no merge button with 9 of a kind in the layer", () => {
+    const s = factory(9);
+    s.money = 1e9;
+    expect(machineRow(s, c, def("belt"), "topsoil", 1).merges).toBeUndefined();
+    // ほかの層には無い
+    expect(machineRow(factory(12), c, def("belt"), "bedrock", 1).merges).toBeUndefined();
+  });
+
+  it("with 10 or more: a 改良型 button with its cost, what it adds, and the units kept", () => {
+    const s = factory(12);
+    s.money = 1e9;
+    const row = machineRow(s, c, def("belt"), "topsoil", 1);
+    expect(row.count).toBe(12);
+    expect(row.merges).toHaveLength(1);
+    const mg = row.merges![0]!;
+    expect(mg.tier).toBe(2);
+    expect(mg.label).toBe("改良型にまとめる（10台→1台）");
+    const cost = 2 * machinePrice(s, c, def("belt"), "topsoil");
+    expect(mg.costText).toBe(t("ui.moneyValue", { n: cost.toLocaleString("ja-JP") }));
+    expect(mg.count).toBe(1);
+    expect(mg.affordable).toBe(true);
+    expect(mg.effect?.tone).toBe("up");
+    expect(mg.effect?.text).toMatch(/^まとめると \+.+\/秒$/);
+    expect(mg.ariaLabel).toBe(
+      `ベルトコンベアを改良型にまとめる（10台→1台）（1回・${mg.costText}）`,
+    );
+  });
+
+  it("follows the buy amount, limited by the groups there and by money", () => {
+    const s = factory(35);
+    s.money = 1e9;
+    const max = machineRow(s, c, def("belt"), "topsoil", "max").merges![0]!;
+    expect(max.count).toBe(3);
+    expect(max.amountText).toBe("3回");
+    const one = 2 * machinePrice(s, c, def("belt"), "topsoil");
+    s.money = one * 2.5;
+    expect(machineRow(s, c, def("belt"), "topsoil", 10).merges![0]!.count).toBe(2);
+  });
+
+  it("shows the time until it can be paid for", () => {
+    const s = factory(10);
+    s.money = 0;
+    const mg = machineRow(s, c, def("belt"), "topsoil", 1).merges![0]!;
+    expect(mg.affordable).toBe(false);
+    expect(mg.wait).toMatch(/^あと/);
+  });
+
+  it("offers 上位型 once 10 改良型 are there", () => {
+    const s = factory(0);
+    for (let i = 0; i < 10; i++) {
+      s.machines.push({ id: s.nextMachineId++, type: "belt", layer: "topsoil", slot: i, tier: 2 });
+    }
+    s.money = 1e12;
+    const row = machineRow(s, c, def("belt"), "topsoil", 1);
+    expect(row.count).toBe(100);
+    expect(row.merges!.map((m) => [m.tier, m.label])).toEqual([
+      [3, "上位型にまとめる（改良型10台→1台）"],
+    ]);
+    expect(row.merges![0]!.costText).toBe(
+      t("ui.moneyValue", { n: formatCount(20 * machinePrice(s, c, def("belt"), "topsoil")) }),
+    );
+  });
+
+  it("never for the cat's machines", () => {
+    const s = game(0, 1e12);
+    const cat = c.machines.find((m) => m.stage === "cat")!;
+    put(s, cat.id, "surface", 12);
+    expect(machineRow(s, c, cat, "topsoil", 1).merges).toBeUndefined();
   });
 });

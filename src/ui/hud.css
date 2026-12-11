@@ -520,6 +520,22 @@
 .hud-row .effect.info {
   color: var(--teal-soft);
 }
+/* 改良型・上位型にまとめる：機械の行のすぐ下に、字下げした細い行 */
+.hud-row.hud-merge {
+  margin: -4px 0 0 18px;
+  padding: 4px 8px 4px 10px;
+  border-style: dashed;
+  border-top-left-radius: 0;
+}
+.hud-row.hud-merge .label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--teal-soft);
+}
+.hud-row.hud-merge .label::before {
+  content: "↳ ";
+  color: var(--sub);
+}
 /* 買えないボタンの値段の下に「あと12秒」 */
 .hud-row .price .wait {
   display: block;
@@ -876,6 +892,16 @@
   font-weight: 400;
   font-size: 16px;
   color: var(--amber);
+}
+/* まとめた機械：「改良型・10台分」（名前のすぐ右） */
+.hud-machine-info .tier {
+  margin-right: auto;
+  padding: 1px 6px;
+  border: 1px solid var(--amber);
+  border-radius: 4px;
+  color: var(--amber-soft);
+  font-size: 11px;
+  white-space: nowrap;
 }
 .hud-machine-info .place {
   padding: 1px 8px;

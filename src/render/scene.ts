@@ -1,4 +1,5 @@
 // 全画面の工場マップ（PixiJS）。描画の部品を組み立て、カメラと入力をつなぐ。
+import { tierOf } from "../core/tier";
 import { Application, Container, TextureSource, type Ticker } from "pixi.js";
 import { feverClaimText } from "../content/fever-text";
 import { t } from "../content/strings";
@@ -230,7 +231,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     const m = machineAt(layout, game.state, screenToWorld(cam, screen, view));
     const def = m && defs.get(m.type);
     if (!m || !def) return null;
-    return { id: m.id, type: m.type, layer: m.layer, stage: def.stage, screen };
+    return { id: m.id, type: m.type, layer: m.layer, tier: tierOf(m), stage: def.stage, screen };
   };
 
   const tap = (screen: Pt) => {

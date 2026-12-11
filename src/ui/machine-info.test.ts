@@ -178,3 +178,26 @@ describe("placeCard", () => {
     expect(q.top + size.h).toBeLessThanOrEqual(250);
   });
 });
+
+describe("machineInfo: merged machines", () => {
+  it("says 改良型・10台分 / 上位型・100台分 for the machine shown, counts units, and uses less power", () => {
+    const s = game(SECOND.startDepth + 1);
+    add(s, "smelter", SECOND.id, 3);
+    s.machines.push({ id: s.nextMachineId++, type: "smelter", layer: SECOND.id, slot: 3, tier: 2 });
+    s.machines.push({ id: s.nextMachineId++, type: "smelter", layer: SECOND.id, slot: 4, tier: 3 });
+    const at = (tier?: number) =>
+      machineInfo(s, CONTENT, { type: "smelter", layer: SECOND.id, ...(tier ? { tier } : {}) })!;
+    expect(at().tier).toBeNull();
+    expect(at(1).tier).toBeNull();
+    expect(at(2).tier).toBe("改良型・10台分");
+    expect(at(3).tier).toBe("上位型・100台分");
+    expect(at(2).count).toBe("この層に 113台");
+    const each = powerUse("smelter");
+    expect(texts(at(2))).toContain(
+      t("info.power.use", {
+        total: formatJa(each * (3 + 10 * 0.8 + 100 * 0.8 * 0.8)),
+        each: formatJa(each),
+      }),
+    );
+  });
+});

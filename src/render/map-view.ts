@@ -1,3 +1,4 @@
+import type { Tier } from "../core/tier";
 import type { Stage } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import type { Rates } from "../core/rates";
@@ -10,6 +11,8 @@ export interface MachineHover {
   id: number;
   type: string;
   layer: string;
+  /** まとめた機械のティア（2 = 改良型、3 = 上位型。ふつうの機械は 1）。 */
+  tier: Tier;
   stage: Stage;
   screen: { x: number; y: number };
 }

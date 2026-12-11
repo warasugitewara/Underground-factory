@@ -2,7 +2,15 @@
 import type { Content, EffectTarget, MachineDef, Stage } from "../content";
 import type { NodeStage } from "./graph";
 import { countOf, stageCountAt } from "./machine-index";
-import { computeRates, ratesAfterBuying, ratesFor, type LayerLine, type Rates } from "./rates";
+import {
+  computeRates,
+  ratesAfterBuying,
+  ratesFor,
+  type ExtraMachines,
+  type LayerLine,
+  type Rates,
+} from "./rates";
+import type { MergeTier } from "./tier";
 import type { GameState } from "./types";
 
 /** 買ってもお金が増えない（減る）わけ。 */
@@ -136,6 +144,29 @@ function stageReason(
   }
 }
 
+/** extra の機械を足した（まとめた）ときの増え方と、増えないわけ。 */
+function extraGain(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  extra: ExtraMachines,
+  base: Rates,
+): PurchaseGain {
+  const after = ratesAfterBuying(s, c, extra);
+  const d = diff(base, after);
+  let reason: GainReason | null = null;
+  if (d.money <= 0) {
+    if (def.powerUse > 0 && after.powerEfficiency < 1) {
+      reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
+    } else {
+      reason = stageReason(def.stage, base, after, [
+        after.lines.find((l) => l.layer === extra.layer),
+      ]);
+    }
+  }
+  return { ...d, reason };
+}
+
 /**
  * def を置き場 layer に n 台買ったら、いまより何が増えるか。本当に買ってから computeRates したのと
  * 同じ値（機械の台数の索引に n 台足した写しで計算する）。状態が変わるまで同じ結果を使い回す。
@@ -147,19 +178,26 @@ export function machineGain(
   layer: string,
   n: number,
 ): PurchaseGain {
-  return cached(s, c, `m\u0000${def.id}\u0000${layer}\u0000${n}`, (base) => {
-    const after = ratesAfterBuying(s, c, { type: def.id, layer, n });
-    const d = diff(base, after);
-    let reason: GainReason | null = null;
-    if (d.money <= 0) {
-      if (def.powerUse > 0 && after.powerEfficiency < 1) {
-        reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
-      } else {
-        reason = stageReason(def.stage, base, after, [after.lines.find((l) => l.layer === layer)]);
-      }
-    }
-    return { ...d, reason };
-  });
+  return cached(s, c, `m\u0000${def.id}\u0000${layer}\u0000${n}`, (base) =>
+    extraGain(s, c, def, { type: def.id, layer, n }, base),
+  );
+}
+
+/**
+ * 置き場 layer の def の機械を tier に count 組まとめたら、いまより何が増えるか（まとめた機械は生産が増え、
+ * 電力が減る）。本当にまとめてから computeRates したのと同じ値。状態が変わるまで同じ結果を使い回す。
+ */
+export function mergeGain(
+  s: GameState,
+  c: Content,
+  def: MachineDef,
+  layer: string,
+  tier: MergeTier,
+  count: number,
+): PurchaseGain {
+  return cached(s, c, `g\u0000${def.id}\u0000${layer}\u0000${tier}\u0000${count}`, (base) =>
+    extraGain(s, c, def, { type: def.id, layer, n: 0, merge: { tier, count } }, base),
+  );
 }
 
 /** 効果の対象の工程（"global" は全体、null はレートに効かないもの）。 */

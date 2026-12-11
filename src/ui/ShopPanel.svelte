@@ -2,6 +2,7 @@
   import { t } from "../content";
   import SaveStatus from "./SaveStatus.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
+  import type { MergeRow } from "./shop-rows";
   import {
     bottleneckText,
     focusDialog,
@@ -35,6 +36,10 @@
   function buyMachine(row: ShopRow) {
     const where = row.placement === "layer" || !row.placement ? layer : row.placement;
     hud.act((g) => g.buyMachines(row.id, where, row.buyCount ?? 1));
+  }
+  function mergeMachines(row: ShopRow, mg: MergeRow) {
+    const where = row.placement === "layer" || !row.placement ? layer : row.placement;
+    hud.act((g) => g.mergeMachines(row.id, where, mg.tier, mg.count));
   }
   function relocate() {
     confirming = false;
@@ -93,6 +98,31 @@
         >
       {/if}
     </div>
+    {#if row.merges && !away}
+      <!-- 同じ種類の機械が10台以上：改良型・上位型にまとめる（台数分はそのまま、生産が増えて電力が減る） -->
+      {#each row.merges as mg (mg.tier)}
+        {@const wait = !mg.affordable ? mg.wait : undefined}
+        <div class="hud-row hud-merge" data-merge="{row.id}:{mg.tier}">
+          <div class="info">
+            <div class="label">{mg.label}</div>
+            {#if mg.effect}
+              <div class="effect {mg.effect.tone}" data-effect>{mg.effect.text}</div>
+            {/if}
+          </div>
+          <button
+            class="price"
+            disabled={!mg.affordable}
+            aria-label={mg.ariaLabel}
+            aria-describedby={wait ? `hud-wait-${row.id}-t${mg.tier}` : undefined}
+            onclick={() => mergeMachines(row, mg)}
+            >{#if mg.amountText}<span class="n">{mg.amountText}</span>{/if}{mg.costText}{#if wait}<span
+                class="wait"
+                id="hud-wait-{row.id}-t{mg.tier}">{wait}</span
+              >{/if}</button
+          >
+        </div>
+      {/each}
+    {/if}
   {/each}
 {/snippet}
 

@@ -3,6 +3,7 @@ import { mount } from "svelte";
 import { CONTENT } from "../content";
 import { Game } from "../core/game";
 import { newGame } from "../core/state";
+import { tierOf } from "../core/tier";
 import type { Camera } from "../render/camera";
 import type { MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
@@ -59,7 +60,14 @@ const map: MapView = {
   onMachineHover: (cb) => {
     const m = s.machines.find((x) => x.type === "drill");
     if (params.has("info") && m) {
-      cb({ id: m.id, type: m.type, layer: m.layer, stage: "mine", screen: { x: 420, y: 360 } });
+      cb({
+        id: m.id,
+        type: m.type,
+        layer: m.layer,
+        tier: tierOf(m),
+        stage: "mine",
+        screen: { x: 420, y: 360 },
+      });
     }
     return () => {};
   },

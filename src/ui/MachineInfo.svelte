@@ -46,6 +46,9 @@
   >
     <div class="head">
       <b class="name">{info.name}</b>
+      {#if info.tier}
+        <span class="tier" data-tier>{info.tier}</span>
+      {/if}
       <span class="place">{info.place}</span>
     </div>
     <p class="desc">{info.desc}</p>
