@@ -34,6 +34,8 @@ const REQUIRED: Record<string, number> = {
   "blast-furnace-small": 2,
   "ore-small": 1,
   "ingot-small": 1,
+  "tier-2": 1,
+  "tier-3": 1,
 };
 
 describe("art", () => {

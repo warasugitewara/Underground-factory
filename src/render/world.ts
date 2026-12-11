@@ -202,7 +202,9 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
 
   const fixed = new Map<number, Rect>();
   const groups = new Map<string, PlacedGroup>();
-  const sorted = [...s.machines].sort((a, b) => a.id - b.id);
+  // 置き場×工程の中では slot の順（ふつうは買った順＝ id の順。まとめた機械は組のいちばん小さい
+  // slot を持つので、まとめた10台のあった最初の場所に描かれる）
+  const sorted = [...s.machines].sort((a, b) => a.slot - b.slot || a.id - b.id);
   for (const m of sorted) {
     const def = defs.get(m.type);
     if (!def) continue;
