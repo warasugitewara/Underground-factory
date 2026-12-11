@@ -360,6 +360,31 @@ describe("autosaver and a save from a newer build (step A guard)", () => {
     expect(statuses.at(-1)).toEqual({ kind: "otherTab", newer: true });
   });
 
+  it("a 'saved' message from a newer page shows the newer-version message", () => {
+    const { a, m, channel, statuses } = setup();
+    a.saveNow();
+    m.set("ugf.save.main", newer(5_000));
+    channel.onmessage!({ data: { type: "saved", tabId: "new-page", savedAt: 5_000 } });
+    expect(statuses.at(-1)).toEqual({ kind: "otherTab", newer: true });
+  });
+
+  it("a newer-version prev or before-reset slot also stops this tab's writing, with that message", () => {
+    for (const key of ["ugf.save.prev", "ugf.save.beforeReset"]) {
+      const { a, m, put, statuses } = setup();
+      a.saveNow();
+      const text = newer(5_000);
+      m.set(key, text);
+      const main = m.get("ugf.save.main");
+      put.mockClear();
+      a.saveNow();
+      expect(a.snapshotNow()).toBe(false);
+      expect(statuses.at(-1)).toEqual({ kind: "otherTab", newer: true });
+      expect(m.get("ugf.save.main")).toBe(main);
+      expect(m.get(key)).toBe(text);
+      expect(put).not.toHaveBeenCalled();
+    }
+  });
+
   it("another tab of the same version is still just 「別のタブ」", () => {
     const { a, m, statuses } = setup();
     a.saveNow();

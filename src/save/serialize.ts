@@ -174,13 +174,28 @@ function isGameState(x: unknown): x is GameState {
  * そうなら読めなくても壊れてはいないので、このページは何も書かずに再読み込みをお願いする。
  */
 export function isNewerVersion(text: string | null): boolean {
-  if (text === null) return false;
+  const v = envelopeVersion(text);
+  return v !== null && Number.isInteger(v) && v > NEWEST_READABLE_VERSION;
+}
+
+/**
+ * encode が書く封筒の頭（{"app":"underground-factory","v":N,…）。data より前にあるので、
+ * 大きなセーブでも全体を JSON.parse せずに版が分かる。
+ */
+const ENVELOPE_HEAD = /^\{"app":"underground-factory","v":(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)[,}]/;
+
+/** このゲームの封筒の版 v（数でなければ・このゲームの封筒でなければ null）。 */
+function envelopeVersion(text: string | null): number | null {
+  if (text === null) return null;
+  const head = ENVELOPE_HEAD.exec(text.slice(0, 64));
+  if (head) return Number(head[1]);
+  // 欄の順が違う封筒（手で直したファイルなど）は、全体を読んで同じ決まりで見る
   try {
     const env: unknown = JSON.parse(text);
-    if (!isObj(env) || env.app !== "underground-factory") return false;
-    return isNum(env.v) && Number.isInteger(env.v) && env.v > NEWEST_READABLE_VERSION;
+    if (!isObj(env) || env.app !== "underground-factory" || !isNum(env.v)) return null;
+    return env.v;
   } catch {
-    return false;
+    return null;
   }
 }
 

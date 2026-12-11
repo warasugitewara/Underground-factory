@@ -326,6 +326,35 @@ describe("saves written by a newer build (step A guard)", () => {
     expect(kv.m.has(BEFORE_RESET_KEY)).toBe(false);
   });
 
+  it.each(["ugf.save.prev", BEFORE_RESET_KEY])(
+    "refuses to write anything while %s holds a newer-version save",
+    (key) => {
+      const kv = mem();
+      const st = new LocalSaveStore(kv);
+      st.save(encode(newGame(1), 1));
+      st.save(encode(newGame(1), 2));
+      const text = newerSave();
+      kv.set(key, text);
+      const before = new Map(kv.m);
+      expect(() => st.save(encode(newGame(1), 9))).toThrow();
+      expect(() => st.saveBeforeReset(encode(newGame(1), 9))).toThrow();
+      expect(kv.m).toEqual(before);
+      expect(kv.get(key)).toBe(text);
+    },
+  );
+
+  it("a snapshot put neither adds nor prunes while a snapshot is from a newer version", async () => {
+    const snaps = createIndexedDbSnapshots("t-newer-prune", 3);
+    await snaps.put(newerSave(1), 1);
+    await snaps.put(encode(newGame(1), 2), 2).catch(() => {});
+    await expect(snaps.put(encode(newGame(1), 3), 3)).rejects.toThrow();
+    expect((await snaps.list()).map((x) => x.at)).toEqual([1]);
+    // 新しい版のスナップショットが無ければ、いつもどおり足して間引く
+    const plain = createIndexedDbSnapshots("t-plain-prune", 2);
+    for (let i = 1; i <= 3; i++) await plain.put(encode(newGame(1), i), i);
+    expect((await plain.list()).map((x) => x.at)).toEqual([3, 2]);
+  });
+
   it("newerSaveExists also looks at the snapshots", async () => {
     const local = new LocalSaveStore(mem());
     const snaps = createIndexedDbSnapshots("t-newer");

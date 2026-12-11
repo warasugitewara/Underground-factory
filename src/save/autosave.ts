@@ -67,11 +67,12 @@ export function createAutosaver(o: {
   };
 
   /**
-   * 本体が、自分の知らないうちに別のタブ（か古い版）に書かれたか。新しい版のページが書いた本体
-   * （このページでは読めない版）なら、だれが書いたかによらず書かれたものとして、ここで譲る。
+   * 本体が、自分の知らないうちに別のタブ（か古い版）に書かれたか。新しい版のページが書いたセーブ
+   * （このページでは読めない版）が本体・一つ前・「はじめから」の前のどれかにあれば、だれが書いたかに
+   * よらず書かれたものとして、ここで譲る。
    */
   const foreignWrite = (): boolean => {
-    if (o.local.mainIsNewer()) {
+    if (o.local.hasNewerSave()) {
       block(true);
       return true;
     }
@@ -87,7 +88,8 @@ export function createAutosaver(o: {
       if (!d || d.type !== "saved" || typeof d.tabId !== "string" || typeof d.savedAt !== "number")
         return;
       if (d.tabId === o.tabId || d.savedAt <= lastSavedAt || blocked) return;
-      block();
+      // 新しい版のページが書いたなら、そう伝える（「別のタブ」ではなく再読み込みをお願いする）
+      block(o.local.hasNewerSave());
     };
   }
 

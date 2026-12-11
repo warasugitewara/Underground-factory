@@ -22,9 +22,8 @@ import { BALANCE_REV, type GameState } from "../core/types";
 import type { MachineHover, MapView } from "../render/map-view";
 import { layoutWorld, type Rect } from "../render/world";
 import type { SaveStatus } from "../save/autosave";
-import { exportFileName, importText, toShareText } from "../save/transfer";
+import { downloadSaveFile, importText, toShareText } from "../save/transfer";
 import { slotIsAhead } from "../save/storage";
-import { encode } from "../save/serialize";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { logFirstErrorPerStage } from "../loop";
@@ -863,20 +862,6 @@ export function createHud(
   getSaveStatus: () => SaveStatus | null,
 ): HudModel {
   return new Hud(game, map, saver, getSaveStatus);
-}
-
-/** 状態をセーブのファイル（.json）として保存させる（書き出し）。 */
-export function downloadSaveFile(state: GameState): void {
-  const now = Date.now();
-  const blob = new Blob([encode(state, now)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = exportFileName(now);
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 /** ダイアログを開いたら、下部の最初のボタン（やめる・コピー）へフォーカスを移す。 */

@@ -3,7 +3,8 @@
   import "./hud.css";
   import { t } from "../content";
   import type { GameState } from "../core/types";
-  import { downloadSaveFile, focusDialog } from "./hud.svelte";
+  import { downloadSaveFile } from "../save/transfer";
+  import { focusDialog } from "./hud.svelte";
 
   /** 書き出せる（この版で読める）前のセーブ。無ければ null。 */
   let { exportable }: { exportable: GameState | null } = $props();

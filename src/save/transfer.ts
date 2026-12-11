@@ -36,3 +36,17 @@ export function importText(text: string): DecodeResult {
     return { ok: false, reason: "parse" };
   }
 }
+
+/** 状態をセーブのファイル（.json）として保存させる（書き出し。ブラウザでだけ使う）。 */
+export function downloadSaveFile(state: GameState): void {
+  const now = Date.now();
+  const blob = new Blob([encode(state, now)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = exportFileName(now);
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}

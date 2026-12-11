@@ -66,8 +66,8 @@ export class LocalSaveStore {
    */
   save(text: string): void {
     if (!decode(text).ok) throw new Error("invalid save");
-    // 新しい版のページが書いた本体は、読めなくても消さない（このページは書かない）
-    if (this.mainIsNewer()) throw new Error("newer save");
+    // 新しい版のページが書いたセーブがどこかにあれば、読めなくても消さない（このページは書かない）
+    if (this.hasNewerSave()) throw new Error("newer save");
     // 読める main だけを prev に退避する（壊れた main で良い prev を潰さない）
     const cur = readValid(this.kv, MAIN_SAVE_KEY);
     if (cur) {
@@ -97,18 +97,13 @@ export class LocalSaveStore {
   /** 「はじめから」の直前の工場を書く。読めない文字列は書かずに例外（失敗も例外）。 */
   saveBeforeReset(text: string): void {
     if (!decode(text).ok) throw new Error("invalid save");
-    if (this.mainIsNewer()) throw new Error("newer save");
+    if (this.hasNewerSave()) throw new Error("newer save");
     this.kv.set(BEFORE_RESET_KEY, text);
   }
 
   /** 「はじめから」の直前の工場（無い・読めなければ null）。 */
   beforeReset(): Valid | null {
     return readValid(this.kv, BEFORE_RESET_KEY);
-  }
-
-  /** 本体が、新しい版のページの書いたセーブか（このページでは読めない版）。 */
-  mainIsNewer(): boolean {
-    return this.isNewer(MAIN_SAVE_KEY);
   }
 
   /** 本体・一つ前の版・「はじめから」の前の工場のどれかが、新しい版のページの書いたセーブか。 */
@@ -176,6 +171,12 @@ export function createIndexedDbSnapshots(dbName = "ugf", keep = 10): SnapshotSto
       const db = await open();
       const tx = db.transaction(STORE, "readwrite");
       const os = tx.objectStore(STORE);
+      // 新しい版のページが書いたスナップショットがあれば、足しも間引きもしない（消さないため）
+      const recs = (await req(os.getAll())) as Array<{ text: string }>;
+      if (recs.some((r) => isNewerVersion(r.text))) {
+        tx.abort();
+        throw new Error("newer save");
+      }
       os.put({ at, text });
       const keys = (await req(os.getAllKeys())) as number[];
       keys.sort((a, b) => b - a);
