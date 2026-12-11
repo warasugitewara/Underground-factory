@@ -2,6 +2,7 @@ import { BALANCE } from "../content/balance";
 import type { Stage } from "../content/types";
 import { SPECIAL_STAGES } from "../core/combo";
 import { guideFromSave } from "../core/guide";
+import { tierOf } from "../core/tier";
 import { BALANCE_REV, SAVE_VERSION, type ActiveSpecial, type GameState } from "../core/types";
 import { packMachines, unpackMachines } from "./compact";
 import { migrate } from "./migrations";
@@ -15,12 +16,19 @@ import { migrate } from "./migrations";
  * 版2と短い形を同じ版にしなかったのは、版2を「版1と同じ形」として読む古いページ（42d266d まで）や
  * 公開しなかった版が、短い形を読めない形として扱って新しいゲームを始めないように：版3なら、
  * 新しい版を守る仕組み（isNewerVersion）のあるページは書かずに再読み込みをお願いする。
+ * - 4：短い形で、まとめた機械（改良型・上位型）がある（TIERED_COMPACT_VERSION。Ruling AP）。形は版3と同じで、
+ *   ティアのある行（compact.ts）を含みうる。ティアを知らない版3のページはその行を「形がおかしい」として
+ *   新しいゲームを始めてしまうので、版を分けて、新しい版を守る仕組みのあるページには「新しすぎる」と
+ *   分かるようにした。まとめた機械の無い短い形は版3のまま。ふつうの形（版1）は tier 欄をそのまま持つ
+ *   （古いページも機械をそのまま通す）。
  */
 export const COMPACT_VERSION = 3;
+/** 短い形で、まとめた機械があるときの版（Ruling AP）。 */
+export const TIERED_COMPACT_VERSION = 4;
 /** 読める版の上限。 */
-export const NEWEST_READABLE_VERSION = COMPACT_VERSION;
+export const NEWEST_READABLE_VERSION = TIERED_COMPACT_VERSION;
 /**
- * 短い形（版3）で書くか。この版では書かない（読めるだけ）：新しい版を守る仕組みの入ったページが
+ * 短い形（版3・4）で書くか。この版では書かない（読めるだけ）：新しい版を守る仕組みの入ったページが
  * しばらく公開されてから切り替える。
  */
 export const WRITE_COMPACT = false;
@@ -64,7 +72,11 @@ export function encode(
   } else data = JSON.stringify(s);
   const env: Envelope = {
     app: "underground-factory",
-    v: compact ? COMPACT_VERSION : SAVE_VERSION,
+    v: compact
+      ? s.machines.some((m) => tierOf(m) > 1)
+        ? TIERED_COMPACT_VERSION
+        : COMPACT_VERSION
+      : SAVE_VERSION,
     savedAt,
     sum: checksum(data),
     data,
@@ -254,7 +266,7 @@ export function decode(text: string): DecodeResult {
   } catch {
     return fail("parse");
   }
-  // 短い形（版3）：機械のまとめを展開する。版1・2の封筒では展開しない（その形には無いもの）
+  // 短い形（版3・4）：機械のまとめを展開する。版1・2の封筒では展開しない（その形には無いもの）
   if (env.v >= COMPACT_VERSION && isObj(raw) && raw.machineGroups !== undefined) {
     if (raw.machines !== undefined) return fail("shape");
     const machines = unpackMachines(raw.machineGroups);

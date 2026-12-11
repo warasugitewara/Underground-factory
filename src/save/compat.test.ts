@@ -10,7 +10,21 @@ import { decode as decodeV1 } from "./__fixtures__/v1-decoder";
 import v1Save from "./__fixtures__/v1-save.json";
 import { mergeMachines } from "../core/actions";
 import { packMachines, unpackMachines } from "./compact";
-import { checksum, COMPACT_VERSION, decode, encode } from "./serialize";
+import {
+  decode as decodeEb07498,
+  isNewerVersion as isNewerEb07498,
+} from "./__fixtures__/eb07498-serialize";
+import { LocalSaveStore as LocalSaveStoreEb07498 } from "./__fixtures__/eb07498-storage";
+import {
+  checksum,
+  COMPACT_VERSION,
+  decode,
+  encode,
+  isNewerVersion,
+  NEWEST_READABLE_VERSION,
+  TIERED_COMPACT_VERSION,
+} from "./serialize";
+import { LocalSaveStore, MAIN_SAVE_KEY } from "./storage";
 
 /** 遊んだあとの、いまの版の状態（新しい欄も埋まっている）。 */
 function played() {
@@ -418,7 +432,7 @@ describe("machine tiers in saves (no version bump, optional tier field)", () => 
       tab: "tab",
     });
     const compact = encode(s, 5_000, "tab", { compact: true });
-    expect(JSON.parse(compact).v).toBe(COMPACT_VERSION);
+    expect(JSON.parse(compact).v).toBe(TIERED_COMPACT_VERSION);
     expect(JSON.parse(JSON.parse(compact).data).machineGroups).toBeDefined();
     expect(decode(compact)).toEqual({ ok: true, state: s, savedAt: 5_000, tab: "tab" });
   });
@@ -457,5 +471,72 @@ describe("machine tiers in saves (no version bump, optional tier field)", () => 
     const back = unpackMachines(groups)!;
     expect(back.filter((m) => m.tier === 3)).toHaveLength(0);
     expect(back).toHaveLength(s.machines.length);
+  });
+});
+
+describe("Ruling AP: a compact save with tiered machines is envelope version 4", () => {
+  function tiered() {
+    const s = played();
+    s.money = 1e30;
+    const g = new Game({ content: CONTENT, state: s, rng: seededRng(4) });
+    g.buyMachines("belt", "topsoil", 12);
+    expect(g.mergeMachines("belt", "topsoil", 2, 1)).toBe(1);
+    return s;
+  }
+  const mem = () => {
+    const m = new Map<string, string>();
+    return {
+      m,
+      get: (k: string) => m.get(k) ?? null,
+      set: (k: string, v: string) => void m.set(k, v),
+    };
+  };
+
+  it("writes 4 for compact with tiers, 3 for compact without, 1 for plain (tiers kept in the field)", () => {
+    expect(COMPACT_VERSION).toBe(3);
+    expect(TIERED_COMPACT_VERSION).toBe(4);
+    expect(NEWEST_READABLE_VERSION).toBe(4);
+    const s = tiered();
+    const v4 = encode(s, 9, "t", { compact: true });
+    expect(JSON.parse(v4).v).toBe(4);
+    expect(JSON.parse(JSON.parse(v4).data).machineGroups).toBeDefined();
+    expect(decode(v4)).toEqual({ ok: true, state: s, savedAt: 9, tab: "t" });
+    const plainState = played();
+    const v3 = encode(plainState, 9, "t", { compact: true });
+    expect(JSON.parse(v3).v).toBe(3);
+    expect(decode(v3)).toEqual({ ok: true, state: plainState, savedAt: 9, tab: "t" });
+    const v1 = encode(s, 9, "t");
+    expect(JSON.parse(v1).v).toBe(1);
+    expect(
+      JSON.parse(JSON.parse(v1).data).machines.some((m: { tier?: number }) => m.tier === 2),
+    ).toBe(true);
+  });
+
+  it("this build reads 4 and does not see it as newer; it still guards against 5", () => {
+    const v4 = encode(tiered(), 9, "t", { compact: true });
+    expect(isNewerVersion(v4)).toBe(false);
+    const kv = mem();
+    kv.set(MAIN_SAVE_KEY, v4);
+    const st = new LocalSaveStore(kv);
+    expect(st.hasNewerSave()).toBe(false);
+    expect(st.load()?.machines.some((m) => m.tier === 2)).toBe(true);
+    const v5 = JSON.stringify({ ...JSON.parse(v4), v: 5 });
+    expect(isNewerVersion(v5)).toBe(true);
+  });
+
+  it("a build whose newest readable is 3 (eb07498, with the guard) sees 4 as newer and writes nothing", () => {
+    const v4 = encode(tiered(), 9, "t", { compact: true });
+    expect(isNewerEb07498(v4)).toBe(true);
+    expect(decodeEb07498(v4)).toEqual({ ok: false, reason: "version" });
+    const kv = mem();
+    kv.set(MAIN_SAVE_KEY, v4);
+    const st = new LocalSaveStoreEb07498(kv);
+    expect(st.hasNewerSave()).toBe(true);
+    expect(() => st.save(encode(newGame(1), 10))).toThrow();
+    expect(kv.get(MAIN_SAVE_KEY)).toBe(v4);
+    // 版3（まとめた機械の無い短い形）は、その版もいままでどおり読む
+    const v3 = encode(played(), 9, "t", { compact: true });
+    expect(isNewerEb07498(v3)).toBe(false);
+    expect(decodeEb07498(v3).ok).toBe(true);
   });
 });
