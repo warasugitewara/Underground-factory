@@ -209,6 +209,62 @@ test("a row's 「買うと +X/秒」 is what buying it adds to the income; unaff
   expect(after - before).toBeLessThanOrEqual(gain * 1.05);
 });
 
+test("twelve belts in a layer can be merged: fewer machines drawn, the card says 改良型", async ({
+  page,
+}) => {
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.money = 1e7;
+    // 運搬が詰まっている：ドリル 40/秒、ベルト 36/秒、出荷 60/秒
+    buyMachines(s, CONTENT, "drill", "topsoil", 40);
+    buyMachines(s, CONTENT, "belt", "topsoil", 12);
+    buyMachines(s, CONTENT, "ship-depot", "surface", 10);
+    s.money = 1e7;
+    checkAchievements(s, CONTENT);
+  });
+  const row = page.locator('.hud-row[data-machine="belt"]');
+  await expect(row).toContainText("ベルトコンベア×12");
+  const merge = page.getByRole("button", {
+    name: /^ベルトコンベアを改良型にまとめる（10台→1台）（1回・.* G）$/,
+  });
+  await expect(merge).toBeEnabled();
+  await expect(page.locator('[data-merge="belt:2"]')).toContainText("改良型にまとめる（10台→1台）");
+  await expect(page.locator('[data-merge="belt:2"] [data-effect]')).toHaveText(
+    /^まとめると \+[\d.,]+\/秒$/,
+  );
+  const drawn = () => page.evaluate(() => window.__ugf!.layout().slots.size);
+  const before = await drawn();
+  await merge.click();
+  await expect.poll(drawn).toBe(before - 9);
+  // 台数分はそのまま、10台以上のティア1がもう無いのでボタンは消える
+  await expect(row).toContainText("ベルトコンベア×12");
+  await expect(page.locator('[data-merge="belt:2"]')).toHaveCount(0);
+  const tiers = await page.evaluate(() =>
+    window.__ugf!.game.state.machines.filter((m) => m.type === "belt").map((m) => m.tier ?? 1),
+  );
+  expect(tiers.sort((a, b) => a - b)).toEqual([1, 1, 2]);
+
+  // まとめた機械にカーソルを合わせると、説明に「改良型・10台分」
+  await page.evaluate(() => {
+    const u = window.__ugf!;
+    const m = u.game.state.machines.find((x) => x.tier === 2)!;
+    const r = u.layout().slots.get(m.id)!;
+    u.map.jumpToDepth(((r.y + r.h / 2 - 192) / 384) * 50);
+  });
+  const p = await page.evaluate(() => {
+    const u = window.__ugf!;
+    const m = u.game.state.machines.find((x) => x.tier === 2)!;
+    const r = u.layout().slots.get(m.id)!;
+    return u.toScreen({ x: r.x + r.w / 2, y: r.y + r.h / 2 + 8 });
+  });
+  await page.mouse.move(p.x, p.y);
+  const card = page.getByTestId("machine-info");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("ベルトコンベア");
+  await expect(card).toContainText("改良型・10台分");
+  await expect(card).toContainText("この層に 12台");
+});
+
 test("a new game starts at ×1 even if ×100 was chosen before", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("ugf.ui.buyAmount", "100"));
   await page.goto("/");
