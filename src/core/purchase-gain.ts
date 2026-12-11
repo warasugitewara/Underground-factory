@@ -81,7 +81,7 @@ function lineReason(stage: Stage, line: LayerLine | undefined): GainReason | nul
   return null;
 }
 
-/** 工程 stage を増やしても増えないわけ。layer はライン（層の工程）のときの層。 */
+/** 工程 stage を増やしても増えないわけ。lines は見る層のライン（採掘・運搬・精錬のときだけ使う）。 */
 function stageReason(
   stage: Stage,
   base: Rates,
