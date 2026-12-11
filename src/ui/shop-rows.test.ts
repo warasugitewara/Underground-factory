@@ -157,13 +157,13 @@ describe("machineRow: what buying adds", () => {
     const s = game(0, 0);
     s.cat.mood = 0;
     const row = machineRow(s, c, def("digger"), "topsoil", 1);
-    expect(row.effect).toEqual({ text: "深さ +0.005m/秒（お金は増えない）", tone: "info" });
+    expect(row.effect).toEqual({ text: "深さ +0.005m/秒", tone: "info" });
     const ten = machineRow(s, c, def("digger"), "topsoil", 10);
-    expect(ten.effect?.text).toBe("深さ +0.05m/秒（お金は増えない）");
+    expect(ten.effect?.text).toBe("深さ +0.05m/秒");
     // 硬い層でも 0 にしない（上から2桁）
     s.depth = 3_000;
     expect(machineRow(s, c, def("digger"), "topsoil", 1).effect?.text).toMatch(
-      /^深さ \+0\.0+[1-9]\d?m\/秒（お金は増えない）$/,
+      /^深さ \+0\.0+[1-9]\d?m\/秒$/,
     );
   });
 
@@ -252,7 +252,7 @@ describe("gainEffect: one-off upgrades", () => {
     expect(gainEffect({ ...g, money: 1234 })).toEqual({ text: "買うと +1,234/秒", tone: "up" });
     expect(gainEffect({ ...g, click: 2 })).toEqual({ text: "クリック1回 +2.00 G", tone: "up" });
     expect(gainEffect({ ...g, meters: 0.5, reason: { kind: "dig" } })).toEqual({
-      text: "深さ +0.50m/秒（お金は増えない）",
+      text: "深さ +0.50m/秒",
       tone: "info",
     });
     expect(gainEffect({ ...g, reason: { kind: "powerSpare" } })).toEqual({

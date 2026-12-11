@@ -349,7 +349,7 @@ export const ja: Record<string, string> = {
   "ui.gain.money": "買うと +{rate}/秒",
   "ui.gain.loss": "買うと −{rate}/秒",
   "ui.gain.lossWhy": "買うと −{rate}/秒（{why}）",
-  "ui.gain.dig": "深さ +{m}m/秒（お金は増えない）",
+  "ui.gain.dig": "深さ +{m}m/秒",
   "ui.gain.power": "電力 +{n}",
   "ui.gain.powerMoney": "電力 +{n}・買うと +{rate}/秒",
   "ui.gain.click": "クリック1回 +{n} G",
