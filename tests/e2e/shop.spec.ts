@@ -159,7 +159,7 @@ test("a row's 「買うと +X/秒」 is what buying it adds to the income; unaff
   expect(gain).toBeGreaterThan(0);
   // ベルトはまだ要らない：わけを出す。まだ買えないので「あと◯秒」
   const belt = page.locator('.hud-row[data-machine="belt"]');
-  await expect(belt.locator("[data-effect]")).toHaveText("今は採掘がボトルネック");
+  await expect(belt.locator("[data-effect]")).toHaveText("いまは採掘がボトルネック");
   await expect(belt.getByRole("button", { name: /^ベルトコンベアを.*で買う$/ })).toBeDisabled();
   await expect(belt.locator(".price .wait")).toHaveText(/^あと\d+秒$/);
 

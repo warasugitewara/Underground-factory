@@ -305,7 +305,7 @@ export function buildView(
         .filter((u) => !s.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
         .sort((a, b) => a.cost - b.cost)
         .map((u) => {
-          const effect = gainEffect(upgradeGain(s, c, u.id));
+          const effect = gainEffect(upgradeGain(s, c, u.id), c);
           const wait = waitText(u.cost, s.money, r.moneyPerSec);
           return {
             id: u.id,

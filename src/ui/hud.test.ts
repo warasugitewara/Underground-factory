@@ -187,7 +187,7 @@ describe("buildView", () => {
     expect(drill.effect).toEqual({ text: "買うと +1.00/秒", tone: "up" });
     expect(drill.wait).toBe("あと1分"); // 100 G まで 60 G、1 G/秒
     const belt = v.upgrades.find((u) => u.id === "belt-1")!;
-    expect(belt.effect).toEqual({ text: "今は採掘がボトルネック", tone: "flat" });
+    expect(belt.effect).toEqual({ text: "いまは採掘がボトルネック", tone: "flat" });
     // 買える行には「あと」は無い
     g.state.money = 1e9;
     expect(buildView(g, null, 1, "effects").upgrades.every((u) => u.wait === undefined)).toBe(true);
