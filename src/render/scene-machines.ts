@@ -3,6 +3,7 @@ import { Container, Graphics, Sprite, type Text } from "pixi.js";
 import { slotSpriteName } from "../art/registry";
 import { t } from "../content/strings";
 import type { Content, MachineDef } from "../content/types";
+import { animKey, type LiveView } from "../core/live";
 import { tierOf } from "../core/tier";
 import type { GameState } from "../core/types";
 import { intersects, PX } from "./scene-logic";
@@ -15,8 +16,17 @@ interface Entry {
   name: string;
   rect: Rect;
   phase: number;
+  /** その機械のアニメの時計（秒。cell.rate の速さで進む）。 */
+  clock: number;
+  /** 同じ種類・同じ置き場の機械で共有する、いまの動く速さ。 */
+  cell: Cell;
   /** まとめた機械（改良型・上位型）の印。 */
   badge: Sprite | null;
+}
+
+/** 種類×置き場の、いまの動く速さ（live.anim。レートが変わったときだけ書き換える）。 */
+interface Cell {
+  rate: number;
 }
 
 export class Machines {
@@ -30,6 +40,8 @@ export class Machines {
   /** 説明を出している機械の枠。 */
   private focusFrame = new Graphics();
   private focusId: number | null = null;
+  private cells = new Map<string, Cell>();
+  private live: LiveView | null = null;
 
   constructor(
     c: Content,
@@ -39,12 +51,27 @@ export class Machines {
     this.labels.addChild(this.badges, this.focusFrame);
   }
 
+  /** いまの動く速さ（同じ live なら何もしない）。機械が増えたら、その種類の速さも入る。 */
+  setLive(live: LiveView): void {
+    if (live === this.live) return;
+    this.live = live;
+    for (const [k, cell] of this.cells) cell.rate = live.anim.get(k) ?? 1;
+  }
+
+  private cellOf(layer: string, type: string): Cell {
+    const k = animKey(layer, type);
+    let cell = this.cells.get(k);
+    if (!cell) this.cells.set(k, (cell = { rate: this.live?.anim.get(k) ?? 1 }));
+    return cell;
+  }
+
   /** 説明を出している機械（null で枠を消す）。 */
   setFocus(id: number | null): void {
     this.focusId = id;
   }
 
-  update(s: GameState, layout: WorldLayout, view: Rect, time: number): void {
+  /** dt：前のフレームからの秒。機械のコマは、その機械の工程のいまの速さで進む。 */
+  update(s: GameState, layout: WorldLayout, view: Rect, dt: number): void {
     const seen = new Set<number>();
     for (const m of s.machines) {
       const rect = layout.slots.get(m.id);
@@ -65,7 +92,8 @@ export class Machines {
           badge.scale.set(PX);
           this.badges.addChild(badge);
         }
-        e = { sprite, name, rect, phase: (m.id * 0.37) % 1, badge };
+        const phase = (m.id * 0.37) % 1;
+        e = { sprite, name, rect, phase, clock: 0, cell: this.cellOf(m.layer, m.type), badge };
         this.entries.set(m.id, e);
         this.view.addChild(sprite);
       }
@@ -76,8 +104,9 @@ export class Machines {
         Math.round(rect.x + (rect.w - sp.width) / 2),
         Math.round(rect.y + rect.h - sp.height),
       );
+      e.clock += dt * e.cell.rate;
       sp.visible = intersects(rect, view);
-      if (sp.visible) sp.texture = this.tex.at(name, time + e.phase);
+      if (sp.visible) sp.texture = this.tex.at(name, e.clock + e.phase);
       if (e.badge) {
         // 機械の右上の角に少し掛けて重ねる（スロットの中に収まる）
         e.badge.position.set(sp.x + sp.width - e.badge.width + 2 * PX, sp.y - PX);

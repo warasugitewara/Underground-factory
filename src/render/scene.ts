@@ -6,6 +6,7 @@ import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import { formatJa } from "../core/numbers";
+import { liveFor } from "../core/live";
 import type { LayerLine, Rates } from "../core/rates";
 import type { GameState } from "../core/types";
 import {
@@ -30,7 +31,7 @@ import {
   type MapView,
 } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
-import { Flow } from "./scene-flow";
+import { BeltClock, Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
 import { contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
@@ -85,6 +86,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const terrain = new Terrain(c, tex);
   const machines = new Machines(c, tex);
   const flow = new Flow(tex);
+  const belts = new BeltClock();
   const fever = new FeverSpotView(tex);
   const cat = new CatView(tex);
   const fx = new Fx();
@@ -93,6 +95,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   world.addChild(
     terrain.back,
     terrain.dug,
+    terrain.live,
     terrain.belts,
     // 最前線より下の暗がりは広間やベルトも覆う。機械とその品物はその上（買った機械は見える）
     terrain.dark,
@@ -389,7 +392,18 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   let time = 0;
   let ratesAge = Infinity;
   let lines: LayerLine[] = [];
-  let lineMap = new Map<string, LayerLine>();
+  let rates: Rates | null = null;
+  let ratesOf: GameState | null = null;
+  let liveLayout: WorldLayout | null = null;
+  // 通しテスト用：地図の数字を出しているか・いちばん上の層の採掘の行（canvas の中は DOM から見えない）
+  let numbersAttr: string | null | undefined;
+  const updateNumbersAttr = () => {
+    const text = terrain.firstMineText();
+    if (text === numbersAttr) return;
+    numbersAttr = text;
+    if (text) canvas.dataset.liveMine = text;
+    else delete canvas.dataset.liveMine;
+  };
   const frame = (ticker: Ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000);
     time += dt;
@@ -401,14 +415,31 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     if (ratesAge >= RATES_EVERY_S) {
       ratesAge = 0;
       const r: Rates = game.rates();
-      lines = r.lines;
-      lineMap = new Map(lines.map((l) => [l.layer, l]));
+      if (r !== rates || s !== ratesOf) {
+        // レートが変わったときだけ：いまの数字・機械の動く速さ・ベルトの速さ
+        rates = r;
+        ratesOf = s;
+        lines = r.lines;
+        const live = liveFor(s, c, r);
+        machines.setLive(live);
+        terrain.setLive(live);
+        belts.setRates(lines, r.powerEfficiency);
+      }
     }
+    belts.advance(dt);
 
     const vr = viewRect(cam, view, 32);
-    terrain.update(layout, lineMap, time, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
-    machines.update(s, layout, vr, time);
-    flow.update(layout, lines, vr, time);
+    terrain.update(layout, time, belts, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
+    // レートより先に機械が増えたとき（買った直後）も、その層のいまの数字を出し直す
+    if (rates && layout !== liveLayout) {
+      liveLayout = layout;
+      const live = liveFor(s, c, rates);
+      machines.setLive(live);
+      terrain.setLive(live);
+    }
+    machines.update(s, layout, vr, dt);
+    flow.update(layout, lines, vr, time, belts);
+    updateNumbersAttr();
     fever.update(s, layout, time);
     cat.update(s, time, dt);
     fx.update(dt, toScreen);
@@ -449,6 +480,10 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       if (px === insetRight) return;
       insetRight = px;
       refit();
+    },
+    setNumbers(show) {
+      terrain.setNumbers(show);
+      canvas.dataset.numbers = show ? "on" : "off";
     },
     onMachineHover(cb) {
       hoverListeners.add(cb);

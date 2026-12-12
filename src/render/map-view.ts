@@ -35,6 +35,8 @@ export interface MapView {
   viewHint(cover?: ScreenCover): FeverViewHint | null;
   /** 画面の右で HUD に隠れる幅（画面 px）。世界の右端をその手前まで動かせるようにする。 */
   setInsetRight(px: number): void;
+  /** 地図の「数値」（いまの速さ・倍率・稼ぎ）を出すか。機械とベルトの動く速さはいつも本当の流れ。 */
+  setNumbers(show: boolean): void;
   /** 機械の上にカーソルが来た／機械をタップした（null：離れた・ほかをタップ・マップを動かした）。 */
   onMachineHover(cb: (info: MachineHover | null) => void): () => void;
   destroy(): void;

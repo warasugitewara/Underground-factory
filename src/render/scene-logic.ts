@@ -40,7 +40,7 @@ export interface LayerGeometry {
   reach: BeltReach;
   /** 精錬が無い層：行きのベルトの端から帰りのベルトへ下りる折り返し（x は中心）。 */
   turn: { x: number; y0: number; y1: number } | null;
-  /** 警告マークを置く y（工程の見出しの行の中心） */
+  /** 警告マークを置く y（行きのベルトの、詰まった工程の手前に溜まる鉱石の山の上） */
   warnY: number;
 }
 
@@ -68,7 +68,7 @@ export function layerGeometry(top: number, reach: BeltReach = "smelt"): LayerGeo
     laneOut: { y: laneOutY, x0: SHAFT_X + 16, x1: short ? transport.x1 : smelt.x1 },
     reach,
     turn: short ? { x: transport.x1, y0: laneInY, y1: laneOutY } : null,
-    warnY: top + HEADER_Y,
+    warnY: laneInY - 44,
   };
 }
 
@@ -164,9 +164,10 @@ export function powerLiveText(p: PowerLive): { text: string; short: string | nul
 /** 層の名前の横の「+1.2万/秒（45%）」（稼いでいる層が 1 つなら割合を出さない）。 */
 export function layerEarnText(l: LayerLive): string {
   const money = formatJa(l.money);
-  return l.share === null
-    ? t("map.layer.earn.only", { money })
-    : t("map.layer.earn", { money, pct: Math.round(l.share * 100) });
+  if (l.share === null) return t("map.layer.earn.only", { money });
+  const pct = Math.round(l.share * 100);
+  // 稼いでいるのに 0% と出ないように
+  return t("map.layer.earn", { money, pct: pct === 0 && l.share > 0 ? "<1" : pct });
 }
 
 // ---- カメラとカリング ----

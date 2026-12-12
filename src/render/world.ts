@@ -1,5 +1,5 @@
 import type { Content, MachineDef, Stage } from "../content/types";
-import { machineIndex } from "../core/machine-index";
+import { machineIndex, type MachineIndex } from "../core/machine-index";
 import { unitsOf } from "../core/tier";
 import type { GameState, MachineInstance } from "../core/types";
 
@@ -65,7 +65,10 @@ const LINE_STAGES: ReadonlySet<Stage> = new Set(["mine", "transport", "smelt", "
 
 /** 置き場 layer のベルトの長さ（台数の索引から。機械を1台ずつなめない）。 */
 export function beltReach(s: GameState, c: Content, layer: string): BeltReach {
-  const idx = machineIndex(s);
+  return reachIn(machineIndex(s), c, layer);
+}
+
+function reachIn(idx: MachineIndex, c: Content, layer: string): BeltReach {
   let reach: BeltReach = "none";
   for (const d of c.machines) {
     if (!LINE_STAGES.has(d.stage) || !(idx.byType.get(d.id)?.get(layer) ?? 0)) continue;
@@ -296,6 +299,7 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
   const digFace: Rect = { x: SHAFT_X - FACE_W / 2, y: faceBottom - FACE_H, w: FACE_W, h: FACE_H };
   const digChamber: Rect = { x: digFace.x, y: digFace.y - CHAMBER_H, w: FACE_W, h: CHAMBER_H };
 
+  const idx = machineIndex(s);
   const layers = c.layers.map((l, i) => ({
     id: l.id,
     rect: {
@@ -305,7 +309,7 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
       h: i === c.layers.length - 1 ? lastH : LAYER_H,
     },
     unlocked: s.depth >= l.startDepth,
-    reach: beltReach(s, c, l.id),
+    reach: reachIn(idx, c, l.id),
   }));
 
   // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
