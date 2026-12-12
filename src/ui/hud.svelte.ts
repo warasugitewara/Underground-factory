@@ -161,7 +161,8 @@ export function clock(ms: number): string {
 export { formatCount };
 const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
 
-function lockText(u: Unlock | undefined, c: Content): string {
+/** 未解放の条件。もうそろっている設計図アップグレードは書かない（足りないものだけ）。 */
+function lockText(u: Unlock | undefined, s: GameState, c: Content): string {
   const parts: string[] = [];
   if (u?.depth) parts.push(t("ui.lock.depth", { depth: u.depth }));
   if (u?.machine) {
@@ -170,11 +171,12 @@ function lockText(u: Unlock | undefined, c: Content): string {
       t("ui.lock.machine", { name: def ? t(def.nameKey) : u.machine.id, count: u.machine.count }),
     );
   }
-  if (u?.blueprintUpgrade) {
+  if (u?.blueprintUpgrade && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
     const def = c.blueprintUpgrades.find((b) => b.id === u.blueprintUpgrade);
     parts.push(t("ui.lock.blueprint", { name: def ? t(def.nameKey) : u.blueprintUpgrade }));
   }
   if (u?.achievements !== undefined) parts.push(t("ui.lock.achievements", { n: u.achievements }));
+  if (u?.relocations !== undefined) parts.push(t("ui.lock.relocations", { n: u.relocations }));
   return t("ui.locked", { cond: parts.join(t("ui.lock.join")) });
 }
 
@@ -208,7 +210,7 @@ function lockedPreview<T extends { id: string; unlock?: Unlock }>(
     .filter((d) => !isUnlocked(d.unlock, s) && !secret(d.unlock, s))
     .sort((a, b) => previewOrder(a.unlock) - previewOrder(b.unlock))
     .slice(0, LOCKED_PREVIEW)
-    .map((d) => ({ id: d.id, text: lockText(d.unlock, c) }));
+    .map((d) => ({ id: d.id, text: lockText(d.unlock, s, c) }));
 }
 
 function targetKey(tg: EffectTarget): string {

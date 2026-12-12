@@ -490,6 +490,7 @@ export const ja: Record<string, string> = {
   "ui.lock.machine": "{name}{count}台",
   "ui.lock.blueprint": "「{name}」",
   "ui.lock.achievements": "実績{n}個",
+  "ui.lock.relocations": "移転{n}回",
   "ui.lock.join": "・",
   "ui.upgrades.owned": "買った効果：{n}個",
   "ui.upgrades.none": "いま買える効果はありません。",

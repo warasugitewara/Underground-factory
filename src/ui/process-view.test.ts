@@ -196,3 +196,43 @@ describe("ore processing: why a purchase adds nothing", () => {
     expect(effect(g, "bedrock", "crusher")).toEqual({ text: "処理は足りている", tone: "flat" });
   });
 });
+
+describe("ore processing: locked previews", () => {
+  it("after the lab, a producer waiting for its layer shows only the depth (the owned upgrade is not listed)", () => {
+    const g = game(
+      state((x) => {
+        x.depth = 450;
+        x.blueprints.upgrades = ["bp-ore-lab"];
+        // 台数で開く機械（高速ドリル・重掘削機）は開けておく：深さで待つものだけが「？？？」に並ぶ
+        for (const [type, layer] of [
+          ["drill", "topsoil"],
+          ["digger", "frontier"],
+        ] as const)
+          for (let i = 0; i < 5; i++)
+            x.machines.push({ id: x.nextMachineId++, type, layer, slot: i });
+      }),
+    );
+    const locked = buildView(g, "bedrock", 1, "machines").machinesLocked;
+    expect(locked.find((r) => r.id === "pump")?.text).toBe("？？？　深さ 500 m で解放");
+    for (const r of locked) expect(r.text).not.toContain("鉱石処理の研究");
+  });
+  it("a relocation condition is written out when it is shown", () => {
+    const c = {
+      ...CONTENT,
+      blueprintUpgrades: [
+        ...CONTENT.blueprintUpgrades,
+        {
+          id: "bp-test",
+          nameKey: "bp.bp-test.name",
+          descKey: "bp.bp-test.desc",
+          cost: 1,
+          unlock: { relocations: 2 },
+          effects: [],
+        },
+      ],
+    };
+    const g = new Game({ content: c, state: state(), rng: () => 0.5 });
+    const v = buildView(g, null, 1, "prestige");
+    expect(v.bpUpgradesLocked.find((r) => r.id === "bp-test")?.text).toBe("？？？　移転2回 で解放");
+  });
+});
