@@ -38,7 +38,7 @@ const slotRect = (g: Grid, idx: number): Rect => ({
   h: SLOT,
 });
 
-/** 深さと切り離す前の layoutWorld（42d266d）の機械の並べ方を写したもの。 */
+/** 深さと切り離す前の layoutWorld（42d266d）の機械の並べ方を写したもの（並びは上位から）。 */
 function oldMachineLayout(s: GameState): Pick<WorldLayout, "slots" | "overflow"> {
   const c = CONTENT;
   const frontierY = depthToY(s.depth, c);
@@ -68,7 +68,14 @@ function oldMachineLayout(s: GameState): Pick<WorldLayout, "slots" | "overflow">
   };
   const slots = new Map<number, Rect>();
   const groups = new Map<string, { layer: string; stage: string; grid: Grid; n: number }>();
-  for (const m of [...s.machines].sort((a, b) => a.id - b.id)) {
+  // 上位から（機械の種類の並びで後ろ・ティアの高い順）、そのあとは slot・id の順
+  const rank = new Map(c.machines.map((m, i) => [m.id, i]));
+  const rankOf = (m: GameState["machines"][number]) => rank.get(m.type) ?? -1;
+  const order = [...s.machines].sort(
+    (a, b) =>
+      rankOf(b) - rankOf(a) || (b.tier ?? 1) - (a.tier ?? 1) || a.slot - b.slot || a.id - b.id,
+  );
+  for (const m of order) {
     const def = defs.get(m.type);
     if (!def) continue;
     const grid = gridFor(m.layer, def);

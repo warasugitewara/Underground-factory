@@ -41,7 +41,12 @@ describe("world layout", () => {
   it("the overflow label counts units: a hidden 改良型 counts 10, a 上位型 100", () => {
     const L = CONTENT.layers[0]!.id;
     const cap = ZONES.mine.cols * ROWS;
-    const s = withMachines(Array.from({ length: cap + 2 }, () => ["drill", L] as [string, string]));
+    // 上位から並ぶので、グリッドを高速ドリルで埋めると、ふつうのドリルはまとめたものでもあふれる
+    const s = withMachines([
+      ...Array.from({ length: cap }, () => ["drill-fast", L] as [string, string]),
+      ["drill", L],
+      ["drill", L],
+    ]);
     s.machines.forEach((m, i) => (m.slot = i));
     s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 2, tier: 2 });
     s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 3, tier: 3 });
@@ -56,6 +61,26 @@ describe("world layout", () => {
       front.machines.push({ id: i + 2, type: "drill", layer: L, slot: i + 1 });
     }
     expect(layoutWorld(front, CONTENT).overflow[0]).toMatchObject({ count: 1 });
+  });
+
+  it("places the higher machines first, not in buying order", () => {
+    const L = CONTENT.layers[0]!.id;
+    // 買った順：ドリル、高速ドリル、ドリル（まとめた上位型）、ドリル（改良型）
+    const s = withMachines([
+      ["drill", L],
+      ["drill-fast", L],
+      ["drill", L],
+      ["drill", L],
+    ]);
+    s.machines[2]!.tier = 3;
+    s.machines[3]!.tier = 2;
+    const lay = layoutWorld(s, CONTENT);
+    const at = (id: number) => lay.slots.get(id)!;
+    const order = [2, 3, 4, 1]; // 高速ドリル → 上位型 → 改良型 → ふつう
+    const first = at(order[0]!);
+    order.forEach((id, i) => {
+      expect(at(id).x, `id ${id}`).toBe(first.x + (i % ZONES.mine.cols) * at(id).w);
+    });
   });
 
   it("machines get stable slots per layer and stage; overflow beyond the zone's grid", () => {
