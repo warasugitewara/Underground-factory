@@ -6,6 +6,7 @@ import { collectEffects, mult } from "../core/effects";
 import { activeLayerMuls, affectedBySettings, settingOf } from "../core/layer-settings";
 import { tierCountsAt } from "../core/machine-index";
 import { formatJa } from "../core/numbers";
+import { digRate } from "./shop-rows";
 import { computeRates, stageFlows, type StageFlow } from "../core/rates";
 import { tierPower } from "../core/tier";
 import type { GameState } from "../core/types";
@@ -85,7 +86,7 @@ export function machineInfo(
       bottleneck = t("info.bottleneck.ship", { stage: stageName });
     }
   } else if (def.stage === "dig") {
-    lines.push({ text: t("info.dig", { m: formatJa(rates.digMetersPerSec) }) });
+    lines.push({ text: t("info.dig", { rate: digRate(rates.digMetersPerSec) }) });
   } else if (def.stage === "power") {
     lines.push({
       text: t("info.power.gen", { gen: formatJa(rates.powerGen), use: formatJa(rates.powerUse) }),

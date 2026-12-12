@@ -23,6 +23,7 @@ import {
 import { ratesFor } from "../core/rates";
 import type { MergeTier } from "../core/tier";
 import type { GameState, ModuleKind } from "../core/types";
+import { rateUnit, type RateUnit } from "./rate-unit";
 
 /** 「あと◯」を出すのはこの時間まで（これより長いのは、待っても買えないのと同じ）。 */
 const WAIT_MAX_SEC = 1000 * 3600;
@@ -100,30 +101,35 @@ export interface MachineRow {
  */
 export function formatGain(n: number): string {
   if (n >= 0.01) return formatJa(n);
+  return formatSmall(n);
+}
+
+/** 1 未満の数を上から3桁で切り捨て（0.300、0.0883、0.000630）。0 以下は "0"。 */
+function formatSmall(n: number): string {
   if (!(n > 0)) return "0";
   const digits = Math.min(12, 2 - Math.floor(Math.log10(n)));
   const p = 10 ** digits;
   return (Math.floor(n * p + 1e-9) / p).toFixed(digits);
 }
 
-/** 深さの増え方（m/秒）の単位を順に：値が 1 以上になる最初の単位を使う。 */
-const DIG_UNITS = [
-  ["sec", 1],
-  ["min", 60],
-  ["hour", 3_600],
-  ["cmHour", 360_000],
-] as const;
+/** 1秒・1時間あたりにする倍率。 */
+const PER: Record<RateUnit, number> = { sec: 1, hour: 3_600 };
 
 /**
- * 「深さ +2.54cm/時」。m/秒 → m/分 → m/時 のうち 1 以上になる最初のもの、どれも 1 未満なら
- * cm/時、それも 1 未満なら mm/時。上から3桁で切り捨て。
+ * 深さの速さ「0.00705mm/秒」「2.54cm/時」。時間の単位は unit（既定はいまの設定：rate-unit.ts）に
+ * そろえ、長さは m → cm のうち 1 以上になる最初のもの、どちらも 1 未満なら mm。上から3桁で切り捨て。
  */
-export function digText(metersPerSec: number): string {
-  for (const [unit, k] of DIG_UNITS) {
-    const v = metersPerSec * k;
-    if (v >= 1) return t(`ui.gain.dig.${unit}`, { n: formatJa(v) });
-  }
-  return t("ui.gain.dig.mmHour", { n: formatGain(metersPerSec * 3_600_000) });
+export function digRate(metersPerSec: number, unit: RateUnit = rateUnit()): string {
+  const m = metersPerSec * PER[unit];
+  if (m >= 1) return t(`ui.rate.m.${unit}`, { n: formatJa(m) });
+  if (m * 100 >= 1) return t(`ui.rate.cm.${unit}`, { n: formatJa(m * 100) });
+  const mm = m * 1000;
+  return t(`ui.rate.mm.${unit}`, { n: mm >= 1 ? formatJa(mm) : formatSmall(mm) });
+}
+
+/** 「深さ +2.54cm/時」（digRate の前に「深さ +」）。 */
+export function digText(metersPerSec: number, unit: RateUnit = rateUnit()): string {
+  return t("ui.gain.dig", { rate: digRate(metersPerSec, unit) });
 }
 
 function reasonText(r: GainReason, c: Content): string {

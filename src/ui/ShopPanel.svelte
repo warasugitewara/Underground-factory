@@ -3,6 +3,7 @@
   import ExtrasPanel from "./ExtrasPanel.svelte";
   import SaveStatus from "./SaveStatus.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
+  import { RATE_UNITS } from "./rate-unit";
   import type { MergeRow } from "./shop-rows";
   import {
     bottleneckText,
@@ -166,6 +167,14 @@
             aria-pressed={v.buyAmount === a}
             title={a === "max" ? t("ui.amount.maxLabel") : undefined}
             onclick={() => hud.setBuyAmount(a)}>{t(`ui.amount.${a}`)}</button
+          >
+        {/each}
+      </div>
+      <div class="hud-amount" role="group" aria-label={t("ui.rateUnit")} data-rate-unit={v.rateUnit}>
+        <span class="label">{t("ui.rateUnit")}</span>
+        {#each RATE_UNITS as u (u)}
+          <button aria-pressed={v.rateUnit === u} onclick={() => hud.setRateUnit(u)}
+            >{t(`ui.rateUnit.${u}`)}</button
           >
         {/each}
       </div>

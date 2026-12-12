@@ -585,6 +585,26 @@ describe("createHud shop tab", () => {
       hud.destroy();
     }
   });
+
+  it("rate unit switches the digger's text between /秒 and /時 (starts at /秒)", () => {
+    const hud = createHud(
+      game((s) => (s.money = 1e6)),
+      stubMap(),
+      stubSaver(),
+      () => null,
+    );
+    const digger = () => hud.view.machines.find((m) => m.id === "digger")!.effect?.text ?? "";
+    try {
+      expect(hud.view.rateUnit).toBe("sec");
+      expect(digger()).toMatch(/\/秒$/);
+      hud.setRateUnit("hour");
+      expect(hud.view.rateUnit).toBe("hour");
+      expect(digger()).toMatch(/\/時$/);
+    } finally {
+      hud.setRateUnit("sec");
+      hud.destroy();
+    }
+  });
 });
 
 describe("createHud toasts", () => {

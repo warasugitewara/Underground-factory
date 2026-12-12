@@ -29,6 +29,7 @@ import { downloadSaveFile, importText, toShareText } from "../save/transfer";
 import { slotIsAhead } from "../save/storage";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
+import { loadRateUnit, rateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
 import {
@@ -132,6 +133,8 @@ export interface HudView {
   machinesLocked: LockedRow[];
   /** 機械のまとめ買いの数（値段はその台数の合計）。 */
   buyAmount: BuyAmount;
+  /** 速さを見せる単位（/秒 か /時）。 */
+  rateUnit: RateUnit;
   upgrades: ShopRow[];
   upgradesLocked: LockedRow[];
   upgradesOwned: number;
@@ -456,6 +459,7 @@ export function buildView(
     machines,
     machinesLocked: shows("machines") ? lockedPreview(c.machines, s, c) : [],
     buyAmount,
+    rateUnit: rateUnit(),
     upgrades,
     upgradesLocked: shows("effects")
       ? lockedPreview(
@@ -591,6 +595,8 @@ export interface HudModel {
   setPlaceLayer(id: string): void;
   /** 機械のまとめ買いの数を選ぶ（この端末に覚えておく。セーブには入れない）。 */
   setBuyAmount(amount: BuyAmount): void;
+  /** 速さの単位（/秒 か /時）を選ぶ（この端末に覚えておく。セーブには入れない）。 */
+  setRateUnit(unit: RateUnit): void;
   /** ショップで開いているタブ。 */
   shopTab: ShopTab;
   /** スマホのシートが開いているか（PC では常に開いて見える）。 */
@@ -669,6 +675,8 @@ class Hud implements HudModel {
     private readonly saver: HudSaver,
     private readonly getSaveStatus: () => SaveStatus | null,
   ) {
+    // 速さの単位は表示の関数が読むので、最初の表示より先に、この端末に覚えておいた単位にしておく
+    setRateUnit(loadRateUnit());
     this.refresh();
     // HUD より先に advance されていても「おかえり」を出す
     this.showWelcome(game.takeOfflineReport());
@@ -748,6 +756,12 @@ class Hud implements HudModel {
   setBuyAmount(amount: BuyAmount): void {
     this.buyAmount = amount;
     saveBuyAmount(amount);
+    this.refresh();
+  }
+
+  setRateUnit(unit: RateUnit): void {
+    setRateUnit(unit);
+    saveRateUnit(unit);
     this.refresh();
   }
 
