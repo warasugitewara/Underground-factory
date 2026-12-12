@@ -158,6 +158,8 @@ export interface LayerLive {
   money: number;
   /** 全体の稼ぎに占める割合（0..1）。稼いでいる層が 1 つ以下なら null。 */
   share: number | null;
+  /** この層の流れが出荷で止まっている（LayerLine.bottleneck が ship：出荷所が無い・足りない）。 */
+  shipBottleneck: boolean;
 }
 export interface PowerLive {
   gen: number;
@@ -298,6 +300,7 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
       stages,
       money: l.moneyPerSec,
       share: earning > 1 && total > 0 ? l.moneyPerSec / total : null,
+      shipBottleneck: l.bottleneck === "ship",
     });
   }
   return { rates, layers, power, anim, util: utils };

@@ -153,12 +153,11 @@ export function congestion(line: LayerLine): { warn: JamStage | null; pileBefore
 export function stageLiveText(st: StageLive): string {
   return t("map.stage.live", { rate: formatJa(st.rate), mul: formatMul(st.mul) });
 }
-/** 電力の見出しの下の「使う量/作る量」と、足りないときの「不足 30%」（足りていれば null）。 */
+/** 電力の見出しの下の「使う量/作る量」と、足りないときの「効率 45%」（HUD の電力不足のチップと同じ。足りていれば null）。 */
 export function powerLiveText(p: PowerLive): { text: string; short: string | null } {
   return {
     text: t("map.power.live", { use: formatJa(p.use), gen: formatJa(p.gen) }),
-    short:
-      p.efficiency < 1 ? t("map.power.short", { pct: 100 - Math.floor(p.efficiency * 100) }) : null,
+    short: p.efficiency < 1 ? t("map.power.short", { pct: Math.floor(p.efficiency * 100) }) : null,
   };
 }
 /** 層の名前の横の「+1.2万/秒（45%）」（稼いでいる層が 1 つなら割合を出さない）。 */

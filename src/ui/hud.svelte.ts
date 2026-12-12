@@ -119,7 +119,7 @@ export interface HudView {
   catPointProgress: number;
   feedsToNextPoint: number;
   chips: Chip[];
-  /** 置く層の選択肢。earn：その層のいまの稼ぎ「+1.2万/秒」（機械の無い層は null。地図の「数値」と一緒に隠す）。 */
+  /** 置く層の選択肢。earn：その層のいまの稼ぎ「+1.2万/秒」（稼いでいない層は null。地図の「数値」と一緒に隠す）。 */
   layers: { id: string; name: string; earn: string | null }[];
   lines: LineView[];
   /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
@@ -458,7 +458,7 @@ export function buildView(
       return {
         id: l.id,
         name: t(l.nameKey),
-        earn: money === undefined ? null : t("ui.perSec", { rate: formatJa(money) }),
+        earn: money !== undefined && money > 0 ? t("ui.perSec", { rate: formatJa(money) }) : null,
       };
     }),
     placeLayer: place,

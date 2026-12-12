@@ -325,7 +325,7 @@ export const ja: Record<string, string> = {
   "map.stage.live": "{rate}/秒 ×{mul}",
   "map.stage.bottleneck": "ボトルネック",
   "map.power.live": "{use}/{gen}",
-  "map.power.short": "不足 {pct}%",
+  "map.power.short": "効率 {pct}%",
   "map.layer.earn": "+{money}/秒（{pct}%）",
   "map.layer.earn.only": "+{money}/秒",
   "info.title": "機械の説明",

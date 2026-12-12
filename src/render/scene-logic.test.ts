@@ -242,11 +242,11 @@ describe("live label texts", () => {
       short: null,
     });
     expect(powerLiveText({ gen: 10, use: 22, efficiency: 10 / 22, util: 1 }).short).toBe(
-      "不足 55%",
+      "効率 45%",
     );
   });
   it("layer earnings like the top bar's income, with the share when more than one layer earns", () => {
-    const l = { layer: "topsoil", stages: {}, money: 1234, share: 0.456 };
+    const l = { layer: "topsoil", stages: {}, money: 1234, share: 0.456, shipBottleneck: false };
     expect(layerEarnText(l)).toBe("+1,234/秒（46%）");
     expect(layerEarnText({ ...l, share: null })).toBe("+1,234/秒");
     expect(layerEarnText({ ...l, share: 0.001 })).toBe("+1,234/秒（<1%）");

@@ -13,7 +13,7 @@ async function boot(page: Page): Promise<void> {
   await page.waitForFunction(() => !!window.__ugf?.map);
 }
 
-/** 表土にドリル 2 台とベルト 1 台を置く。 */
+/** 表土にドリル 2 台とベルト 1 台、地上に出荷所を置く（稼ぎが出る）。 */
 async function build(page: Page): Promise<void> {
   await page.evaluate(() => {
     const { game } = window.__ugf!;
@@ -21,6 +21,7 @@ async function build(page: Page): Promise<void> {
     game.buyMachine("drill", "topsoil");
     game.buyMachine("drill", "topsoil");
     game.buyMachine("belt", "topsoil");
+    game.buyMachine("ship-depot", "surface");
   });
 }
 
@@ -70,4 +71,17 @@ test("the machine card shows the total multiplier and what runs now", async ({ p
   await expect(card).toBeVisible();
   await expect(card).toContainText("合計 ×");
   await expect(card).toContainText(/いま [\d.,]+\/秒/);
+});
+
+test("with no 出荷所 the banner names 出荷 as the bottleneck", async ({ page }) => {
+  await boot(page);
+  await page.evaluate(() => {
+    const { game } = window.__ugf!;
+    game.state.money = 10_000;
+    game.buyMachine("drill", "topsoil");
+    game.buyMachine("belt", "topsoil");
+  });
+  await expect(page.locator(".hud-bottleneck")).toHaveText("いまのボトルネック：出荷");
+  await page.evaluate(() => window.__ugf!.game.buyMachine("ship-depot", "surface"));
+  await expect(page.locator(".hud-bottleneck")).toHaveText("いまのボトルネック：表土の採掘");
 });

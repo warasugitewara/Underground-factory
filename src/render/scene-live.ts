@@ -5,18 +5,22 @@ import { Container, Graphics, type Text } from "pixi.js";
 import { t } from "../content/strings";
 import type { LayerLive, PowerLive } from "../core/live";
 import type { LineStage } from "../core/rates";
-import { layerEarnText, powerLiveText, stageLiveText } from "./scene-logic";
+import { layerEarnText, lineMarks, powerLiveText, stageLiveText } from "./scene-logic";
 import { label } from "./scene-terrain";
-import { HEADER_Y, ZONES, type LayerStage } from "./world";
+import { ZONES, type LayerStage } from "./world";
 
-/** 見出しの下の数字の行と、稼働率の棒の、層の上端からの位置（機械の絵の上の空き：72〜88）。 */
-const LIVE_Y = 67;
-const BAR_Y = 76;
+/**
+ * 見出しの下の数字の行と、稼働率の棒の行の、層の上端からの位置（見出しの下〜機械の絵の上端 88 の空き）。
+ * 棒の行は、ボトルネック・電力の効率のときだけ、棒を左半分にして右半分に「ボトルネック」「効率 45%」を置く
+ * （見出しの行の矢印と重ならないように）。
+ */
+const LIVE_Y = 65;
+const BAR_Y = 79;
 const BAR_H = 4;
-/** 棒の幅：区画の幅からこれだけ引く。 */
-const BAR_INSET = 40;
-/** 見出しの文字（2 文字）の中心から、横の印までの隙間。 */
-const SIDE_DX = 18;
+/** 棒の幅：区画の幅からこれだけ引く（電力の区画は狭いので小さく）。 */
+const BAR_INSET: Record<LayerStage, number> = { mine: 40, transport: 40, smelt: 40, power: 16 };
+/** 棒の行の、区画の中心と印の文字の隙間。 */
+const FLAG_GAP = 3;
 
 export const LIVE_COLOR = 0xffd98a;
 export const LIVE_POWER = 0x8fe3dc;
@@ -49,6 +53,8 @@ export class LayerLiveView {
   private stages: Record<LineStage, Slot>;
   private power: Slot;
   private earn: Text;
+  /** 出荷がボトルネック（出荷所が無い・足りない）：縦穴の脇の「↑出荷へ」の上に。 */
+  private ship: Text;
   private bars = new Graphics();
   /** 最後に描いた数字（同じなら棒も描き直さない）。 */
   private drawn: { l: LayerLive; p: PowerLive } | null = null;
@@ -59,29 +65,32 @@ export class LayerLiveView {
     private name: Text,
   ) {
     const y = top + LIVE_Y;
-    const hy = top + HEADER_Y;
-    const slot = (st: LayerStage, color: number, sideLeft: boolean, sideKey: string): Slot => {
+    const slot = (st: LayerStage, color: number, sideKey: string): Slot => {
       const text = label("", 12, color);
       text.anchor.set(0.5);
       text.position.set(center(st), y);
       const side = label(t(sideKey), 10, LIVE_WARN);
-      side.anchor.set(sideLeft ? 1 : 0, 0.5);
-      side.position.set(center(st) + (sideLeft ? -SIDE_DX : SIDE_DX), hy);
+      side.anchor.set(0, 0.5);
+      side.position.set(center(st) + FLAG_GAP, top + BAR_Y + BAR_H / 2);
       side.visible = false;
       this.view.addChild(text, side);
       return { text, side };
     };
     this.view.addChild(this.bars);
     this.stages = {
-      mine: slot("mine", LIVE_COLOR, false, "map.stage.bottleneck"),
-      transport: slot("transport", LIVE_COLOR, false, "map.stage.bottleneck"),
-      smelt: slot("smelt", LIVE_COLOR, false, "map.stage.bottleneck"),
+      mine: slot("mine", LIVE_COLOR, "map.stage.bottleneck"),
+      transport: slot("transport", LIVE_COLOR, "map.stage.bottleneck"),
+      smelt: slot("smelt", LIVE_COLOR, "map.stage.bottleneck"),
     };
-    // 電力の区画は狭く右端が広間の端なので、「不足」は見出しの左
-    this.power = slot("power", LIVE_POWER, true, "map.power.short");
+    this.power = slot("power", LIVE_POWER, "map.power.short");
     this.earn = label("", 13, EARN_COLOR);
     this.earn.anchor.set(0, 0);
-    this.view.addChild(this.earn);
+    const toShip = lineMarks(top).toShip;
+    this.ship = label(t("map.stage.bottleneck"), 10, LIVE_WARN);
+    this.ship.anchor.set(0.5);
+    this.ship.position.set(Math.round(toShip.x), Math.round(toShip.y - 20));
+    this.ship.visible = false;
+    this.view.addChild(this.earn, this.ship);
     this.view.visible = false;
   }
 
@@ -96,9 +105,11 @@ export class LayerLiveView {
     if (this.drawn && this.drawn.l === l && this.drawn.p === p) return;
     this.drawn = { l, p };
     const g = this.bars.clear();
-    const bar = (st: LayerStage, util: number, color: number) => {
-      const w = ZONES[st].x1 - ZONES[st].x0 - BAR_INSET;
-      const x = Math.round(center(st) - w / 2);
+    const bar = (st: LayerStage, util: number, color: number, flagged: boolean) => {
+      const full = ZONES[st].x1 - ZONES[st].x0 - BAR_INSET[st];
+      const x = Math.round(center(st) - full / 2);
+      // 印の文字があるときは、棒は区画の中心の手前まで
+      const w = flagged ? Math.round(center(st) - FLAG_GAP - 2 - x) : full;
       const y = this.top + BAR_Y;
       g.rect(x - 2, y - 2, w + 4, BAR_H + 4).fill(BAR_TRACK);
       const f = Math.round(w * Math.min(1, Math.max(0, util)));
@@ -112,7 +123,7 @@ export class LayerLiveView {
       if (!v) continue;
       setText(s.text, stageLiveText(v));
       setFill(s.text, v.bottleneck ? LIVE_WARN : LIVE_COLOR);
-      bar(st, v.util, v.bottleneck ? LIVE_WARN : BAR_FILL);
+      bar(st, v.util, v.bottleneck ? LIVE_WARN : BAR_FILL, v.bottleneck);
     }
     const hasPower = p.gen > 0 || p.use > 0;
     const pw = powerLiveText(p);
@@ -122,9 +133,12 @@ export class LayerLiveView {
       setText(this.power.text, pw.text);
       if (pw.short) setText(this.power.side, pw.short);
       setFill(this.power.text, pw.short ? LIVE_WARN : LIVE_POWER);
-      bar("power", p.util, pw.short ? LIVE_WARN : BAR_POWER);
+      bar("power", p.util, pw.short ? LIVE_WARN : BAR_POWER, pw.short !== null);
     }
-    setText(this.earn, layerEarnText(l));
+    this.ship.visible = l.shipBottleneck;
+    // 稼ぎの無い層（発電機だけ・出荷所が無い）は「+0/秒」を出さない
+    this.earn.visible = l.money > 0;
+    if (this.earn.visible) setText(this.earn, layerEarnText(l));
     this.earn.position.set(Math.round(this.name.x + this.name.width + 10), this.name.y + 1);
   }
 
