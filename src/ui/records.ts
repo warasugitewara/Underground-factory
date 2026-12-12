@@ -15,10 +15,14 @@ export interface RecordList {
 
 const MIN_MS = 60_000;
 
-/** 記録の時間：「3時間5分」（分は切り捨て）。1分に満たない（0 も）なら「1分未満」。 */
+/**
+ * 記録の時間：1時間からは「3時間5分」、1時間未満は「5分」（分は切り捨て）。
+ * 1分に満たない（0 も）なら「1分未満」。
+ */
 export function recordTime(ms: number): string {
   if (!(Number.isFinite(ms) && ms >= MIN_MS)) return t("ui.records.underMinute");
   const min = Math.floor(ms / MIN_MS);
+  if (min < 60) return t("ui.records.minutes", { m: min });
   return t("ui.records.time", { h: Math.floor(min / 60), m: min % 60 });
 }
 

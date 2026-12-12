@@ -437,6 +437,7 @@ export const ja: Record<string, string> = {
   "ui.records.runPlay": "この移転のプレイ時間",
   "ui.records.runAway": "この移転の放置時間",
   "ui.records.time": "{h}時間{m}分",
+  "ui.records.minutes": "{m}分",
   "ui.records.underMinute": "1分未満",
   "ui.sheet.close": "ショップを閉じる",
   "ui.placeLayer": "置く層",

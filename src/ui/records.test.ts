@@ -8,11 +8,12 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 describe("recordTime (Ruling BC)", () => {
-  it("shows hours and minutes, minutes rounded down", () => {
+  it("shows hours and minutes from an hour, only minutes below, minutes rounded down", () => {
     expect(recordTime(HOUR)).toBe("1時間0分");
     expect(recordTime(3 * HOUR + 5 * MIN + 59_999)).toBe("3時間5分");
-    expect(recordTime(5 * MIN)).toBe("0時間5分");
-    expect(recordTime(MIN)).toBe("0時間1分");
+    expect(recordTime(HOUR - 1)).toBe("59分");
+    expect(recordTime(5 * MIN)).toBe("5分");
+    expect(recordTime(MIN)).toBe("1分");
     expect(recordTime(250 * HOUR + 59 * MIN)).toBe("250時間59分");
   });
   it("under one minute (and nothing, or a broken value) is 「1分未満」", () => {
