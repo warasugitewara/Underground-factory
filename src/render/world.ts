@@ -40,6 +40,20 @@ export const CAT_HOUSE: Rect = { x: 624, y: 0, w: WORLD_W - 624, h: SURFACE_H };
 /** 層の中の工程。左から流れの順（採掘 → 運搬 → 精錬）、電力は流れの外なので右端。 */
 export const LAYER_STAGES = ["mine", "transport", "smelt", "power"] as const satisfies Stage[];
 export type LayerStage = (typeof LAYER_STAGES)[number];
+/**
+ * 区画を持たない層の工程の置き場（鉱石処理 I1）：処理の機械は精錬の区画に（精錬の手前の工程）、
+ * 材料を作る機械は電力の区画に（流れの外で、全層に送る）、それぞれの工程の機械と同じグリッドに並べる。
+ */
+export const SHARED_ZONE: Readonly<Partial<Record<Stage, LayerStage>>> = {
+  process: "smelt",
+  material: "power",
+};
+/** 工程 stage の機械を並べる区画（層の中に置けない工程なら undefined）。 */
+export function zoneOf(stage: Stage): LayerStage | undefined {
+  return (LAYER_STAGES as readonly Stage[]).includes(stage)
+    ? (stage as LayerStage)
+    : SHARED_ZONE[stage];
+}
 /** 最初の区画（採掘）の左端と、区画どうしの隙間（工程の見出しの間に矢印を描く）。 */
 export const ZONE_X0 = 216;
 export const ZONE_GAP = 40;
@@ -194,10 +208,9 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
       return undefined;
     }
     const li = layerIndex.get(layer);
-    if (li === undefined || !(LAYER_STAGES as readonly Stage[]).includes(def.stage)) {
-      return undefined;
-    }
-    const z = ZONES[def.stage as LayerStage];
+    const zone = zoneOf(def.stage);
+    if (li === undefined || zone === undefined) return undefined;
+    const z = ZONES[zone];
     return {
       x: z.x0,
       y: SURFACE_H + li * LAYER_H + GRID_TOP,
@@ -216,10 +229,13 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
     if (!def) continue;
     const grid = gridFor(m.layer, def);
     if (grid === undefined) continue;
-    const key = `${m.layer}\u0000${def.stage}`;
+    // 層の中では区画ごと（鉱石処理の機械は精錬・電力の区画を一緒に使う）
+    const stage =
+      (m.layer !== "surface" && m.layer !== "frontier" && zoneOf(def.stage)) || def.stage;
+    const key = `${m.layer}\u0000${stage}`;
     let g = groups.get(key);
     if (!g) {
-      g = { layer: m.layer, stage: def.stage, grid, n: 0, hidden: 0, ids: [] };
+      g = { layer: m.layer, stage, grid, n: 0, hidden: 0, ids: [] };
       groups.set(key, g);
     }
     const size = grid ?? FRONTIER_GRID;

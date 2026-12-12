@@ -271,3 +271,34 @@ describe("world layout: merged machines", () => {
     expect(machineAt(after, s, { x: first.x + 4, y: first.y + 4 })).toBe(merged);
   });
 });
+
+describe("world layout: ore processing (I1)", () => {
+  it("process machines share the smelt zone and material machines the power zone", () => {
+    const s = withMachines(
+      [
+        ["smelter", "lake"],
+        ["crusher", "lake"],
+        ["gen-hydro", "lake"],
+        ["pump", "lake"],
+        ["washer", "lake"],
+      ],
+      600,
+    );
+    const lay = layoutWorld(s, CONTENT);
+    const inZone = (id: number, z: { x0: number; x1: number }) => {
+      const r = lay.slots.get(id)!;
+      return r.x >= z.x0 && r.x + r.w <= z.x1;
+    };
+    expect(inZone(1, ZONES.smelt)).toBe(true);
+    expect(inZone(2, ZONES.smelt)).toBe(true);
+    expect(inZone(5, ZONES.smelt)).toBe(true);
+    expect(inZone(3, ZONES.power)).toBe(true);
+    expect(inZone(4, ZONES.power)).toBe(true);
+    // 同じグリッドの別の場所（重ならない）
+    const rects = [...lay.slots.values()].map((r) => `${r.x},${r.y}`);
+    expect(new Set(rects).size).toBe(5);
+    expect(
+      machineAt(lay, s, { x: lay.slots.get(2)!.x + 4, y: lay.slots.get(2)!.y + 4 })?.type,
+    ).toBe("crusher");
+  });
+});

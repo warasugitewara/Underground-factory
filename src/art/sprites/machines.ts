@@ -225,12 +225,16 @@ const ancient = make("ancient-machine", 16, 16, 2, 2, (c, i) => {
 
 // ---- 鉱石処理（I1）：処理の機械と、材料を作る機械 ----
 
+/** 粉砕機のローラー（暗い中で見えるように、明るい金属に琥珀色の縁）。 */
+const AMBER_ROLL: [string, string, string] = ["A", "M", "m"];
+
 /** 粉砕機：ホッパーに入れた鉱石を、2つの歯付きローラーで砕く。 */
 const crusher = make("crusher", 16, 16, 2, 6, (c, i) => {
   c.hline(2, 1, 12, "M").hline(3, 2, 10, "m").hline(4, 3, 8, "n");
   c.px(6, 1, "Y").px(9, 1, "y").px(7, 2, "z");
   c.bevel(2, 4, 12, 8, METAL);
-  c.disc(5.5, 7.5, 2.2, METAL).disc(10.5, 7.5, 2.2, METAL);
+  c.rect(3, 5, 10, 6, "k");
+  c.disc(5.5, 7.5, 2.2, AMBER_ROLL).disc(10.5, 7.5, 2.2, AMBER_ROLL);
   // 歯は回るたびに位置が変わる
   const teeth: [number, number][] = i
     ? [
@@ -287,14 +291,14 @@ const crystallizer = make("crystallizer", 16, 16, 2, 3, (c, i) => {
   // ガラスの筒の中の結晶
   c.vline(3, 2, 9, "m").vline(12, 2, 9, "m");
   c.hline(3, 1, 10, "M");
-  c.rect(4, 2, 8, 9, "l");
+  c.rect(4, 2, 8, 9, "x");
   for (const [x, y, h] of [
     [6, 6, 5],
     [8, 4, 7],
     [10, 7, 4],
   ] as const) {
-    c.vline(x, y, h, "y").vline(x - 1, y + 1, h - 1, "Y");
-    c.px(x, y - 1, "Y");
+    c.vline(x, y, h, "t").vline(x - 1, y + 1, h - 1, "T");
+    c.px(x, y - 1, "T");
   }
   if (i) c.px(8, 3, "h").px(5, 6, "h");
   else c.px(10, 6, "h").px(6, 5, "A");
