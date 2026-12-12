@@ -123,6 +123,12 @@ const POW_EXTRA: readonly [number, number] = [
 ];
 const weighted = (n: number, t: TierCounts | undefined, w: readonly [number, number]) =>
   t ? n + t[0] * w[0] + t[1] * w[1] : n;
+/**
+ * 生産を、ティア1の何台分として数えるか：台数分 units に、改良型・上位型の数 tiers の上乗せを足す
+ * （scanMachines と同じ数え方。いまの数字 core/live もこれを使う）。
+ */
+export const outputUnits = (units: number, tiers: TierCounts | undefined): number =>
+  weighted(units, tiers, OUT_EXTRA);
 
 export interface Scan {
   gen: number;

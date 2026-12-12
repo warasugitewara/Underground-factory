@@ -5,7 +5,14 @@ import type { Content, MachineDef } from "../content";
 import { collectEffects, effectSources, type SourcedEffect } from "./effects";
 import { activeLayerMuls, affectedBySettings, type LayerMuls } from "./layer-settings";
 import { machineIndex } from "./machine-index";
-import { currentLayer, scanMachines, type LayerLine, type LineStage, type Rates } from "./rates";
+import {
+  currentLayer,
+  outputUnits,
+  scanMachines,
+  type LayerLine,
+  type LineStage,
+  type Rates,
+} from "./rates";
 import { tierOutput, tierUnits, type Tier } from "./tier";
 import type { GameState } from "./types";
 
@@ -120,8 +127,9 @@ export function machineBreakdown(
 export const ANIM_IDLE = 0.15;
 export const ANIM_MAX = 2;
 /**
- * 機械のアニメの時計の速さ：工程の稼働率 × 電力の効率（電動の機械だけ）× いまの倍率を、
- * [ANIM_IDLE, ANIM_MAX] に収める。稼働率 0 は ANIM_IDLE（画面が止まって見えないように）。
+ * 機械のアニメの時計の速さ（Ruling BA）：工程の稼働率 × 電力の効率（電動の機械だけ）× 処理の速さの
+ * 倍率 speed（ふつうの機械が全力で 1。お金だけに効く倍率は入れない）を、[ANIM_IDLE, ANIM_MAX] に
+ * 収める。稼働率 0 は ANIM_IDLE（画面が止まって見えないように）。
  */
 export function animRate(util: number, efficiency: number, powered: boolean, mul = 1): number {
   const r = Math.max(0, util) * (powered ? Math.max(0, efficiency) : 1) * Math.max(0, mul);
@@ -197,12 +205,17 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
   const anim = new Map<string, number>();
   const utils = new Map<string, number>();
   const stageMul = new Map<string, { base: number; weighted: number }>();
-  const typeMul = (d: MachineDef, layer: string, units: number): number => {
+  /**
+   * 種類×置き場の、表示する倍率 total と、動く速さに掛ける倍率 speed（Ruling BA：処理の速さに効く分
+   * ＝機械・工程の効果・レベル・ティア・層の設定の速さと、目に見える弾みとしてフィーバーだけ。
+   * お金だけに効く倍率（実績・設計図・猫・値段）は入れない）。ティアの上乗せは置き場の平均。
+   */
+  const typeMul = (d: MachineDef, layer: string, units: number) => {
     const b = breakdownOf(d, layer, 1, sources, layerMuls);
-    if (!b) return 1;
-    const [t2, t3] = idx.tiered.get(d.id)?.get(layer) ?? [0, 0];
-    const outN = units + t2 * (tierOutput(2) - tierUnits(2)) + t3 * (tierOutput(3) - tierUnits(3));
-    return units > 0 ? (b.total * outN) / units : b.total;
+    if (!b) return { total: 1, speed: 1 };
+    const tier = units > 0 ? outputUnits(units, idx.tiered.get(d.id)?.get(layer)) / units : 1;
+    const fever = b.parts.find((p) => p.key === "fever")?.mul ?? 1;
+    return { total: b.total * tier, speed: b.speed * tier * fever };
   };
 
   const power: PowerLive = {
@@ -237,7 +250,7 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
         const key = `${layer}:${d.stage}`;
         const w = stageMul.get(key) ?? { base: 0, weighted: 0 };
         w.base += units * d.output;
-        w.weighted += units * d.output * m;
+        w.weighted += units * d.output * m.total;
         stageMul.set(key, w);
         u = line ? util(lineFlow(line, d.stage), scan.caps.get(layer)?.get(d.stage) ?? 0) : 0;
       } else if (d.stage === "process") {
@@ -247,7 +260,7 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
       } else if (d.stage === "material") u = materialUtil.get(d.id) ?? 0;
       else if (d.stage === "power") u = power.util;
       else if (d.stage === "ship") u = shipUtil;
-      anim.set(animKey(layer, type), animRate(u, eff, d.powerUse > 0, m));
+      anim.set(animKey(layer, type), animRate(u, eff, d.powerUse > 0, m.speed));
       utils.set(animKey(layer, type), u);
     }
   }
@@ -314,9 +327,7 @@ export function liveFor(s: GameState, c: Content, rates: Rates): LiveView {
 /** 置き場 layer の種類 type の、ティアの上乗せ込みの台数分（rates の生産の数え方）。 */
 function outUnits(s: GameState, type: string, layer: string): number {
   const idx = machineIndex(s);
-  const units = idx.byType.get(type)?.get(layer) ?? 0;
-  const [t2, t3] = idx.tiered.get(type)?.get(layer) ?? [0, 0];
-  return units + t2 * (tierOutput(2) - tierUnits(2)) + t3 * (tierOutput(3) - tierUnits(3));
+  return outputUnits(idx.byType.get(type)?.get(layer) ?? 0, idx.tiered.get(type)?.get(layer));
 }
 
 /**

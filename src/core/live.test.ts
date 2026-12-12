@@ -119,6 +119,48 @@ describe("live numbers on the map (Ruling AY)", () => {
 });
 
 describe("machine animation clock", () => {
+  it("money-only multipliers do not speed machines up: utilization still shows (Ruling BA)", () => {
+    const s = game();
+    s.depth = 60;
+    s.cat.mood = 100;
+    s.upgrades.push("global-1", "kitten-1");
+    s.blueprints.upgrades.push("bp-global");
+    s.achievements = Array.from({ length: 40 }, (_, i) => `a${i}`);
+    s.blueprints.total = 300;
+    s.machineLevels = { belt: 10 };
+    // 表土：ベルトは全力（運搬が律速）。岩盤：ベルトは 3 割ほどしか動かない
+    put(s, "drill", "topsoil", 10);
+    put(s, "belt", "topsoil", 1);
+    put(s, "drill", "bedrock", 1);
+    put(s, "belt", "bedrock", 1);
+    put(s, "ship-depot", "surface", 30);
+    const rates = computeRates(s, CONTENT);
+    const live = computeLive(s, CONTENT, rates);
+    expect(live.layers.get("topsoil")!.stages.transport!.mul).toBeGreaterThan(5);
+    const full = live.anim.get(animKey("topsoil", "belt"))!;
+    const part = live.anim.get(animKey("bedrock", "belt"))!;
+    expect(live.util.get(animKey("bedrock", "belt"))).toBeCloseTo(1 / (3 * 1.1), 5);
+    expect(full).toBeCloseTo(1.1); // レベル ×1.1 だけ
+    expect(part).toBeCloseTo(1 / 3);
+    expect(full).toBeLessThan(ANIM_MAX);
+  });
+
+  it("a fever gives a visible bump", () => {
+    const s = game();
+    s.now = 1000;
+    put(s, "drill", "topsoil", 1);
+    put(s, "belt", "topsoil", 1);
+    put(s, "ship-depot", "surface", 2);
+    const before = computeLive(s, CONTENT, computeRates(s, CONTENT)).anim.get(
+      animKey("topsoil", "belt"),
+    )!;
+    s.fever.specials.push({ stage: "mine", mul: 1.5, endsAt: 9000 });
+    const after = computeLive(s, CONTENT, computeRates(s, CONTENT)).anim.get(
+      animKey("topsoil", "belt"),
+    )!;
+    expect(after).toBeCloseTo(before * 1.5);
+  });
+
   it("idle 0.15, full 1, power-short scaled, clamped at 2", () => {
     expect(animRate(0, 1, false)).toBe(ANIM_IDLE);
     expect(animRate(0, 1, true, 5)).toBe(ANIM_IDLE);
