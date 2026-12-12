@@ -1,0 +1,141 @@
+import { describe, it, expect } from "vite-plus/test";
+import { CONTENT } from "../content";
+import { Game } from "../core/game";
+import { newGame } from "../core/state";
+import type { GameState } from "../core/types";
+import { buildView } from "./hud.svelte";
+import { machineInfo } from "./machine-info";
+
+// 鉱石処理（I1・Ruling AV）の見え方：研究の前は何も見せない。研究のあとは店の行・処理の一行・説明カード。
+
+const PROCESS_IDS = [
+  "crusher",
+  "washer",
+  "chem-plant",
+  "crystallizer",
+  "pump",
+  "extractor",
+  "catalyst-rig",
+];
+
+function state(edit?: (s: GameState) => void): GameState {
+  const s = newGame(0);
+  s.cat.mood = 0;
+  s.fever.nextSpawnAt = 1e15;
+  s.guide.hidden = true;
+  s.depth = 60;
+  s.money = 1e30;
+  edit?.(s);
+  return s;
+}
+const game = (s: GameState) => new Game({ content: CONTENT, state: s, rng: () => 0.5 });
+
+/** 2回目の工場：研究を持っていて、岩盤のライン（20/秒、鉱石のまま売る）と発電機がある。 */
+function lab(depth = 60): Game {
+  const g = game(
+    state((s) => {
+      s.depth = depth;
+      s.stats.relocations = 1;
+      s.blueprints.upgrades = ["bp-ore-lab"];
+    }),
+  );
+  expect(g.buyMachines("drill", "bedrock", 20)).toBe(20);
+  expect(g.buyMachines("belt", "bedrock", 10)).toBe(10);
+  expect(g.buyMachines("ship-depot", "surface", 10)).toBe(10);
+  expect(g.buyMachines("gen-coal", "bedrock", 50)).toBe(50);
+  return g;
+}
+
+describe("ore processing is invisible before its blueprint upgrade", () => {
+  it("a first run deep in the ruins: no rows, no ？？？, no line, no upgrade", () => {
+    const s = state((x) => {
+      x.depth = 1300;
+      x.blueprints.unspent = 100;
+    });
+    const v = buildView(game(s));
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+    for (const id of PROCESS_IDS) {
+      expect(ids(v.machines)).not.toContain(id);
+      expect(ids(v.machinesLocked)).not.toContain(id);
+    }
+    expect(v.processLine).toBeNull();
+    expect(ids(v.bpUpgrades)).not.toContain("bp-ore-lab");
+    expect(ids(v.bpUpgradesLocked)).not.toContain("bp-ore-lab");
+  });
+  it("after the first relocation, 鉱石処理の研究 is listed in the 転生 tab", () => {
+    const s = state((x) => {
+      x.stats.relocations = 1;
+      x.blueprints.unspent = 25;
+    });
+    const row = buildView(game(s), null, 1, "prestige").bpUpgrades.find(
+      (r) => r.id === "bp-ore-lab",
+    )!;
+    expect(row).toMatchObject({
+      name: "鉱石処理の研究",
+      desc: "精錬の前に鉱石を処理する機械が使えるようになる。処理した分だけ品物の値段が上がる。",
+      costText: "20 枚",
+      affordable: true,
+    });
+    // 研究を持っても、まだ着いていない層の材料の機械は「？？？」（深さを待つもの）として見える
+    s.blueprints.upgrades = ["bp-ore-lab"];
+    const v = buildView(game(s), "bedrock", 1, "machines");
+    expect(v.machines.map((r) => r.id)).toEqual(
+      expect.arrayContaining(["crusher", "washer", "chem-plant", "crystallizer"]),
+    );
+    expect(v.machines.map((r) => r.id)).not.toContain("pump");
+  });
+});
+
+describe("ore processing in the shop and the machine card", () => {
+  it("the 処理 line follows the chosen layer: ×1.0, then ×2.0 with enough crushers", () => {
+    const g = lab();
+    expect(buildView(g, "bedrock", 1, "machines").processLine).toEqual({
+      layer: "bedrock",
+      text: "処理：値段 ×1.0",
+      short: [],
+    });
+    const crusher = buildView(g, "bedrock", 1, "machines").machines.find(
+      (r) => r.id === "crusher",
+    )!;
+    expect(crusher.effect).toMatchObject({ tone: "up" });
+    expect(crusher.effect!.text).toMatch(/^買うと \+[\d.,万億兆]+\/秒$/);
+    expect(g.buyMachines("crusher", "bedrock", 5)).toBe(5);
+    expect(buildView(g, "bedrock", 1, "machines").processLine!.text).toBe("処理：値段 ×2.0");
+    expect(buildView(g, "topsoil", 1, "machines").processLine!.text).toBe("処理：値段 ×1.0");
+    expect(buildView(g, "bedrock", 1, "effects").processLine).toBeNull();
+  });
+  it("washers without water: the line says what is short, the row says why it adds nothing", () => {
+    const g = lab(600);
+    g.buyMachines("crusher", "bedrock", 5);
+    g.buyMachines("washer", "bedrock", 2);
+    const v = buildView(g, "bedrock", 1, "machines");
+    expect(v.processLine).toEqual({
+      layer: "bedrock",
+      text: "処理：値段 ×2.0",
+      short: ["洗浄機：水が足りず 0%"],
+    });
+    expect(v.machines.find((r) => r.id === "washer")!.effect).toEqual({
+      text: "水が足りない",
+      tone: "flat",
+    });
+    const card = machineInfo(g.state, CONTENT, { type: "washer", layer: "bedrock" })!;
+    expect(card.stage).toBe("工程：処理");
+    expect(card.lines).toContainEqual({ text: "処理能力 6.00/秒・実際 0/秒" });
+    expect(card.lines).toContainEqual({ text: "洗浄機：水が足りず 0%", tone: "warn" });
+    // ポンプ 1台：水 3/秒 → 6 のうち半分
+    expect(g.buyMachines("pump", "lake", 1)).toBe(1);
+    expect(buildView(g, "bedrock", 1, "machines").processLine).toEqual({
+      layer: "bedrock",
+      text: "処理：値段 ×2.1",
+      short: ["洗浄機：水が足りず 50%"],
+    });
+    const pump = machineInfo(g.state, CONTENT, { type: "pump", layer: "lake" })!;
+    expect(pump.stage).toBe("工程：材料");
+    expect(pump.lines).toContainEqual({ text: "作る量 3.00/秒・使う量 3.00/秒（全層の合計）" });
+    expect(pump.lines).toContainEqual({ text: "地底湖専用（地底湖の水を使う）" });
+    // 水が余れば、ポンプを足しても「水は足りている」
+    g.buyMachines("pump", "lake", 3);
+    const row = buildView(g, "lake", 1, "machines").machines.find((r) => r.id === "pump")!;
+    expect(row.effect).toEqual({ text: "水は足りている", tone: "flat" });
+  });
+});

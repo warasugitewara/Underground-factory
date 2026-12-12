@@ -1,5 +1,6 @@
 // 買うと何が増えるか（ショップの「買うと +◯/秒」）。状態は変えない。
 import type { Content, EffectTarget, MachineDef, Stage } from "../content";
+import { PROCESS_CHAIN, type MaterialId } from "../content/process";
 import type { NodeStage } from "./graph";
 import { affectedBySettings, mulsOf, settingOf } from "./layer-settings";
 import { countOf, stageCountAt } from "./machine-index";
@@ -37,6 +38,12 @@ export type GainReason =
   | { kind: "powerSpare" }
   /** 掘削機：深さが進む（お金は増えない）。 */
   | { kind: "dig" }
+  /** 鉱石処理：この段の材料が足りない。 */
+  | { kind: "material"; material: MaterialId }
+  /** 鉱石処理の材料：もう使う分より多く作っている（使う機械が無いときも）。 */
+  | { kind: "materialSpare"; material: MaterialId }
+  /** 鉱石処理：この段に届く鉱石はもう全部処理している（前の段・流れが足りない）。 */
+  | { kind: "processSpare" }
   /** ほかのわけで増えない（まだお金の入る流れが無いなど）。 */
   | { kind: "other" };
 
@@ -145,6 +152,23 @@ function stageReason(
   }
 }
 
+/**
+ * 鉱石処理の機械・材料を作る機械を増やしても増えないわけ（買った後のレートで見る）。
+ * 処理の段：材料が足りない、またはもう届く分を全部処理している。材料：もう余っている。
+ */
+function processReason(def: MachineDef, after: Rates, layer: string): GainReason | null {
+  const k = PROCESS_CHAIN.findIndex((st) => st.machine === def.id);
+  if (def.stage === "process" && k >= 0) {
+    const st = after.lines.find((l) => l.layer === layer)?.process?.stages[k];
+    if (st?.material && st.demand > 0 && st.supplied < 1) {
+      return { kind: "material", material: st.material };
+    }
+    return { kind: "processSpare" };
+  }
+  const m = after.materials.find((x) => x.producer === def.id);
+  return m ? { kind: "materialSpare", material: m.id } : null;
+}
+
 /** extra の機械を足した（まとめた）ときの増え方と、増えないわけ。 */
 function extraGain(
   s: GameState,
@@ -159,6 +183,8 @@ function extraGain(
   if (d.money <= 0) {
     if (def.powerUse > 0 && after.powerEfficiency < 1) {
       reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
+    } else if (def.stage === "process" || def.stage === "material") {
+      reason = processReason(def, after, extra.layer);
     } else {
       reason = stageReason(def.stage, base, after, [
         after.lines.find((l) => l.layer === extra.layer),

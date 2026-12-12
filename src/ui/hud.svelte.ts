@@ -35,9 +35,11 @@ import {
   gainEffect,
   layerSettingsView,
   machineRow,
+  processLineView,
   waitText,
   type HomeInfo,
   type LayerSettingsView,
+  type ProcessLineView,
   type MergeRow,
   type RowEffect,
 } from "./shop-rows";
@@ -121,6 +123,8 @@ export interface HudView {
   placeLayer: string;
   /** 置く層の設定（オーバークロック・モジュールの枠）。50m より上・「機械」タブ以外では null。 */
   layerSettings: LayerSettingsView | null;
+  /** 置く層の鉱石処理の一行。鉱石処理の研究が無い・「機械」タブ以外では null。 */
+  processLine: ProcessLineView | null;
   machines: ShopRow[];
   machinesLocked: LockedRow[];
   /** 機械のまとめ買いの数（値段はその台数の合計）。 */
@@ -446,6 +450,7 @@ export function buildView(
     layers: open.map((l) => ({ id: l.id, name: t(l.nameKey) })),
     placeLayer: place,
     layerSettings: shows("machines") ? layerSettingsView(s, c, place) : null,
+    processLine: shows("machines") ? processLineView(s, c, place) : null,
     lines: r.lines.map((l) => ({
       layer: l.layer,
       name: layerName.get(l.layer) ?? l.layer,

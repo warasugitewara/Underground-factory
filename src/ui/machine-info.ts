@@ -8,6 +8,7 @@ import { tierCountsAt } from "../core/machine-index";
 import { formatJa } from "../core/numbers";
 import { computeRates, stageFlows, type StageFlow } from "../core/rates";
 import { tierPower } from "../core/tier";
+import { processShortTexts } from "./shop-rows";
 import type { GameState } from "../core/types";
 
 export interface InfoLine {
@@ -90,6 +91,21 @@ export function machineInfo(
     lines.push({
       text: t("info.power.gen", { gen: formatJa(rates.powerGen), use: formatJa(rates.powerUse) }),
     });
+  } else if (def.stage === "process") {
+    // 鉱石処理の段：その層のこの段の能力と、実際に処理している量。材料が足りなければその割合
+    const proc = rates.lines.find((l) => l.layer === target.layer)?.process;
+    const st = proc?.stages.find((x) => x.machine === def.id);
+    if (st) {
+      lines.push({ text: flowText("info.flow", { capacity: st.capacity, flow: st.flow }) });
+      const short = processShortTexts(c, { ...proc!, stages: [st] });
+      for (const text of short) lines.push({ text, tone: "warn" });
+    }
+  } else if (def.stage === "material") {
+    // 材料：全層の合計で、作る量と使う量
+    const m = rates.materials.find((x) => x.producer === def.id);
+    if (m) {
+      lines.push({ text: flowText("info.flow.material", { capacity: m.supply, flow: m.used }) });
+    }
   }
 
   if (def.homeLayer !== undefined) {

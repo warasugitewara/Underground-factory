@@ -175,6 +175,15 @@
           <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}>{l.name}</button>
         {/each}
       </div>
+      {#if v.processLine}
+        <!-- 鉱石処理（鉱石処理の研究のあと）：置く層の品物の値段の倍率と、材料が足りない段 -->
+        <div class="hud-process" data-process-line={v.processLine.layer}>
+          <div class="mul">{v.processLine.text}</div>
+          {#each v.processLine.short as line (line)}
+            <div class="short">{line}</div>
+          {/each}
+        </div>
+      {/if}
       {#if v.layerSettings}
         {@const ls = v.layerSettings}
         {@const slotWait = ls.buySlot && !ls.buySlot.affordable ? ls.buySlot.wait : undefined}

@@ -450,6 +450,20 @@
   color: var(--amber-soft);
   background: var(--amber-bg);
 }
+/* 鉱石処理の一行（置く層の品物の値段の倍率と、材料が足りない段） */
+.hud-process {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.hud-process .mul {
+  color: var(--amber-soft);
+  font-weight: 700;
+}
+.hud-process .short {
+  color: var(--warn);
+}
 /* 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり */
 .hud-layer-set {
   display: flex;
