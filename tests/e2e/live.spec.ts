@@ -85,3 +85,15 @@ test("with no 出荷所 the banner names 出荷 as the bottleneck", async ({ pag
   await page.evaluate(() => window.__ugf!.game.buyMachine("ship-depot", "surface"));
   await expect(page.locator(".hud-bottleneck")).toHaveText("いまのボトルネック：表土の採掘");
 });
+
+test("the top bar says how long until the next layer", async ({ page }) => {
+  await boot(page);
+  const next = page.getByTestId("next-layer");
+  await expect(next).toHaveText("岩盤まで：掘削機で進む");
+  await page.evaluate(() => {
+    const { game } = window.__ugf!;
+    game.state.money = 1_000;
+    game.buyMachine("digger", "frontier");
+  });
+  await expect(next).toHaveText(/^岩盤まで あと\d+(秒|分|時間)$/);
+});

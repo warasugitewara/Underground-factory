@@ -187,11 +187,14 @@ export function waitText(cost: number, money: number, perSec: number): string | 
   if (money >= cost || !(perSec > 0)) return undefined;
   const sec = (cost - money) / perSec;
   if (!(sec <= WAIT_MAX_SEC)) return undefined;
-  let time: string;
-  if (sec < 60) time = t("ui.wait.sec", { n: Math.max(1, Math.ceil(sec)) });
-  else if (sec < 3600) time = t("ui.wait.min", { n: Math.ceil(sec / 60) });
-  else time = t("ui.wait.hour", { n: Math.ceil(sec / 3600) });
-  return t("ui.wait", { time });
+  return t("ui.wait", { time: waitTime(sec) });
+}
+
+/** 待ち時間（秒）を「12秒」「5分」「3時間」に（どれも切り上げ。1秒未満は 1秒）。 */
+export function waitTime(sec: number): string {
+  if (sec < 60) return t("ui.wait.sec", { n: Math.max(1, Math.ceil(sec)) });
+  if (sec < 3600) return t("ui.wait.min", { n: Math.ceil(sec / 60) });
+  return t("ui.wait.hour", { n: Math.ceil(sec / 3600) });
 }
 
 function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): HomeInfo | undefined {

@@ -30,6 +30,7 @@ import { slotIsAhead } from "../save/storage";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
+import { nextLayerText } from "./next-layer";
 import { liveFor } from "../core/live";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
@@ -111,6 +112,8 @@ export interface HudView {
   powerGen: number;
   catPoints: number;
   depth: number;
+  /** 「鉄鉱層まで あと5分」（いちばん深い層まで来ていれば null）。 */
+  nextLayer: string | null;
   mood: number;
   catHappy: boolean;
   canFeed: boolean;
@@ -446,6 +449,7 @@ export function buildView(
     powerGen: r.powerGen,
     catPoints: s.cat.points,
     depth: s.depth,
+    nextLayer: nextLayerText(s.depth, c, r.digMetersPerSec),
     mood: s.cat.mood,
     catHappy: isCatHappy(s),
     canFeed: canFeed(s),
