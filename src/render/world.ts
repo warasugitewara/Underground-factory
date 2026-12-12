@@ -1,5 +1,5 @@
 import type { Content, MachineDef, Stage } from "../content/types";
-import { machineIndex } from "../core/machine-index";
+import { machineIndex, type MachineIndex } from "../core/machine-index";
 import { tierOf, unitsOf } from "../core/tier";
 import type { GameState, MachineInstance } from "../core/types";
 
@@ -21,7 +21,8 @@ export interface WorldLayout {
   width: number;
   height: number;
   surface: Rect;
-  layers: Array<{ id: string; rect: Rect; unlocked: boolean }>;
+  /** reach：その層のベルトがどこまで伸びるか（beltReach）。 */
+  layers: Array<{ id: string; rect: Rect; unlocked: boolean; reach: BeltReach }>;
   shaftX: number;
   frontierY: number;
   digFace: Rect;
@@ -40,6 +41,43 @@ export const CAT_HOUSE: Rect = { x: 624, y: 0, w: WORLD_W - 624, h: SURFACE_H };
 /** 層の中の工程。左から流れの順（採掘 → 運搬 → 精錬）、電力は流れの外なので右端。 */
 export const LAYER_STAGES = ["mine", "transport", "smelt", "power"] as const satisfies Stage[];
 export type LayerStage = (typeof LAYER_STAGES)[number];
+/**
+ * 区画を持たない層の工程の置き場（鉱石処理 I1）：処理の機械は精錬の区画に（精錬の手前の工程）、
+ * 材料を作る機械は電力の区画に（流れの外で、全層に送る）、それぞれの工程の機械と同じグリッドに並べる。
+ */
+export const SHARED_ZONE: Readonly<Partial<Record<Stage, LayerStage>>> = {
+  process: "smelt",
+  material: "power",
+};
+/** 工程 stage の機械を並べる区画（層の中に置けない工程なら undefined）。 */
+export function zoneOf(stage: Stage): LayerStage | undefined {
+  return (LAYER_STAGES as readonly Stage[]).includes(stage)
+    ? (stage as LayerStage)
+    : SHARED_ZONE[stage];
+}
+/**
+ * 層のベルトがどこまで伸びるか（Ruling AY 5）：none = 流れの機械（採掘・運搬・精錬・処理）が無い
+ * （ベルトを描かない）、transport = 精錬・処理の機械が無い（運搬の区画の端で折り返す）、
+ * smelt = 精錬の区画まで（いままでどおり）。
+ */
+export type BeltReach = "none" | "transport" | "smelt";
+const LINE_STAGES: ReadonlySet<Stage> = new Set(["mine", "transport", "smelt", "process"]);
+
+/** 置き場 layer のベルトの長さ（台数の索引から。機械を1台ずつなめない）。 */
+export function beltReach(s: GameState, c: Content, layer: string): BeltReach {
+  return reachIn(machineIndex(s), c, layer);
+}
+
+function reachIn(idx: MachineIndex, c: Content, layer: string): BeltReach {
+  let reach: BeltReach = "none";
+  for (const d of c.machines) {
+    if (!LINE_STAGES.has(d.stage) || !(idx.byType.get(d.id)?.get(layer) ?? 0)) continue;
+    if (d.stage === "smelt" || d.stage === "process") return "smelt";
+    reach = "transport";
+  }
+  return reach;
+}
+
 /** 最初の区画（採掘）の左端と、区画どうしの隙間（工程の見出しの間に矢印を描く）。 */
 export const ZONE_X0 = 216;
 export const ZONE_GAP = 40;
@@ -177,6 +215,8 @@ export interface MachinePlacement {
   fixed: ReadonlyMap<number, Rect>;
   /** 見つけた順のグループ（上位の機械から見た順。あふれの表示の順）。 */
   groups: readonly PlacedGroup[];
+  /** 層ごとのベルトの長さ（beltReach）。深さでは変わらないので機械が変わったときだけ。 */
+  reach: ReadonlyMap<string, BeltReach>;
 }
 
 const FRONTIER_GRID = { cols: FRONTIER_COLS, rows: FRONTIER_ROWS };
@@ -194,10 +234,9 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
       return undefined;
     }
     const li = layerIndex.get(layer);
-    if (li === undefined || !(LAYER_STAGES as readonly Stage[]).includes(def.stage)) {
-      return undefined;
-    }
-    const z = ZONES[def.stage as LayerStage];
+    const zone = zoneOf(def.stage);
+    if (li === undefined || zone === undefined) return undefined;
+    const z = ZONES[zone];
     return {
       x: z.x0,
       y: SURFACE_H + li * LAYER_H + GRID_TOP,
@@ -221,10 +260,13 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
     if (!def) continue;
     const grid = gridFor(m.layer, def);
     if (grid === undefined) continue;
-    const key = `${m.layer}\u0000${def.stage}`;
+    // 層の中では区画ごと（鉱石処理の機械は精錬・電力の区画を一緒に使う）
+    const stage =
+      (m.layer !== "surface" && m.layer !== "frontier" && zoneOf(def.stage)) || def.stage;
+    const key = `${m.layer}\u0000${stage}`;
     let g = groups.get(key);
     if (!g) {
-      g = { layer: m.layer, stage: def.stage, grid, n: 0, hidden: 0, ids: [] };
+      g = { layer: m.layer, stage, grid, n: 0, hidden: 0, ids: [] };
       groups.set(key, g);
     }
     const size = grid ?? FRONTIER_GRID;
@@ -234,7 +276,9 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
     } else g.hidden += unitsOf(m);
     g.n++;
   }
-  return { fixed, groups: [...groups.values()] };
+  const idx = machineIndex(s);
+  const reach = new Map(c.layers.map((l) => [l.id, reachIn(idx, c, l.id)]));
+  return { fixed, groups: [...groups.values()], reach };
 }
 
 const placements = new WeakMap<
@@ -264,6 +308,8 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
   const digFace: Rect = { x: SHAFT_X - FACE_W / 2, y: faceBottom - FACE_H, w: FACE_W, h: FACE_H };
   const digChamber: Rect = { x: digFace.x, y: digFace.y - CHAMBER_H, w: FACE_W, h: CHAMBER_H };
 
+  // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
+  const placement = machinePlacement(s, c);
   const layers = c.layers.map((l, i) => ({
     id: l.id,
     rect: {
@@ -273,10 +319,9 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
       h: i === c.layers.length - 1 ? lastH : LAYER_H,
     },
     unlocked: s.depth >= l.startDepth,
+    reach: placement.reach.get(l.id) ?? ("none" as const),
   }));
 
-  // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
-  const placement = machinePlacement(s, c);
   const frontierGrid: Grid = {
     x: digFace.x,
     y: digFace.y - SLOT,

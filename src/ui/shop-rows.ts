@@ -1,6 +1,7 @@
 // ショップの「機械」タブの1行（純粋。DOM に触らない）。
 import { BALANCE, t } from "../content";
 import type { Content, MachineDef, Placement } from "../content";
+import { ORE_LAB_ID } from "../content/process";
 import { bulkQuote, canPlace, mergeQuote, ownedCount, type BuyAmount } from "../core/actions";
 import { unlockedLayers } from "../core/dig";
 import {
@@ -20,6 +21,7 @@ import {
   type GainReason,
   type PurchaseGain,
 } from "../core/purchase-gain";
+import type { LineProcess } from "../core/process";
 import { ratesFor } from "../core/rates";
 import type { MergeTier } from "../core/tier";
 import type { GameState, ModuleKind } from "../core/types";
@@ -139,6 +141,13 @@ function reasonText(r: GainReason, c: Content): string {
     const l = c.layers.find((x) => x.id === r.layer);
     return t("ui.gain.why.bottleneckAt", { layer: l ? t(l.nameKey) : r.layer, stage });
   }
+  if (r.kind === "processBefore") {
+    const def = c.machines.find((m) => m.id === r.machine);
+    return t("ui.gain.why.processBefore", { name: def ? t(def.nameKey) : r.machine });
+  }
+  if (r.kind === "material" || r.kind === "materialSpare") {
+    return t(`ui.gain.why.${r.kind}`, { material: t(`material.${r.material}`) });
+  }
   return t(`ui.gain.why.${r.kind}`);
 }
 
@@ -184,11 +193,14 @@ export function waitText(cost: number, money: number, perSec: number): string | 
   if (money >= cost || !(perSec > 0)) return undefined;
   const sec = (cost - money) / perSec;
   if (!(sec <= WAIT_MAX_SEC)) return undefined;
-  let time: string;
-  if (sec < 60) time = t("ui.wait.sec", { n: Math.max(1, Math.ceil(sec)) });
-  else if (sec < 3600) time = t("ui.wait.min", { n: Math.ceil(sec / 60) });
-  else time = t("ui.wait.hour", { n: Math.ceil(sec / 3600) });
-  return t("ui.wait", { time });
+  return t("ui.wait", { time: waitTime(sec) });
+}
+
+/** 待ち時間（秒）を「12秒」「5分」「3時間」に（どれも切り上げ。1秒未満は 1秒）。 */
+export function waitTime(sec: number): string {
+  if (sec < 60) return t("ui.wait.sec", { n: Math.max(1, Math.ceil(sec)) });
+  if (sec < 3600) return t("ui.wait.min", { n: Math.ceil(sec / 60) });
+  return t("ui.wait.hour", { n: Math.ceil(sec / 3600) });
 }
 
 function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): HomeInfo | undefined {
@@ -391,5 +403,49 @@ export function layerSettingsView(
       desc: t(`module.${kind}.desc`),
     })),
     ...(buySlot ? { buySlot } : {}),
+  };
+}
+
+/** 「機械」タブの置く層の、鉱石処理の一行（鉱石処理の研究を持っているときだけ）。 */
+export interface ProcessLineView {
+  layer: string;
+  /** 「処理：値段 ×2.0」 */
+  text: string;
+  /** 材料が足りない段ごとに「洗浄機：水が足りず 50%」。 */
+  short: string[];
+}
+
+/** 倍率を小数1桁に（切り捨て。×5.0 は全部処理したときだけ）。 */
+const mulOneDecimal = (m: number) => (Math.floor(m * 10 + 1e-9) / 10).toFixed(1);
+
+/** 鉱石処理の段で、材料が足りずに止まっている分の文（「洗浄機：水が足りず 50%」）。 */
+export function processShortTexts(c: Content, proc: LineProcess | undefined): string[] {
+  const out: string[] = [];
+  for (const st of proc?.stages ?? []) {
+    if (!st.material || !(st.demand > 0) || st.supplied >= 1) continue;
+    const def = c.machines.find((m) => m.id === st.machine);
+    out.push(
+      t("ui.process.short", {
+        stage: def ? t(def.nameKey) : st.machine,
+        material: t(`material.${st.material}`),
+        pct: Math.floor(st.supplied * 100),
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * 置く層 layer の鉱石処理の一行。鉱石処理の研究が無ければ null（はじめて遊ぶ人には見せない）。
+ * 処理の機械が無い層は「×1.0」。
+ */
+export function processLineView(s: GameState, c: Content, layer: string): ProcessLineView | null {
+  if (!s.blueprints.upgrades.includes(ORE_LAB_ID)) return null;
+  if (!c.layers.some((l) => l.id === layer)) return null;
+  const proc = ratesFor(s, c).lines.find((l) => l.layer === layer)?.process;
+  return {
+    layer,
+    text: t("ui.process.line", { mul: mulOneDecimal(proc?.mul ?? 1) }),
+    short: processShortTexts(c, proc),
   };
 }

@@ -10,8 +10,16 @@ import {
 } from "pixi.js";
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
-import type { LayerLine } from "../core/rates";
-import { PX, layerGeometry, lineMarks, placeInView, type LayerGeometry } from "./scene-logic";
+import type { LiveView } from "../core/live";
+import { LayerLiveView } from "./scene-live";
+import {
+  PX,
+  layerGeometry,
+  lineMarks,
+  placeInView,
+  type BeltClock,
+  type LayerGeometry,
+} from "./scene-logic";
 import type { SpriteTextures } from "./textures";
 import {
   GROUND_Y,
@@ -21,6 +29,7 @@ import {
   SURFACE_SPOTS,
   WORLD_W,
   ZONES,
+  type BeltReach,
   type Rect,
   type WorldLayout,
 } from "./world";
@@ -137,8 +146,18 @@ export function label(text: string, size: number, fill: number): Text {
 
 interface LayerParts {
   ground: TilingSprite;
-  belts: { inn: TilingSprite; out: TilingSprite } | null;
+  belts: { inn: TilingSprite; out: TilingSprite; turn: TilingSprite | null } | null;
   geo: LayerGeometry;
+  /** 解放済みの層だけ：いまの数字。 */
+  live: LayerLiveView | null;
+  /** ベルトを作ったときの長さ（機械が変わって長さが変わったら作り直す）。 */
+  reach: BeltReach;
+}
+
+/** ベルトのコマ（4 コマ。1 コマで模様が 2 ドット＝4px 進む）を、進んだ距離 dist から選ぶ。 */
+const BELT_STEP = 2 * PX;
+function beltFrame(dist: number, frames: number): number {
+  return ((Math.floor(dist / BELT_STEP) % frames) + frames) % frames;
 }
 
 export class Terrain {
@@ -146,11 +165,14 @@ export class Terrain {
   readonly dark = new Container(); // 未到達の暗がり
   readonly dug = new Container(); // 広間・横穴・縦穴・最前線の部屋
   readonly belts = new Container();
+  /** いまの数字（工程の見出しの下・層の名前の横）。地図の「数値」で隠す。 */
+  readonly live = new Container();
   readonly surface = new Container(); // 地上の建物
   readonly face = new Container(); // 掘削の最前線（クリック対象）
 
   private layers: LayerParts[] = [];
   private reachedKey = "";
+  private beltLayout: WorldLayout | null = null;
   private belowFrontier = rectSprite(0x060504, 0.65);
   private shaft = new Graphics();
   private chamber = new Graphics();
@@ -162,6 +184,7 @@ export class Terrain {
   /** まだ届いていない層の「？？？ 50m」。見えている部分の中に置き直す。 */
   private lockedLabels: Array<{ text: Text; home: { x: number; y: number }; layer: number }> = [];
   private drawnFaceY = Number.NaN;
+  private drawnLive: LiveView | null = null;
 
   constructor(
     private c: Content,
@@ -259,7 +282,10 @@ export class Terrain {
 
   /** 到達した層が変わったときだけ作り直す部分。 */
   private rebuildLayers(layout: WorldLayout): void {
-    for (const p of this.layers) p.ground.destroy();
+    for (const p of this.layers) {
+      p.ground.destroy();
+      p.live?.destroy();
+    }
     this.layers = [];
     this.lockedLabels = [];
     // destroy() は親から外れるので、先に対象を別の配列へ取り出す
@@ -282,7 +308,7 @@ export class Terrain {
       });
       ground.position.set(l.rect.x, l.rect.y);
       this.back.addChild(ground);
-      const geo = layerGeometry(l.rect.y);
+      const geo = layerGeometry(l.rect.y, l.reach);
 
       if (!l.unlocked) {
         const veil = rectSprite(0x060504, LOCKED_VEIL);
@@ -293,7 +319,7 @@ export class Terrain {
         tx.position.set(home.x, home.y);
         this.lockedLabels.push({ text: tx, home, layer: i });
         this.dark.addChild(veil, tx);
-        this.layers.push({ ground, belts: null, geo });
+        this.layers.push({ ground, belts: null, geo, live: null, reach: l.reach });
         return;
       }
 
@@ -308,21 +334,79 @@ export class Terrain {
       this.dug.addChild(name);
       this.dug.addChild(...this.lineMarkViews(l.rect.y));
 
-      const belt = (x0: number, x1: number, y: number) => {
-        const b = new TilingSprite({
-          texture: this.tex.first("belt"),
-          width: Math.abs(x1 - x0),
-          height: 16 * PX,
-          tileScale: { x: PX, y: PX },
-        });
-        b.position.set(Math.min(x0, x1), y - 8 * PX);
-        this.belts.addChild(b);
-        return b;
-      };
-      const inn = belt(geo.laneIn.x0 - 16, geo.laneIn.x1 + 16, geo.laneIn.y);
-      const out = belt(geo.laneOut.x0, geo.laneOut.x1 + 16, geo.laneOut.y);
-      this.layers.push({ ground, belts: { inn, out }, geo });
+      const live = new LayerLiveView(l.rect.y, name);
+      this.live.addChild(live.view);
+      this.layers.push({ ground, belts: this.buildBelts(geo), geo, live, reach: l.reach });
     });
+    this.drawnLive = null;
+  }
+
+  /** 層のベルト（行き・帰り、精錬の無い層は折り返しも）。流れの機械が無い層は無し。 */
+  private buildBelts(geo: LayerGeometry): LayerParts["belts"] {
+    if (geo.reach === "none") return null;
+    const belt = (x0: number, x1: number, y: number) => {
+      const b = new TilingSprite({
+        texture: this.tex.first("belt"),
+        width: Math.abs(x1 - x0),
+        height: 16 * PX,
+        tileScale: { x: PX, y: PX },
+      });
+      b.position.set(Math.min(x0, x1), y - 8 * PX);
+      this.belts.addChild(b);
+      return b;
+    };
+    let turn: TilingSprite | null = null;
+    if (geo.turn) {
+      // 下向きのベルト：横向きのベルトを 90° 回す（模様の右が下）。行きと帰りのベルトの帯を覆う長さ
+      const { x, y0, y1 } = geo.turn;
+      turn = belt(0, y1 - y0 + 9 * PX, 0);
+      turn.rotation = Math.PI / 2;
+      turn.position.set(x + 8 * PX, y0 - 4 * PX);
+    }
+    const inn = belt(geo.laneIn.x0 - 16, geo.laneIn.x1 + 16, geo.laneIn.y);
+    const out = belt(geo.laneOut.x0, geo.laneOut.x1 + 16, geo.laneOut.y);
+    return { inn, out, turn };
+  }
+
+  /** 機械が変わってベルトの長さが変わった層だけ、ベルトを作り直す（P4：毎フレームではない）。 */
+  private refreshBelts(layout: WorldLayout): void {
+    layout.layers.forEach((l, i) => {
+      const p = this.layers[i];
+      if (!p || !l.unlocked || p.reach === l.reach) return;
+      if (p.belts) {
+        p.belts.inn.destroy();
+        p.belts.out.destroy();
+        p.belts.turn?.destroy();
+      }
+      p.reach = l.reach;
+      p.geo = layerGeometry(l.rect.y, l.reach);
+      p.belts = this.buildBelts(p.geo);
+    });
+  }
+
+  /** 地図の「数値」：いまの数字を出すか（機械の動く速さ・ベルトの速さはいつも本当の流れ）。 */
+  setNumbers(show: boolean): void {
+    this.live.visible = show;
+  }
+
+  /** いまの数字（レートが変わったときだけ呼ぶ。同じ live なら何もしない）。 */
+  setLive(live: LiveView): void {
+    if (live === this.drawnLive) return;
+    this.drawnLive = live;
+    this.layers.forEach((p, i) => {
+      const id = this.c.layers[i]?.id;
+      if (p.live && id) p.live.set(live.layers.get(id), live.power);
+    });
+  }
+
+  /** 通しテスト用：いちばん上の、数字を出している層の採掘の行（隠していれば null）。 */
+  firstMineText(): string | null {
+    if (!this.live.visible) return null;
+    for (const p of this.layers) {
+      const text = p.live?.mineText();
+      if (text) return text;
+    }
+    return null;
   }
 
   /** 工程の見出し（採掘 → 運搬 → 精錬、電力）と、縦穴の脇の「↑出荷へ」。 */
@@ -405,11 +489,15 @@ export class Terrain {
   }
 
   /** visible：画面に見えている世界の四角（HUD に隠れた右端を除く）。 */
-  update(layout: WorldLayout, lines: Map<string, LayerLine>, time: number, visible?: Rect): void {
+  update(layout: WorldLayout, time: number, clock: BeltClock, visible?: Rect): void {
     const key = layout.layers.map((l) => (l.unlocked ? 1 : 0)).join("");
     if (key !== this.reachedKey || this.layers.length !== layout.layers.length) {
       this.reachedKey = key;
       this.rebuildLayers(layout);
+    }
+    if (layout !== this.beltLayout) {
+      this.beltLayout = layout;
+      this.refreshBelts(layout);
     }
     // 「？？？ 50m」は層の見えている部分の中へ（スマホの狭い画面で、端に 1 文字だけ出ないように）
     for (const lb of this.lockedLabels) {
@@ -459,16 +547,16 @@ export class Terrain {
       });
     }
 
-    // ベルトは流れているときだけ動く
+    // ベルトは流れの速さで進む（流れていなければ止まる。進んだ距離は BeltClock が品物と共有）
+    const frames = this.tex.anim("belt");
+    const n = frames.length;
     this.layers.forEach((p, i) => {
       if (!p.belts) return;
-      const line = lines.get(layout.layers[i]!.id);
-      const moving = !!line && line.ore + line.ingot > 0;
-      p.belts.inn.texture = moving ? this.tex.at("belt", time) : this.tex.first("belt");
-      p.belts.out.texture = moving ? this.tex.at("belt", time, true) : this.tex.first("belt");
+      const f = beltFrame(clock.distOf(layout.layers[i]!.id), n);
+      p.belts.inn.texture = frames[f]!;
+      p.belts.out.texture = frames[n - 1 - f]!;
+      if (p.belts.turn) p.belts.turn.texture = frames[f]!;
     });
-    let shipping = false;
-    for (const l of lines.values()) if (l.ore + l.ingot > 0) shipping = true;
-    this.surfaceBelt.texture = shipping ? this.tex.at("belt", time) : this.tex.first("belt");
+    this.surfaceBelt.texture = frames[beltFrame(clock.surface, n)]!;
   }
 }

@@ -5,7 +5,11 @@ const G = 1.15;
 
 /** 層 id の置き場の倍率（layers.ts の costMul）。 */
 const costMulOf = (id: string): number => layers.find((l) => l.id === id)!.costMul;
-// output: mine/transport/smelt/ship=個/秒, power=発電量, dig=掘削力/秒, cat=1
+/** 層 id の始まりの深さ。 */
+const depthOf = (id: string): number => layers.find((l) => l.id === id)!.startDepth;
+/** 鉱石処理の機械：設計図の「鉱石処理の研究」で開く。開くまでは未解放の一覧にも出さない。 */
+const ORE_LAB = { blueprintUpgrade: "bp-ore-lab", hidden: true } as const;
+// output: mine/transport/smelt/ship/process=個/秒, power=発電量, dig=掘削力/秒, cat=1, material=材料/秒
 export const machines: MachineDef[] = [
   // dig (frontier)
   {
@@ -228,6 +232,104 @@ export const machines: MachineDef[] = [
     powerUse: 0,
     sprite: "gen-geo",
     homeLayer: "magma",
+  },
+  // 鉱石処理（I1・Ruling AV）：設計図の「鉱石処理の研究」で開く。運搬と精錬のあいだで鉱石を処理し、
+  // 処理した分の品物の値段を上げる（output は処理できる鉱石の数/秒）
+  {
+    id: "crusher",
+    nameKey: "machine.crusher.name",
+    descKey: "machine.crusher.desc",
+    stage: "process",
+    placement: "layer",
+    unlock: ORE_LAB,
+    baseCost: 2_000_000,
+    costGrowth: G,
+    output: 4,
+    powerUse: 10,
+    sprite: "crusher",
+  },
+  {
+    id: "washer",
+    nameKey: "machine.washer.name",
+    descKey: "machine.washer.desc",
+    stage: "process",
+    placement: "layer",
+    unlock: ORE_LAB,
+    baseCost: 20_000_000,
+    costGrowth: G,
+    output: 3,
+    powerUse: 20,
+    sprite: "washer",
+  },
+  {
+    id: "chem-plant",
+    nameKey: "machine.chem-plant.name",
+    descKey: "machine.chem-plant.desc",
+    stage: "process",
+    placement: "layer",
+    unlock: ORE_LAB,
+    baseCost: 200_000_000,
+    costGrowth: G,
+    output: 2,
+    powerUse: 40,
+    sprite: "chem-plant",
+  },
+  {
+    id: "crystallizer",
+    nameKey: "machine.crystallizer.name",
+    descKey: "machine.crystallizer.desc",
+    stage: "process",
+    placement: "layer",
+    unlock: ORE_LAB,
+    baseCost: 2_000_000_000,
+    costGrowth: G,
+    output: 1,
+    powerUse: 80,
+    sprite: "crystallizer",
+  },
+  // 鉱石処理の材料（その層にしか無い資源を使う。作った分は全層で分ける。output は材料の数/秒）。
+  // 置き場の倍率を掛けた値段が元の値段になるように（Ruling AF の発電機と同じ）
+  {
+    id: "pump",
+    nameKey: "machine.pump.name",
+    descKey: "machine.pump.desc",
+    stage: "material",
+    placement: "layer",
+    unlock: { ...ORE_LAB, depth: depthOf("lake") },
+    baseCost: 20_000_000 / costMulOf("lake"),
+    costGrowth: G,
+    output: 3,
+    powerUse: 20,
+    sprite: "pump",
+    homeLayer: "lake",
+  },
+  {
+    id: "extractor",
+    nameKey: "machine.extractor.name",
+    descKey: "machine.extractor.desc",
+    stage: "material",
+    placement: "layer",
+    unlock: { ...ORE_LAB, depth: depthOf("magma") },
+    baseCost: 200_000_000 / costMulOf("magma"),
+    costGrowth: G,
+    output: 2,
+    powerUse: 40,
+    sprite: "extractor",
+    homeLayer: "magma",
+  },
+  {
+    id: "catalyst-rig",
+    nameKey: "machine.catalyst-rig.name",
+    descKey: "machine.catalyst-rig.desc",
+    stage: "material",
+    placement: "layer",
+    unlock: { ...ORE_LAB, depth: depthOf("ruins") },
+    baseCost: 2_000_000_000 / costMulOf("ruins"),
+    costGrowth: G,
+    output: 1,
+    powerUse: 80,
+    sprite: "catalyst-rig",
+    homeLayer: "ruins",
   },
   // cat
   {

@@ -4,19 +4,21 @@ import { newGame } from "../core/state";
 import { achievementList, achievementPct } from "./achievement-list";
 
 const c = CONTENT;
+/** はじめて遊ぶ人に見せる実績（エンドコンテンツの requires のあるものは、そろうまで出さない）。 */
+const firstRun = c.achievements.filter((a) => !a.requires);
 const row = (list: ReturnType<typeof achievementList>, id: string) =>
   list.rows.find((r) => r.id === id)!;
 
 describe("achievementList", () => {
-  it("lists every achievement in content order, with name and condition", () => {
+  it("lists every first-run achievement in content order, with name and condition", () => {
     const list = achievementList(newGame(0), c);
-    expect(list.rows.map((r) => r.id)).toEqual(c.achievements.map((a) => a.id));
-    for (const [i, a] of c.achievements.entries()) {
+    expect(list.rows.map((r) => r.id)).toEqual(firstRun.map((a) => a.id));
+    for (const [i, a] of firstRun.entries()) {
       expect(list.rows[i]!.name).toBe(t(a.nameKey));
       expect(list.rows[i]!.desc).toBe(t(a.descKey));
       expect(list.rows[i]!.done).toBe(false);
     }
-    expect(list.total).toBe(c.achievements.length);
+    expect(list.total).toBe(firstRun.length);
     expect(list.done).toBe(0);
   });
 
@@ -28,16 +30,16 @@ describe("achievementList", () => {
     expect(list.header).toBe(
       t("ui.ach.header", {
         n: 3,
-        total: c.achievements.length,
+        total: firstRun.length,
         each: BALANCE.achievementBonus * 100,
         pct: 3,
         milk: 12,
       }),
     );
     expect(list.header).toBe(
-      "実績 3/" + c.achievements.length + "・1つにつき全体の生産 +1%（いま +3%）・猫のミルク 12%",
+      "実績 3/" + firstRun.length + "・1つにつき全体の生産 +1%（いま +3%）・猫のミルク 12%",
     );
-    expect(list.header).toContain(`3/${c.achievements.length}`);
+    expect(list.header).toContain(`3/${firstRun.length}`);
     expect(list.header).toContain("+1%");
     expect(list.header).toContain("+3%");
     expect(row(list, "earn-1k").done).toBe(true);
@@ -47,7 +49,7 @@ describe("achievementList", () => {
   it("header shows the cat's milk: 4% per achievement, 36 → 144%", () => {
     const s = newGame(0);
     expect(achievementList(s, c).header).toBe(
-      `実績 0/${c.achievements.length}・1つにつき全体の生産 +1%（いま +0%）・猫のミルク 0%`,
+      `実績 0/${firstRun.length}・1つにつき全体の生産 +1%（いま +0%）・猫のミルク 0%`,
     );
     s.achievements = Array.from({ length: 36 }, (_, i) => `a${i}`);
     expect(achievementList(s, c).header).toContain("・猫のミルク 144%");
@@ -105,14 +107,14 @@ describe("achievement goals", () => {
     for (const a of c.achievements) {
       if (!a.goal) continue;
       s.earnedAllTime = s.depth = s.oreMinedAllTime = s.stats.playMs = 0;
-      expect(a.check(s), a.id).toBe(a.goal.value(s) >= a.goal.need);
+      expect(a.check(s, CONTENT), a.id).toBe(a.goal.value(s) >= a.goal.need);
     }
     s.earnedAllTime = 1e12;
     s.depth = 2000;
     s.oreMinedAllTime = 1e6;
     s.stats.playMs = 86_400_000;
     for (const a of c.achievements) {
-      if (a.goal) expect(a.check(s), a.id).toBe(a.goal.value(s) >= a.goal.need);
+      if (a.goal) expect(a.check(s, CONTENT), a.id).toBe(a.goal.value(s) >= a.goal.need);
     }
   });
 });

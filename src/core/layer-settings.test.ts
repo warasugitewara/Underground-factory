@@ -270,7 +270,8 @@ describe("layer settings and the rest of the game", () => {
       "overclock-1",
       "module-1",
     ]);
-    const check = (id: string) => CONTENT.achievements.find((a) => a.id === id)!.check;
+    const check = (id: string) => (s: GameState) =>
+      CONTENT.achievements.find((a) => a.id === id)!.check(s, CONTENT);
     const s = bedrock();
     expect(check("overclock-1")(s)).toBe(false);
     expect(check("module-1")(s)).toBe(false);

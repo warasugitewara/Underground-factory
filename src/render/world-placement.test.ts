@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
-import type { MachineDef, Stage } from "../content";
+import type { MachineDef } from "../content";
 import { buyMachines } from "../core/actions";
 import { seededRng } from "../core/game";
 import { newGame } from "../core/state";
@@ -14,7 +14,6 @@ import {
   FRONTIER_ROWS,
   GRID_TOP,
   LAYER_H,
-  LAYER_STAGES,
   SHAFT_X,
   SLOT,
   ROWS,
@@ -25,7 +24,7 @@ import {
   depthToY,
   layoutWorld,
   machinePlacement,
-  type LayerStage,
+  zoneOf,
   type Rect,
   type WorldLayout,
 } from "./world";
@@ -62,8 +61,10 @@ function oldMachineLayout(s: GameState): Pick<WorldLayout, "slots" | "overflow">
       return null;
     }
     const li = layerIndex.get(layer);
-    if (li === undefined || !(LAYER_STAGES as readonly Stage[]).includes(def.stage)) return null;
-    const z = ZONES[def.stage as LayerStage];
+    // 鉱石処理（I1）の機械は、精錬・電力の区画を一緒に使う（zoneOf）
+    const zone = zoneOf(def.stage);
+    if (li === undefined || zone === undefined) return null;
+    const z = ZONES[zone];
     return { x: z.x0, y: SURFACE_H + li * LAYER_H + GRID_TOP, cols: z.cols, rows: ROWS };
   };
   const slots = new Map<number, Rect>();
@@ -80,9 +81,11 @@ function oldMachineLayout(s: GameState): Pick<WorldLayout, "slots" | "overflow">
     if (!def) continue;
     const grid = gridFor(m.layer, def);
     if (!grid) continue;
-    const key = `${m.layer}\u0000${def.stage}`;
+    const stage =
+      (m.layer !== "surface" && m.layer !== "frontier" && zoneOf(def.stage)) || def.stage;
+    const key = `${m.layer}\u0000${stage}`;
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { layer: m.layer, stage: def.stage, grid, n: 0 }));
+    if (!g) groups.set(key, (g = { layer: m.layer, stage, grid, n: 0 }));
     if (g.n < grid.cols * grid.rows) slots.set(m.id, slotRect(grid, g.n));
     g.n++;
   }

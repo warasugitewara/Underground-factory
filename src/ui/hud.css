@@ -450,6 +450,33 @@
   color: var(--amber-soft);
   background: var(--amber-bg);
 }
+/* 層のいまの稼ぎ（地図の「数値」と一緒に隠す）：名前の下の小さな 2 行目 */
+.hud-layers button:has(.earn) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  padding: 2px 10px;
+}
+.hud-layers .earn {
+  font-family: var(--num);
+  font-size: 10px;
+  color: var(--sub);
+}
+/* 鉱石処理の一行（置く層の品物の値段の倍率と、材料が足りない段） */
+.hud-process {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+.hud-process .mul {
+  color: var(--amber-soft);
+  font-weight: 700;
+}
+.hud-process .short {
+  color: var(--warn);
+}
 /* 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり */
 .hud-layer-set {
   display: flex;
@@ -888,6 +915,15 @@
   background: var(--amber-bg);
   border-color: var(--amber);
 }
+/* 地図の「数値」：押しているあいだ（出している）は琥珀の縁 */
+.hud-mapctl .numbers {
+  font-size: 12px;
+  color: var(--sub);
+}
+.hud-mapctl .numbers[aria-pressed="true"] {
+  color: var(--amber-soft);
+  border-color: var(--amber);
+}
 .hud-minimap {
   position: relative;
   width: 44px;
@@ -1081,6 +1117,28 @@
 }
 .hud-machine-info li.warn {
   color: #ffb39c;
+}
+/* 倍率の内訳・合計・いま（Ruling AY） */
+.hud-machine-info .mul {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.hud-machine-info .mul .parts {
+  color: var(--sub);
+}
+.hud-machine-info .mul .sum {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-family: var(--num);
+}
+.hud-machine-info .mul .sum b {
+  font-weight: 400;
+  color: var(--amber-soft);
+}
+.hud-machine-info .mul .now {
+  color: var(--text);
 }
 .hud-machine-info .bottleneck {
   margin-top: 8px;

@@ -184,9 +184,20 @@
       <div class="hud-layers" role="group" aria-label={t("ui.placeLayer")}>
         <span class="label">{t("ui.placeLayer")}</span>
         {#each v.layers as l (l.id)}
-          <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}>{l.name}</button>
+          <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}
+            >{l.name}{#if l.earn && hud.showNumbers}<small class="earn" data-earn>{l.earn}</small>{/if}</button
+          >
         {/each}
       </div>
+      {#if v.processLine}
+        <!-- 鉱石処理（鉱石処理の研究のあと）：置く層の品物の値段の倍率と、材料が足りない段 -->
+        <div class="hud-process" data-process-line={v.processLine.layer}>
+          <div class="mul">{v.processLine.text}</div>
+          {#each v.processLine.short as line (line)}
+            <div class="short">{line}</div>
+          {/each}
+        </div>
+      {/if}
       {#if v.layerSettings}
         {@const ls = v.layerSettings}
         {@const slotWait = ls.buySlot && !ls.buySlot.affordable ? ls.buySlot.wait : undefined}

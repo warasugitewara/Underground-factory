@@ -1,5 +1,6 @@
 // 買うと何が増えるか（ショップの「買うと +◯/秒」）。状態は変えない。
 import type { Content, EffectTarget, MachineDef, Stage } from "../content";
+import { PROCESS_CHAIN, type MaterialId } from "../content/process";
 import type { NodeStage } from "./graph";
 import { affectedBySettings, mulsOf, settingOf } from "./layer-settings";
 import { countOf, stageCountAt } from "./machine-index";
@@ -37,6 +38,14 @@ export type GainReason =
   | { kind: "powerSpare" }
   /** 掘削機：深さが進む（お金は増えない）。 */
   | { kind: "dig" }
+  /** 鉱石処理：この段の材料が足りない。 */
+  | { kind: "material"; material: MaterialId }
+  /** 鉱石処理の材料：もう使う分より多く作っている（使う機械が無いときも）。 */
+  | { kind: "materialSpare"; material: MaterialId }
+  /** 鉱石処理：前の段（machine）が、届いた鉱石を全部は処理していない（その段の機械が無い・足りない）。 */
+  | { kind: "processBefore"; machine: string }
+  /** 鉱石処理：この段はもう、届く鉱石を全部処理している。 */
+  | { kind: "processSpare" }
   /** ほかのわけで増えない（まだお金の入る流れが無いなど）。 */
   | { kind: "other" };
 
@@ -145,6 +154,39 @@ function stageReason(
   }
 }
 
+/**
+ * 鉱石処理の機械・材料を作る機械を増やしても増えないわけ（買った後のレートで見る）。処理の段は、
+ * 手前から順に：この段の材料が足りない → 前の段が届いた鉱石を全部は処理していない（前の段の機械が無い・
+ * 足りない・材料が足りない）→ 鉱石がまだ流れてこない（ラインのボトルネック）→ この段はもう全部処理している。
+ * 材料：もう使う分より多く作っている（使う機械が無いときも）。
+ */
+function processReason(def: MachineDef, after: Rates, layer: string): GainReason | null {
+  const k = PROCESS_CHAIN.findIndex((st) => st.machine === def.id);
+  if (def.stage === "process" && k >= 0) {
+    const line = after.lines.find((l) => l.layer === layer);
+    const proc = line?.process;
+    const st = proc?.stages[k];
+    if (st?.material && st.demand > 0 && st.supplied < 1) {
+      return { kind: "material", material: st.material };
+    }
+    const input = proc?.input ?? 0;
+    if (proc && input > 0) {
+      const tol = 1e-9 * input;
+      for (let j = 0; j < k; j++) {
+        const prev = proc.stages[j]!;
+        if (prev.flow < input - tol) return { kind: "processBefore", machine: prev.machine };
+      }
+      return { kind: "processSpare" };
+    }
+    // 鉱石が流れてこない：ラインのわけ（出荷・採掘や運搬のボトルネック）
+    if (line?.bottleneck === "ship") return { kind: "ship" };
+    if (line?.bottleneck) return { kind: "bottleneck", stage: line.bottleneck };
+    return { kind: "other" };
+  }
+  const m = after.materials.find((x) => x.producer === def.id);
+  return m ? { kind: "materialSpare", material: m.id } : null;
+}
+
 /** extra の機械を足した（まとめた）ときの増え方と、増えないわけ。 */
 function extraGain(
   s: GameState,
@@ -159,6 +201,8 @@ function extraGain(
   if (d.money <= 0) {
     if (def.powerUse > 0 && after.powerEfficiency < 1) {
       reason = base.powerEfficiency < 1 ? { kind: "power" } : { kind: "powerRunsOut" };
+    } else if (def.stage === "process" || def.stage === "material") {
+      reason = processReason(def, after, extra.layer);
     } else {
       reason = stageReason(def.stage, base, after, [
         after.lines.find((l) => l.layer === extra.layer),

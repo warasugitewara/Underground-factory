@@ -16,7 +16,7 @@ import {
   type GuideTarget,
 } from "../core/guide";
 import { overclockedLayers } from "../core/layer-settings";
-import { formatCount } from "../core/numbers";
+import { formatCount, formatJa } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
 import type { NodeStage } from "../core/graph";
@@ -30,6 +30,9 @@ import { slotIsAhead } from "../save/storage";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { loadRateUnit, rateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
+import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
+import { nextLayerText } from "./next-layer";
+import { liveFor } from "../core/live";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
 import {
@@ -43,9 +46,11 @@ import {
   gainEffect,
   layerSettingsView,
   machineRow,
+  processLineView,
   waitText,
   type HomeInfo,
   type LayerSettingsView,
+  type ProcessLineView,
   type MergeRow,
   type RowEffect,
 } from "./shop-rows";
@@ -115,6 +120,8 @@ export interface HudView {
   powerGen: number;
   catPoints: number;
   depth: number;
+  /** 「鉄鉱層まで あと5分」（いちばん深い層まで来ていれば null）。 */
+  nextLayer: string | null;
   mood: number;
   catHappy: boolean;
   canFeed: boolean;
@@ -123,12 +130,15 @@ export interface HudView {
   catPointProgress: number;
   feedsToNextPoint: number;
   chips: Chip[];
-  layers: { id: string; name: string }[];
+  /** 置く層の選択肢。earn：その層のいまの稼ぎ「+1.2万/秒」（稼いでいない層は null。地図の「数値」と一緒に隠す）。 */
+  layers: { id: string; name: string; earn: string | null }[];
   lines: LineView[];
   /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
   placeLayer: string;
   /** 置く層の設定（オーバークロック・モジュールの枠）。50m より上・「機械」タブ以外では null。 */
   layerSettings: LayerSettingsView | null;
+  /** 置く層の鉱石処理の一行。鉱石処理の研究が無い・「機械」タブ以外では null。 */
+  processLine: ProcessLineView | null;
   machines: ShopRow[];
   machinesLocked: LockedRow[];
   /** 機械のまとめ買いの数（値段はその台数の合計）。 */
@@ -171,7 +181,8 @@ export function clock(ms: number): string {
 export { formatCount };
 const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
 
-function lockText(u: Unlock | undefined, c: Content): string {
+/** 未解放の条件。もうそろっている設計図アップグレードは書かない（足りないものだけ）。 */
+function lockText(u: Unlock | undefined, s: GameState, c: Content): string {
   const parts: string[] = [];
   if (u?.depth) parts.push(t("ui.lock.depth", { depth: u.depth }));
   if (u?.machine) {
@@ -180,11 +191,12 @@ function lockText(u: Unlock | undefined, c: Content): string {
       t("ui.lock.machine", { name: def ? t(def.nameKey) : u.machine.id, count: u.machine.count }),
     );
   }
-  if (u?.blueprintUpgrade) {
+  if (u?.blueprintUpgrade && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
     const def = c.blueprintUpgrades.find((b) => b.id === u.blueprintUpgrade);
     parts.push(t("ui.lock.blueprint", { name: def ? t(def.nameKey) : u.blueprintUpgrade }));
   }
   if (u?.achievements !== undefined) parts.push(t("ui.lock.achievements", { n: u.achievements }));
+  if (u?.relocations !== undefined) parts.push(t("ui.lock.relocations", { n: u.relocations }));
   return t("ui.locked", { cond: parts.join(t("ui.lock.join")) });
 }
 
@@ -197,16 +209,28 @@ function previewOrder(u: Unlock | undefined): number {
   return u?.depth ?? 0;
 }
 
+/**
+ * まだ「？？？」の一覧にも出さないもの（unlock.hidden：エンドコンテンツ）。深さ以外の条件
+ * （設計図アップグレード・移転の回数）がそろうまで隠す。そろえば、あとは深さを待つものとして見せる。
+ */
+function secret(u: Unlock | undefined, s: GameState): boolean {
+  if (!u?.hidden) return false;
+  if (u.blueprintUpgrade !== undefined && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
+    return true;
+  }
+  return u.relocations !== undefined && !(s.stats.relocations >= u.relocations);
+}
+
 function lockedPreview<T extends { id: string; unlock?: Unlock }>(
   defs: T[],
   s: GameState,
   c: Content,
 ): LockedRow[] {
   return defs
-    .filter((d) => !isUnlocked(d.unlock, s))
+    .filter((d) => !isUnlocked(d.unlock, s) && !secret(d.unlock, s))
     .sort((a, b) => previewOrder(a.unlock) - previewOrder(b.unlock))
     .slice(0, LOCKED_PREVIEW)
-    .map((d) => ({ id: d.id, text: lockText(d.unlock, c) }));
+    .map((d) => ({ id: d.id, text: lockText(d.unlock, s, c) }));
 }
 
 function targetKey(tg: EffectTarget): string {
@@ -354,6 +378,7 @@ export function buildView(
   const s = game.state;
   const c = game.content;
   const r = game.rates();
+  const live = liveFor(s, c, r);
   const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
   const open = unlockedLayers(s, c);
   const place = open.some((l) => l.id === placeLayer) ? placeLayer! : (open.at(-1)?.id ?? "");
@@ -441,6 +466,7 @@ export function buildView(
     powerGen: r.powerGen,
     catPoints: s.cat.points,
     depth: s.depth,
+    nextLayer: nextLayerText(s.depth, c, r.digMetersPerSec),
     mood: s.cat.mood,
     catHappy: isCatHappy(s),
     canFeed: canFeed(s),
@@ -448,9 +474,17 @@ export function buildView(
     catPointProgress: Math.max(0, Math.min(1, s.cat.pointProgress)),
     feedsToNextPoint: feedsToNextPoint(s, c),
     chips: chips(s, c, r.powerEfficiency),
-    layers: open.map((l) => ({ id: l.id, name: t(l.nameKey) })),
+    layers: open.map((l) => {
+      const money = live.layers.get(l.id)?.money;
+      return {
+        id: l.id,
+        name: t(l.nameKey),
+        earn: money !== undefined && money > 0 ? t("ui.perSec", { rate: formatJa(money) }) : null,
+      };
+    }),
     placeLayer: place,
     layerSettings: shows("machines") ? layerSettingsView(s, c, place) : null,
+    processLine: shows("machines") ? processLineView(s, c, place) : null,
     lines: r.lines.map((l) => ({
       layer: l.layer,
       name: layerName.get(l.layer) ?? l.layer,
@@ -597,6 +631,9 @@ export interface HudModel {
   setBuyAmount(amount: BuyAmount): void;
   /** 速さの単位（/秒 か /時）を選ぶ（この端末に覚えておく。セーブには入れない）。 */
   setRateUnit(unit: RateUnit): void;
+  /** 地図の「数値」を出しているか（この端末に覚えておく。はじめは出す）。 */
+  readonly showNumbers: boolean;
+  setShowNumbers(show: boolean): void;
   /** ショップで開いているタブ。 */
   shopTab: ShopTab;
   /** スマホのシートが開いているか（PC では常に開いて見える）。 */
@@ -656,6 +693,7 @@ class Hud implements HudModel {
   machineHover: MachineHover | null = $state.raw(null);
   now: number = $state(0);
   mobile: boolean = $state(false);
+  showNumbers: boolean = $state(loadMapNumbers());
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
   balanceNotice: boolean = $state(false);
   resetConfirm: boolean = $state(false);
@@ -678,6 +716,7 @@ class Hud implements HudModel {
     // 速さの単位は表示の関数が読むので、最初の表示より先に、この端末に覚えておいた単位にしておく
     setRateUnit(loadRateUnit());
     this.refresh();
+    map.setNumbers(this.showNumbers);
     // HUD より先に advance されていても「おかえり」を出す
     this.showWelcome(game.takeOfflineReport());
     this.balanceNotice = game.state.balanceRev < BALANCE_REV;
@@ -763,6 +802,12 @@ class Hud implements HudModel {
     setRateUnit(unit);
     saveRateUnit(unit);
     this.refresh();
+  }
+
+  setShowNumbers(show: boolean): void {
+    this.showNumbers = show;
+    saveMapNumbers(show);
+    this.map.setNumbers(show);
   }
 
   openShopTab(tab: ShopTab): void {

@@ -1,6 +1,7 @@
 // ショップの「実績」タブの中身（純粋。DOM に触らない）。
 import { BALANCE, t } from "../content";
 import type { AchievementDef, Content } from "../content";
+import { isUnlocked } from "../core/dig";
 import { milk } from "../core/effects";
 import { formatCount } from "../core/numbers";
 import type { GameState } from "../core/types";
@@ -38,9 +39,19 @@ function progress(goal: NonNullable<AchievementDef["goal"]>, s: GameState): stri
   return t(`ui.ach.progress.${goal.unit}`, { have: fmt(have), need: round(fmt(goal.need)) });
 }
 
+/**
+ * 「実績」タブに出す実績：requires がそろったもの、または取ったもの（エンドコンテンツの実績は、
+ * そこまで来るまで見せず、数にも入れない）。
+ */
+export function listedAchievements(s: GameState, c: Content): AchievementDef[] {
+  return c.achievements.filter(
+    (a) => !a.requires || isUnlocked(a.requires, s) || s.achievements.includes(a.id),
+  );
+}
+
 export function achievementList(s: GameState, c: Content): AchievementList {
   const got = new Set(s.achievements);
-  const rows = c.achievements.map((a): AchievementRow => {
+  const rows = listedAchievements(s, c).map((a): AchievementRow => {
     const done = got.has(a.id);
     return {
       id: a.id,

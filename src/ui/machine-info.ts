@@ -6,9 +6,11 @@ import { collectEffects, mult } from "../core/effects";
 import { activeLayerMuls, affectedBySettings, settingOf } from "../core/layer-settings";
 import { tierCountsAt } from "../core/machine-index";
 import { formatJa } from "../core/numbers";
+import { machineBreakdown, machineNow } from "../core/live";
+import { ratesFor, stageFlows, type StageFlow } from "../core/rates";
 import { digRate } from "./shop-rows";
-import { computeRates, stageFlows, type StageFlow } from "../core/rates";
 import { tierPower } from "../core/tier";
+import { processShortTexts } from "./shop-rows";
 import type { GameState } from "../core/types";
 
 export interface InfoLine {
@@ -31,6 +33,12 @@ export interface MachineInfoView {
   lines: InfoLine[];
   /** この工程が層のボトルネックのときだけ。 */
   bottleneck: string | null;
+  /** 倍率の内訳（×1 の部分は出さない。「強化 ×2」…）。猫の機械は空。 */
+  breakdown: string[];
+  /** 「合計 ×3.5」（猫の機械は null）。 */
+  total: string | null;
+  /** 「いま 12/秒」：この層のこの種類の機械が、いま全部で出している量（猫の機械は null）。 */
+  live: string | null;
 }
 
 const LINE_STAGES: readonly Stage[] = ["mine", "transport", "smelt"];
@@ -64,7 +72,7 @@ export function machineInfo(
   const n = ownedCount(s, def.id, target.layer);
   if (n === 0) return null;
 
-  const rates = computeRates(s, c);
+  const rates = ratesFor(s, c);
   const flows = stageFlows(s, c);
   const eff = collectEffects(s, c);
   const lines: InfoLine[] = [];
@@ -91,6 +99,21 @@ export function machineInfo(
     lines.push({
       text: t("info.power.gen", { gen: formatJa(rates.powerGen), use: formatJa(rates.powerUse) }),
     });
+  } else if (def.stage === "process") {
+    // 鉱石処理の段：その層のこの段の能力と、実際に処理している量。材料が足りなければその割合
+    const proc = rates.lines.find((l) => l.layer === target.layer)?.process;
+    const st = proc?.stages.find((x) => x.machine === def.id);
+    if (st) {
+      lines.push({ text: flowText("info.flow", { capacity: st.capacity, flow: st.flow }) });
+      const short = processShortTexts(c, { ...proc!, stages: [st] });
+      for (const text of short) lines.push({ text, tone: "warn" });
+    }
+  } else if (def.stage === "material") {
+    // 材料：全層の合計で、作る量と使う量
+    const m = rates.materials.find((x) => x.producer === def.id);
+    if (m) {
+      lines.push({ text: flowText("info.flow.material", { capacity: m.supply, flow: m.used }) });
+    }
   }
 
   if (def.homeLayer !== undefined) {
@@ -110,7 +133,6 @@ export function machineInfo(
     lines.push({ text: t("info.layerSet", { list: names.join("・") }) });
   }
   const powMul = lm && def.powerUse > 0 ? lm.power : 1;
-  const outMul = lm ? (def.powerUse > 0 ? lm.out : lm.plainOut) : 1;
 
   if (def.stage !== "power") {
     if (def.powerUse > 0) {
@@ -132,12 +154,22 @@ export function machineInfo(
     }
   }
 
-  // 発電機の出力には機械ごとの倍率だけが掛かる（rates の scanMachines と同じ。層の設定の倍率も込み）
-  const m =
-    mult(eff, { kind: "machine", id: def.id }) *
-    (def.stage === "power" ? 1 : mult(eff, { kind: "stage", stage: def.stage })) *
-    outMul;
-  if (def.stage !== "cat") lines.push({ text: t("info.effect", { mul: mulText(m) }) });
+  // 倍率の内訳と合計（rates が使う倍率と同じ：core/live の breakdownOf）、いま出している量
+  const tier = target.tier === 2 || target.tier === 3 ? target.tier : 1;
+  const b = machineBreakdown(s, c, def.id, target.layer, tier);
+  const breakdown = (b?.parts ?? []).map((p) =>
+    t("info.part", {
+      name: t(p.key === "tier" ? `info.part.tier.${tier}` : `info.part.${p.key}`),
+      mul: mulText(p.mul),
+    }),
+  );
+  const now = machineNow(s, c, def.id, target.layer, rates);
+  let live: string | null = null;
+  if (now !== null) {
+    if (def.stage === "dig") live = t("info.live.dig", { m: formatJa(now) });
+    else if (def.stage === "power") live = t("info.live.power", { rate: formatJa(now) });
+    else live = t("info.live", { rate: formatJa(now) });
+  }
 
   return {
     name: t(def.nameKey),
@@ -149,6 +181,9 @@ export function machineInfo(
     tier: target.tier === 2 || target.tier === 3 ? t(`ui.tier.${target.tier}`) : null,
     lines,
     bottleneck,
+    breakdown,
+    total: b ? t("info.total", { mul: mulText(b.total) }) : null,
+    live,
   };
 }
 

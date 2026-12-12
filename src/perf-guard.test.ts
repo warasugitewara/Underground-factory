@@ -5,6 +5,7 @@ import { CONTENT } from "./content";
 import { layoutWorld } from "./render/world";
 import { buyMachines, ownedCount } from "./core/actions";
 import { upgradeGain } from "./core/purchase-gain";
+import { computeLive, liveFor, machineNow } from "./core/live";
 import { computeRates, ratesFor } from "./core/rates";
 import { newGame } from "./core/state";
 import { tick } from "./core/tick";
@@ -91,6 +92,18 @@ describe("perf guard: work does not grow with the number of machines", () => {
       s.depth += 0.5;
       layoutWorld(s, CONTENT);
     }
+    expect(c.reads()).toBeLessThanOrEqual(50);
+  });
+
+  it("the live numbers and the machine card's live rate read no machines once the index is built", () => {
+    const s = bigFactory();
+    const c = counted(s);
+    const rates = computeRates(s, CONTENT); // 索引を作る
+    c.reset();
+    const live = liveFor(s, CONTENT, rates);
+    for (let i = 0; i < 100; i++) expect(liveFor(s, CONTENT, rates)).toBe(live);
+    computeLive(s, CONTENT, rates);
+    for (const l of CONTENT.layers) machineNow(s, CONTENT, "drill", l.id, rates);
     expect(c.reads()).toBeLessThanOrEqual(50);
   });
 });

@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
+import { buyMachines } from "./actions";
 import { BOT_CPS, runBot, type BotRun } from "./balance-bot";
 import { pendingBlueprints } from "./prestige";
 import { computeRates, type Rates } from "./rates";
+import { newGame } from "./state";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -112,7 +114,12 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
   // Ruling AQ (I2 merges)：安いものから買って3個まで（10個のうちの少し。前は2個まで）
   it("relocating after about three days buys only a small part of the blueprint upgrades: at most 3 (Ruling AQ, I2 merges)", () => {
     const pending = pendingBlueprints(run.s);
-    const costs = CONTENT.blueprintUpgrades.map((u) => u.cost).sort((a, b) => a - b);
+    // Ruling AZ：エンドコンテンツ（移転のあとに出るもの・それまで隠すもの：鉱石処理の研究）は、
+    // はじめての移転で買えるものの一覧ではないので、上限の合計に入れない（上限は 15.6 のまま）
+    const costs = CONTENT.blueprintUpgrades
+      .filter((u) => u.unlock?.relocations === undefined && !u.unlock?.hidden)
+      .map((u) => u.cost)
+      .sort((a, b) => a - b);
     const total = costs.reduce((a, b) => a + b, 0);
     expect(pending).toBeGreaterThanOrEqual(1);
     expect(pending).toBeLessThan(0.2 * total);
@@ -126,5 +133,42 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
     }
     expect(bought).toBeGreaterThanOrEqual(1);
     expect(bought).toBeLessThanOrEqual(3);
+  });
+});
+
+// 鉱石処理（I1・Ruling AV）はエンドコンテンツ：はじめての72時間には出てこない（上のテストは変わらない）。
+describe("balance: ore processing in a later run (sanity)", () => {
+  it("a full chain on one layer raises that line's money ×5", () => {
+    const s = newGame(0);
+    s.cat.mood = 0;
+    s.fever.nextSpawnAt = 1e15;
+    s.stats.relocations = 1;
+    s.blueprints.upgrades = ["bp-ore-lab"];
+    s.depth = 1300;
+    s.money = 1e30;
+    const buy = (type: string, layer: string, n: number) =>
+      expect(buyMachines(s, CONTENT, type, layer, n), type).toBe(n);
+    // 地底湖のライン：採掘 125/秒、精錬 128/秒。電力は水力発電機でたっぷり
+    buy("drill", "lake", 5);
+    buy("drill-fast", "lake", 10);
+    buy("cart", "lake", 4);
+    buy("smelter", "lake", 32);
+    buy("hq", "surface", 1);
+    buy("gen-hydro", "lake", 200);
+    const before = computeRates(s, CONTENT).lines.find((l) => l.layer === "lake")!;
+    // 全部の段：能力も材料も 125/秒より多い
+    buy("crusher", "lake", 40);
+    buy("washer", "lake", 50);
+    buy("chem-plant", "lake", 70);
+    buy("crystallizer", "lake", 130);
+    buy("pump", "lake", 50);
+    buy("extractor", "magma", 70);
+    buy("catalyst-rig", "ruins", 130);
+    const r = computeRates(s, CONTENT);
+    expect(r.powerEfficiency).toBe(1);
+    const after = r.lines.find((l) => l.layer === "lake")!;
+    expect(after.process!.mul).toBeCloseTo(5, 12);
+    expect(after.ingot).toBeCloseTo(before.ingot, 9);
+    expect(after.moneyPerSec / before.moneyPerSec).toBeCloseTo(5, 9);
   });
 });

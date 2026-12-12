@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { LayerLine } from "../core/rates";
 import {
+  BeltClock,
+  BELT_MAX,
+  BELT_MIN,
+  beltSpeed,
   CAT_EAT_MS,
   MAX_ITEMS,
   congestion,
@@ -10,6 +14,9 @@ import {
   intersects,
   itemCount,
   lanePositions,
+  layerEarnText,
+  powerLiveText,
+  stageLiveText,
   placeInView,
   layerGeometry,
   lineMarks,
@@ -181,5 +188,89 @@ describe("placeInView (labels of layers not reached yet)", () => {
     const p = placeInView(centre, size, layer, { x: 0, y: 0, w: 100, h: 600 }, 16);
     expect(p).toEqual({ x: 50, y: 588 });
     expect(placeInView(centre, size, layer, { x: 0, y: 0, w: 896, h: 500 }, 16)).toEqual(centre);
+  });
+});
+
+describe("belts follow what is built (Ruling AY 5)", () => {
+  const top = 192;
+  it("with smelters (or process machines) the belts reach the smelt zone, as before", () => {
+    const g = layerGeometry(top, "smelt");
+    expect(g.laneIn.x1).toBe((ZONES.smelt.x0 + ZONES.smelt.x1) / 2);
+    expect(g.laneOut.x1).toBe(ZONES.smelt.x1);
+    expect(g.turn).toBeNull();
+    expect(layerGeometry(top)).toEqual(g);
+  });
+  it("without smelters the in-lane ends at the transport zone and turns down to the out-lane", () => {
+    const g = layerGeometry(top, "transport");
+    expect(g.laneIn.x1).toBe(ZONES.transport.x1);
+    expect(g.laneOut.x1).toBe(ZONES.transport.x1);
+    expect(g.laneIn.x1).toBeLessThan(ZONES.smelt.x0);
+    expect(g.turn).toEqual({ x: ZONES.transport.x1, y0: g.laneIn.y, y1: g.laneOut.y });
+  });
+  it("no line machines: no belts", () => {
+    expect(layerGeometry(top, "none").reach).toBe("none");
+  });
+});
+
+describe("belt speed follows the flow", () => {
+  it("stops at 0, grows with the flow, stays readable", () => {
+    expect(beltSpeed(0)).toBe(0);
+    expect(beltSpeed(Number.NaN)).toBe(0);
+    expect(beltSpeed(-1)).toBe(0);
+    const flows = [1e-3, 0.1, 1, 3, 10, 100, 1e4, 1e9, 1e30];
+    const v = flows.map((f) => beltSpeed(f));
+    for (let i = 1; i < v.length; i++) expect(v[i]!).toBeGreaterThanOrEqual(v[i - 1]!);
+    expect(v[0]).toBe(BELT_MIN);
+    expect(v[v.length - 1]).toBe(BELT_MAX);
+    expect(beltSpeed(10)).toBeGreaterThan(beltSpeed(1));
+  });
+  it("a power shortage visibly slows the belt, but it keeps moving", () => {
+    expect(beltSpeed(10, 0.5)).toBeCloseTo(beltSpeed(10) / 2);
+    expect(beltSpeed(10, 0)).toBeGreaterThan(0);
+    expect(beltSpeed(10, 2)).toBe(beltSpeed(10));
+  });
+});
+
+describe("live label texts", () => {
+  it("stage: rate per second and the multiplier with one decimal", () => {
+    const st = { rate: 12, capacity: 20, util: 0.6, mul: 1, bottleneck: false };
+    expect(stageLiveText(st)).toBe("12.0/秒 ×1.0");
+    expect(stageLiveText({ ...st, rate: 12_345, mul: 2.25 })).toBe("1.23万/秒 ×2.3");
+  });
+  it("power: use/gen, and the shortfall when short", () => {
+    expect(powerLiveText({ gen: 20, use: 10, efficiency: 1, util: 0.5 })).toEqual({
+      text: "10.0/20.0",
+      short: null,
+    });
+    expect(powerLiveText({ gen: 10, use: 22, efficiency: 10 / 22, util: 1 }).short).toBe(
+      "効率 45%",
+    );
+  });
+  it("layer earnings like the top bar's income, with the share when more than one layer earns", () => {
+    const l = { layer: "topsoil", stages: {}, money: 1234, share: 0.456, shipBottleneck: false };
+    expect(layerEarnText(l)).toBe("+1,234/秒（46%）");
+    expect(layerEarnText({ ...l, share: null })).toBe("+1,234/秒");
+    expect(layerEarnText({ ...l, share: 0.001 })).toBe("+1,234/秒（<1%）");
+  });
+});
+
+describe("BeltClock", () => {
+  const ln = (layer: string, ore: number) => line({ layer, ore });
+  it("advances each layer by its belt speed and stops with no flow", () => {
+    const c = new BeltClock();
+    c.setRates([ln("topsoil", 1), ln("bedrock", 0)], 1);
+    c.advance(0.5);
+    expect(c.distOf("topsoil")).toBeCloseTo(beltSpeed(1) * 0.5);
+    expect(c.distOf("bedrock")).toBe(0);
+    expect(c.surface).toBeCloseTo(beltSpeed(1) * 0.5);
+  });
+  it("drops layers that are gone (a new game or a relocation)", () => {
+    const c = new BeltClock();
+    c.setRates([ln("topsoil", 1), ln("bedrock", 2), ln("iron", 3)], 1);
+    c.advance(1);
+    c.setRates([ln("topsoil", 1)], 1);
+    expect(c.layers()).toEqual(["topsoil"]);
+    expect(c.distOf("iron")).toBe(0);
+    expect(c.distOf("topsoil")).toBeGreaterThan(0);
   });
 });

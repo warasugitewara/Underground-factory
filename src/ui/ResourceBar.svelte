@@ -37,5 +37,8 @@
   <span class="res depth">
     <span class="label">{t("ui.depth")}</span>
     <b>{t("ui.depthValue", { n: formatJa(v.depth) })}</b>
+    {#if v.nextLayer}
+      <span class="sub next" data-testid="next-layer">{v.nextLayer}</span>
+    {/if}
   </span>
 </section>

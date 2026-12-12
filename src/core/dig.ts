@@ -42,5 +42,6 @@ export function isUnlocked(u: Unlock | undefined, s: GameState): boolean {
     return false;
   }
   if (u.achievements !== undefined && s.achievements.length < u.achievements) return false;
+  if (u.relocations !== undefined && !(s.stats.relocations >= u.relocations)) return false;
   return true;
 }

@@ -81,6 +81,12 @@
     {/if}
   </button>
   <button
+    class="ctl numbers"
+    aria-pressed={hud.showNumbers}
+    title={t("ui.map.numbers.title")}
+    onclick={() => hud.setShowNumbers(!hud.showNumbers)}>{t("ui.map.numbers")}</button
+  >
+  <button
     class="ctl frontier"
     aria-label={t("ui.goToSite")}
     title={t("ui.goToSite")}
