@@ -114,7 +114,12 @@ describe("balance: mixed play (30 min sessions, then 8 h away)", () => {
   // Ruling AQ (I2 merges)：安いものから買って3個まで（10個のうちの少し。前は2個まで）
   it("relocating after about three days buys only a small part of the blueprint upgrades: at most 3 (Ruling AQ, I2 merges)", () => {
     const pending = pendingBlueprints(run.s);
-    const costs = CONTENT.blueprintUpgrades.map((u) => u.cost).sort((a, b) => a - b);
+    // Ruling AZ：エンドコンテンツ（移転のあとに出るもの・それまで隠すもの：鉱石処理の研究）は、
+    // はじめての移転で買えるものの一覧ではないので、上限の合計に入れない（上限は 15.6 のまま）
+    const costs = CONTENT.blueprintUpgrades
+      .filter((u) => u.unlock?.relocations === undefined && !u.unlock?.hidden)
+      .map((u) => u.cost)
+      .sort((a, b) => a - b);
     const total = costs.reduce((a, b) => a + b, 0);
     expect(pending).toBeGreaterThanOrEqual(1);
     expect(pending).toBeLessThan(0.2 * total);
