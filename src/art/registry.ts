@@ -2,6 +2,7 @@ import { CONTENT } from "../content";
 import { ORE_KEYS } from "./palette";
 import { buildingSprites } from "./sprites/buildings";
 import { catSprites } from "./sprites/cat";
+import { extraSprites } from "./sprites/extras";
 import { groundSprite } from "./sprites/ground";
 import { itemSprites } from "./sprites/items";
 import { machineSprites } from "./sprites/machines";
@@ -19,6 +20,7 @@ export function allSprites(): SpriteDef[] {
       ...itemSprites,
       ...catSprites,
       ...smallSprites,
+      ...extraSprites,
       ...CONTENT.layers.map((l, i) => groundSprite(l, i + 1)),
     ];
     byName = new Map(cache.map((s) => [s.name, s]));

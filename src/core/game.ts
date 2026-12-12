@@ -17,7 +17,7 @@ import * as worm from "./worm";
 /**
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
  * 'catFind' は猫が見つけてきたお金の額、'catPoints' は増えた猫ポイントの数（オフラインの分は 'offline' の報告に入る）。
- * 'wormSpawn' は地底のワームが新しく出たとき（C6）。
+ * 'wormSpawn' は地底のワームが新しく出たとき（C6）。'seasonOre' は季節の鉱石を見つけたとき（C13、鉱石の id）。
  */
 export type GameEvent =
   | "change"
@@ -28,7 +28,8 @@ export type GameEvent =
   | "click"
   | "catFind"
   | "catPoints"
-  | "wormSpawn";
+  | "wormSpawn"
+  | "seasonOre";
 type Listener = (payload?: unknown) => void;
 
 const STEP_MS = 100;
@@ -200,6 +201,7 @@ export class Game {
   claimFever(): FeverClaim | null {
     const claim = claimFever(this.state, this.content, this.rng);
     if (claim) {
+      if (claim.seasonOre) this.emit("seasonOre", claim.seasonOre);
       this.emit("change");
     }
     return claim;

@@ -132,6 +132,8 @@ export interface GameLike {
   rates(): Rates;
   click(): ClickResult;
   claimFever(): FeverClaim | null;
+  /** 地底のワーム id を倒す（C6。無ければワームは押せない）。 */
+  popWorm?(id: number): { money: number; golden: boolean } | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   on(ev: string, cb: (...a: any[]) => void): () => void;
 }

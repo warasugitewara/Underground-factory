@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../content";
+  import ExtrasPanel from "./ExtrasPanel.svelte";
   import SaveStatus from "./SaveStatus.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
   import type { MergeRow } from "./shop-rows";
@@ -15,7 +16,9 @@
 
   let { hud }: { hud: HudModel } = $props();
 
-  const TABS: ShopTab[] = ["machines", "effects", "cat", "prestige", "achievements"];
+  const BASE_TABS: ShopTab[] = ["machines", "effects", "cat", "prestige", "achievements"];
+  /** 「地底」タブ（ワーム・工房・季節の鉱石）は、使えるようになってから出す。 */
+  const TABS = $derived<ShopTab[]>(hud.view.extrasTab ? [...BASE_TABS, "extras"] : BASE_TABS);
 
   /** タブとスマホのシートの開閉は HUD が持つ（実績のチップからも開くため）。 */
   const tab = $derived(hud.shopTab);
@@ -266,6 +269,10 @@
         (row) => hud.act((g) => g.levelMachine(row.id)),
         (n) => t("ui.level.value", { n }),
       )}
+    {:else if tab === "extras"}
+      {#if v.extras}
+        <ExtrasPanel {hud} x={v.extras} />
+      {/if}
     {:else if tab === "achievements"}
       <p class="hud-ach-head">{v.achievements.header}</p>
       <ul class="hud-ach">

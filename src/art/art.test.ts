@@ -36,6 +36,8 @@ const REQUIRED: Record<string, number> = {
   "ingot-small": 1,
   "tier-2": 1,
   "tier-3": 1,
+  worm: 2,
+  "worm-gold": 2,
 };
 
 describe("art", () => {

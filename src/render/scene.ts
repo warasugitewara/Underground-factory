@@ -7,6 +7,7 @@ import type { Content } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import { formatJa } from "../core/numbers";
 import type { LayerLine, Rates } from "../core/rates";
+import { activeSeason } from "../core/season";
 import type { GameState } from "../core/types";
 import {
   centerOn,
@@ -37,6 +38,7 @@ import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
 import { depthToY, layoutWorld, machineAt, SHAFT_X, WORLD_W, type WorldLayout } from "./world";
+import { WormsView } from "./worms-view";
 
 export type { GameLike, MachineHover, MapView } from "./map-view";
 
@@ -86,6 +88,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const machines = new Machines(c, tex);
   const flow = new Flow(tex);
   const fever = new FeverSpotView(tex);
+  const worms = new WormsView(tex);
   const cat = new CatView(tex);
   const fx = new Fx();
 
@@ -102,6 +105,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     terrain.face,
     machines.labels,
     flow.marks.view,
+    worms.view,
     fever.view,
     cat.sprite,
     fx.world,
@@ -237,6 +241,18 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const tap = (screen: Pt) => {
     const w = screenToWorld(cam, screen, view);
     const spot = fever.hit(w);
+    // 地底のワーム（C6）：押したら倒して、返ったお金を出す（鉱脈が重なっていれば鉱脈が先）
+    const worm = !spot && game.popWorm ? worms.hit(w) : null;
+    if (worm) {
+      emitHover(null);
+      const r = game.popWorm!(worm.id);
+      if (r) {
+        const color = r.golden ? 0xffe27a : 0xe89a9a;
+        fx.float(t("map.gain", { money: formatJa(r.money) }), worm, color, r.golden ? 26 : 20);
+        if (!reducedMotion?.matches) fx.chipsAt(worm, color);
+      }
+      return;
+    }
     // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
     emitHover(spot || contains(layout.digFace, w) ? null : machineHit(screen));
     if (spot) {
@@ -293,7 +309,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const updateHover = (p: Pt | null) => {
     const w = p && screenToWorld(cam, p, view);
     const overFace = !!w && contains(layout.digFace, w);
-    const over = overFace || (!!w && !!fever.hit(w));
+    const over = overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w)));
     terrain.setHover(overFace);
     // ドラッグ中は説明を出さない
     const machine = p && !over && tracker.active === 0 ? machineHit(p) : null;
@@ -409,7 +425,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     terrain.update(layout, lineMap, time, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
     machines.update(s, layout, vr, time);
     flow.update(layout, lines, vr, time);
-    fever.update(s, layout, time);
+    worms.update(s, layout, time);
+    fever.update(s, layout, time, activeSeason(s, c)?.color);
     cat.update(s, time, dt);
     fx.update(dt, toScreen);
     updateHint();

@@ -32,6 +32,13 @@ import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
 import {
+  extraChips,
+  extrasUnlocked,
+  extrasView,
+  netMoneyPerSec,
+  type ExtrasView,
+} from "./extras-view";
+import {
   gainEffect,
   layerSettingsView,
   machineRow,
@@ -141,8 +148,12 @@ export interface HudView {
   guideHidden: boolean;
   /** 「実績」タブ：すべての実績と特典。 */
   achievements: AchievementList;
+  /** 「地底」タブ（ワーム・季節の鉱石・工房）を出すか。 */
+  extrasTab: boolean;
+  /** 「地底」タブの中身（ほかのタブを開いているときは null）。 */
+  extras: ExtrasView | null;
 }
-export type ShopTab = "machines" | "effects" | "cat" | "prestige" | "achievements";
+export type ShopTab = "machines" | "effects" | "cat" | "prestige" | "achievements" | "extras";
 export interface GuideView {
   line: GuideLine;
   target: GuideTarget;
@@ -243,6 +254,8 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       tone: "fever",
     });
   }
+  // 季節（C13）と地底のワーム（C6）
+  out.push(...extraChips(s, c));
   if (isCatHappy(s)) {
     // 猫ボーナスの強化（catBonus）はここに含めて出す
     const bonus = BALANCE.catBonusPct * mult(eff, { kind: "catBonus" });
@@ -418,7 +431,8 @@ export function buildView(
   const fedAgo = s.now - s.cat.lastFedAt;
   return {
     money: s.money,
-    moneyPerSec: r.moneyPerSec,
+    // ワームが吸う分・部品に回す延べ棒の分は引いて出す（どちらも無ければ r.moneyPerSec のまま）
+    moneyPerSec: netMoneyPerSec(s, c, r),
     orePerSec,
     powerUse: r.powerUse,
     powerGen: r.powerGen,
@@ -471,6 +485,8 @@ export function buildView(
     guide: guideView(s),
     guideHidden: s.guide.hidden && !guideFinished(s),
     achievements: shows("achievements") ? achievementList(s, c) : NO_ACHIEVEMENTS,
+    extrasTab: extrasUnlocked(s),
+    extras: shows("extras") ? extrasView(s, c, r) : null,
   };
 }
 
@@ -671,6 +687,9 @@ class Hud implements HudModel {
       game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
       game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
       game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
+      game.on("seasonOre", (id) =>
+        this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${String(id)}`) })),
+      ),
       map.onCameraChange((cam, v) => {
         this.camera = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: v.w, viewH: v.h };
       }),
