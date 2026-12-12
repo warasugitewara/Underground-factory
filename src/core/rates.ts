@@ -314,6 +314,7 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
 
   const ship = flows.get(SHIP_ID);
   const shipSaturated = !!ship && ship.utilization >= 0.999;
+  const shipCap = cap.get(SHIP_ID) ?? 0;
   const shipScale = shipScaleOf(ship);
 
   const reached = reachedLayers(s, c);
@@ -349,7 +350,9 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
     const hasMachines = caps.has(l.id);
     let bottleneck: NodeStage | null = null;
     if (hasMachines) {
-      if (shipSaturated && smelt.inflow > 0 && shipScale < 0.999) bottleneck = "ship";
+      // 出荷が詰まっている、または出荷所が無い（能力 0）のに品物が届いている：出荷がボトルネック
+      const shipBlocked = shipSaturated || shipCap <= 0;
+      if (shipBlocked && smelt.inflow > 0 && shipScale < 0.999) bottleneck = "ship";
       else bottleneck = transCap < mineCap ? "transport" : "mine";
     }
     lines.push({
