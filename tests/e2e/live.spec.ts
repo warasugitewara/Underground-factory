@@ -1,0 +1,69 @@
+import { expect, test, type Page } from "@playwright/test";
+
+// いまの速さと倍率（Ruling AY）：地図の工程の見出しの下の数字、「数値」の切り替え、機械の説明の内訳。
+// canvas の中は DOM から見えないので、地図はいちばん上の層の採掘の行を canvas の data-live-mine に写す。
+
+test.beforeEach(async ({ page }) => {
+  await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.abort());
+});
+
+async function boot(page: Page): Promise<void> {
+  await page.goto("/");
+  await expect(page.getByTestId("money")).toBeVisible();
+  await page.waitForFunction(() => !!window.__ugf?.map);
+}
+
+/** 表土にドリル 2 台とベルト 1 台を置く。 */
+async function build(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const { game } = window.__ugf!;
+    game.state.money = 10_000;
+    game.buyMachine("drill", "topsoil");
+    game.buyMachine("drill", "topsoil");
+    game.buyMachine("belt", "topsoil");
+  });
+}
+
+test("live numbers show under 採掘 by default; 「数値」 hides them and stays off after a reload", async ({
+  page,
+}) => {
+  await boot(page);
+  await build(page);
+  const canvas = page.locator("canvas").first();
+  const toggle = page.getByRole("button", { name: "数値" });
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(canvas).toHaveAttribute("data-numbers", "on");
+  await expect(canvas).toHaveAttribute("data-live-mine", /^[\d.,]+\/秒 ×\d+\.\d$/);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas).toHaveAttribute("data-numbers", "off");
+  await expect(canvas).not.toHaveAttribute("data-live-mine");
+
+  await page.reload();
+  await boot(page);
+  await build(page);
+  await expect(page.getByRole("button", { name: "数値" })).toHaveAttribute("aria-pressed", "false");
+  await expect(canvas).toHaveAttribute("data-numbers", "off");
+  await page.waitForTimeout(600);
+  await expect(canvas).not.toHaveAttribute("data-live-mine");
+
+  await page.getByRole("button", { name: "数値" }).click();
+  await expect(canvas).toHaveAttribute("data-live-mine", /\/秒 ×/);
+});
+
+test("the machine card shows the total multiplier and what runs now", async ({ page }) => {
+  await boot(page);
+  await build(page);
+  const p = await page.evaluate(() => {
+    const u = window.__ugf!;
+    const m = u.game.state.machines.find((x) => x.type === "drill")!;
+    const r = u.layout().slots.get(m.id)!;
+    return u.toScreen({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
+  });
+  await page.mouse.move(p.x, p.y);
+  const card = page.getByTestId("machine-info");
+  await expect(card).toBeVisible();
+  await expect(card).toContainText("合計 ×");
+  await expect(card).toContainText(/いま [\d.,]+\/秒/);
+});
