@@ -162,16 +162,19 @@ describe("fit zoom (Ruling AD)", () => {
     expect(snapZoom(1.6, stops)).toBe(f);
     expect(snapZoom(1.45, stops)).toBe(f);
   });
-  it("zooming out at the smallest stop goes back to the fit zoom (the way back to fit)", () => {
-    const f = 1376 / 896;
-    const stops = zoomStops(f);
-    expect(stepZoom(1, -1, stops, f)).toBe(0.5);
-    expect(stepZoom(0.5, -1, stops, f)).toBe(f);
-    // 合わせた倍率が下限（1）のときも同じ：0.5 からもう一度縮小で 1 に戻る
-    expect(stepZoom(0.5, -1, zoomStops(1), 1)).toBe(1);
-    // 合わせる先を渡さなければ、これまでどおり端で止まる
-    expect(stepZoom(0.5, -1, stops)).toBe(0.5);
-    // 拡大側の端は止まるだけ
-    expect(stepZoom(4, 1, stops, f)).toBe(4);
+  it("縮小を続けても途中で拡大に戻らない（いちばん小さい段で止まる）", () => {
+    // 不具合：縮小を続けると、いちばん小さい段（0.5）の次にいきなり画面に合わせた倍率（1 など）へ戻っていた
+    for (const f of [1, 1376 / 896, 2.5]) {
+      const stops = zoomStops(f);
+      let z = f;
+      for (let i = 0; i < 10; i++) {
+        const next = stepZoom(z, -1, stops);
+        expect(next).toBeLessThanOrEqual(z);
+        z = next;
+      }
+      expect(z).toBe(0.5);
+    }
+    // 拡大側の端も止まるだけ
+    expect(stepZoom(4, 1, zoomStops(1))).toBe(4);
   });
 });
