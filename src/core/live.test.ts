@@ -140,9 +140,28 @@ describe("machine animation clock", () => {
     const full = live.anim.get(animKey("topsoil", "belt"))!;
     const part = live.anim.get(animKey("bedrock", "belt"))!;
     expect(live.util.get(animKey("bedrock", "belt"))).toBeCloseTo(1 / (3 * 1.1), 5);
-    expect(full).toBeCloseTo(1.1); // レベル ×1.1 だけ
-    expect(part).toBeCloseTo(1 / 3);
+    const level = 1 + 0.25 * Math.log2(1.1); // レベル ×1.1 だけ（log で縮める）
+    expect(full).toBeCloseTo(level);
+    expect(part).toBeCloseTo(level / (3 * 1.1));
     expect(full).toBeLessThan(ANIM_MAX);
+  });
+
+  it("a machine with ×8 speed upgrades: 1.75 at full use, 0.875 at half use (Ruling BA2)", () => {
+    const s = game();
+    // ベルト ×2 ×2（アップグレード）× 2（設計図の運搬の強化）= ×8
+    s.upgrades.push("belt-1", "belt-2");
+    s.blueprints.upgrades.push("bp-transport");
+    put(s, "belt", "topsoil", 1); // 能力 3 × 8 = 24/秒
+    put(s, "drill", "topsoil", 24); // 全力：24/秒
+    put(s, "belt", "bedrock", 1);
+    put(s, "drill", "bedrock", 12); // 半分：12/秒
+    put(s, "ship-depot", "surface", 40);
+    s.depth = 60;
+    const live = computeLive(s, CONTENT, computeRates(s, CONTENT));
+    expect(live.util.get(animKey("topsoil", "belt"))).toBeCloseTo(1, 9);
+    expect(live.util.get(animKey("bedrock", "belt"))).toBeCloseTo(0.5, 9);
+    expect(live.anim.get(animKey("topsoil", "belt"))).toBeCloseTo(1.75, 9);
+    expect(live.anim.get(animKey("bedrock", "belt"))).toBeCloseTo(0.875, 9);
   });
 
   it("a fever gives a visible bump", () => {
@@ -169,8 +188,20 @@ describe("machine animation clock", () => {
     expect(animRate(1, 0.5, true)).toBe(0.5);
     // 電動でない機械は電力不足でも遅くならない
     expect(animRate(1, 0.5, false)).toBe(1);
-    expect(animRate(0.5, 1, false, 1.5)).toBe(0.75);
-    expect(animRate(1, 1, false, 30)).toBe(ANIM_MAX);
+    // 速さの倍率は log で縮める（Ruling BA2）：×8 で 1.75、半分の稼働で 0.875
+    expect(animRate(1, 1, false, 8)).toBeCloseTo(1.75, 12);
+    expect(animRate(0.5, 1, false, 8)).toBeCloseTo(0.875, 12);
+    expect(animRate(1, 1, false, 2)).toBeCloseTo(1.25, 12);
+    expect(animRate(1, 1, false, 1.1)).toBeCloseTo(1 + 0.25 * Math.log2(1.1), 12);
+    // ×1 未満の速さは 1 として扱う
+    expect(animRate(1, 1, false, 0.9)).toBe(1);
+    // 後半の大きな倍率でも、稼働率の違いは見える
+    expect(animRate(0.3, 1, false, 64)).toBeCloseTo(0.75, 12);
+    expect(animRate(1, 1, false, 64)).toBe(ANIM_MAX);
+    // フィーバーの弾みは後から掛ける
+    expect(animRate(0.5, 1, false, 8, 1.5)).toBeCloseTo(0.875 * 1.5, 12);
+    expect(animRate(1, 1, false, 1, 7)).toBe(ANIM_MAX);
+    expect(animRate(1, 1, false, 4096)).toBe(ANIM_MAX);
     expect(animRate(1, 0.01, true)).toBe(ANIM_IDLE);
   });
 

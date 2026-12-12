@@ -127,12 +127,31 @@ export function machineBreakdown(
 export const ANIM_IDLE = 0.15;
 export const ANIM_MAX = 2;
 /**
- * 機械のアニメの時計の速さ（Ruling BA）：工程の稼働率 × 電力の効率（電動の機械だけ）× 処理の速さの
- * 倍率 speed（ふつうの機械が全力で 1。お金だけに効く倍率は入れない）を、[ANIM_IDLE, ANIM_MAX] に
- * 収める。稼働率 0 は ANIM_IDLE（画面が止まって見えないように）。
+ * 処理の速さの倍率 speed を、動く速さの倍率に縮める（Ruling BA2）：1 + 0.25·log2(speed)。
+ * ×1 で 1、×8 で 1.75、×1 未満は 1（遅い機械をさらに遅く見せない）。後半の大きな倍率でも上限に張り付かない。
  */
-export function animRate(util: number, efficiency: number, powered: boolean, mul = 1): number {
-  const r = Math.max(0, util) * (powered ? Math.max(0, efficiency) : 1) * Math.max(0, mul);
+export function speedFactor(speed: number): number {
+  return 1 + 0.25 * Math.log2(Math.max(1, Number.isFinite(speed) ? speed : 1));
+}
+
+/**
+ * 機械のアニメの時計の速さ（Ruling BA / BA2）：工程の稼働率 × 電力の効率（電動の機械だけ）×
+ * speedFactor(処理の速さの倍率 speed：機械・工程の効果・レベル・ティア・層の設定の速さ。お金だけに効く
+ * 倍率は入れない) × フィーバーの弾み fever を、[ANIM_IDLE, ANIM_MAX] に収める。
+ * ふつうの機械が全力で 1。稼働率 0 は ANIM_IDLE（画面が止まって見えないように）。
+ */
+export function animRate(
+  util: number,
+  efficiency: number,
+  powered: boolean,
+  speed = 1,
+  fever = 1,
+): number {
+  const r =
+    Math.max(0, util) *
+    (powered ? Math.max(0, efficiency) : 1) *
+    speedFactor(speed) *
+    Math.max(0, fever);
   if (!(r > ANIM_IDLE)) return ANIM_IDLE;
   return Math.min(ANIM_MAX, r);
 }
@@ -214,10 +233,10 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
    */
   const typeMul = (d: MachineDef, layer: string, units: number) => {
     const b = breakdownOf(d, layer, 1, sources, layerMuls);
-    if (!b) return { total: 1, speed: 1 };
+    if (!b) return { total: 1, speed: 1, fever: 1 };
     const tier = units > 0 ? outputUnits(units, idx.tiered.get(d.id)?.get(layer)) / units : 1;
     const fever = b.parts.find((p) => p.key === "fever")?.mul ?? 1;
-    return { total: b.total * tier, speed: b.speed * tier * fever };
+    return { total: b.total * tier, speed: b.speed * tier, fever };
   };
 
   const power: PowerLive = {
@@ -262,7 +281,7 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
       } else if (d.stage === "material") u = materialUtil.get(d.id) ?? 0;
       else if (d.stage === "power") u = power.util;
       else if (d.stage === "ship") u = shipUtil;
-      anim.set(animKey(layer, type), animRate(u, eff, d.powerUse > 0, m.speed));
+      anim.set(animKey(layer, type), animRate(u, eff, d.powerUse > 0, m.speed, m.fever));
       utils.set(animKey(layer, type), u);
     }
   }
