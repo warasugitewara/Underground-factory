@@ -766,6 +766,9 @@ describe("ore processing in saves (I1: no version bump, new machine types and id
     }
   });
 
+  // これは「いまのコード」に、処理の無い内容を渡したときの強さを見るテスト（知らない種類を飛ばす道筋が
+  // いまも残っていること）。本当の古いページの確かめは、上の v1 / eb07498 の写し（__fixtures__）と、
+  // 945d80c・431c526 のコードを読んだ結果（ore-report.md の「Old-reader check」）。
   it("a page whose content has no processing (an older page) runs, ignores the new machines and keeps them", () => {
     const s = withProcess();
     const old = {
