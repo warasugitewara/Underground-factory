@@ -83,7 +83,15 @@ describe("save compatibility with the first published version (r3)", () => {
     expect(s.achievements).toEqual(raw.achievements);
     expect(s.cat.points).toBe(raw.cat.points);
     expect(s.blueprints).toEqual(raw.blueprints);
-    expect(s.stats).toEqual(raw.stats);
+    // 版1になかった記録（Ruling BC）は 0
+    expect(s.stats).toEqual({
+      ...raw.stats,
+      awayMs: 0,
+      awayLongestMs: 0,
+      awayEarned: 0,
+      runPlayMs: 0,
+      runAwayMs: 0,
+    });
     // 版1になかった欄は、セーブの時計から決める
     expect(s.cat.nextFindAt).toBe(raw.now + BALANCE.catFindIntervalMs[0]);
     expect(s.version).toBe(SAVE_VERSION);
@@ -797,5 +805,150 @@ describe("ore processing in saves (I1: no version bump, new machine types and id
     const back = decode(encode(g.state, 6_000, "tab", { compact: true }));
     expect(back.ok && newOnes(back.state)).toEqual(newOnes(s));
     expect(back.ok && back.state.blueprints.upgrades).toContain("bp-ore-lab");
+  });
+});
+
+describe("play and away statistics in saves (Ruling BC: no version bump, new stats keys)", () => {
+  const NEW_KEYS = ["awayMs", "awayLongestMs", "awayEarned", "runPlayMs", "runAwayMs"] as const;
+  /** 遊んで、放置して、移転のあとも遊んだ工場（新しい記録がどれも 0 でない）。 */
+  function withStats() {
+    const s = played();
+    Object.assign(s.stats, {
+      playMs: 9_000_000,
+      awayMs: 30_000_000,
+      awayLongestMs: 20_000_000,
+      awayEarned: 123_456.5,
+      runPlayMs: 4_000_000,
+      runAwayMs: 10_000_000,
+    });
+    return s;
+  }
+  function envelope(data: unknown, v = 1): string {
+    const text = JSON.stringify(data);
+    return JSON.stringify({
+      app: "underground-factory",
+      v,
+      savedAt: 1,
+      sum: checksum(text),
+      data: text,
+    });
+  }
+  const mem = () => {
+    const m = new Map<string, string>();
+    return {
+      get: (k: string) => m.get(k) ?? null,
+      set: (k: string, v: string) => void m.set(k, v),
+    };
+  };
+  const zeros = Object.fromEntries(NEW_KEYS.map((k) => [k, 0]));
+
+  it("the OLD v1 decoder accepts a save written by this build, and writing it back keeps the stats", () => {
+    const s = withStats();
+    const text = encode(s, 5_000, "tab");
+    expect(JSON.parse(text).v).toBe(1);
+    const old = decodeV1(text);
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(old.state.stats).toEqual(s.stats);
+    const back = JSON.parse(JSON.stringify(old.state)) as typeof s;
+    const again = decode(envelope(back));
+    expect(again.ok && again.state.stats).toEqual(s.stats);
+  });
+
+  it("the shape check of eb07498 accepts it, plain and compact", () => {
+    const s = withStats();
+    for (const compact of [false, true]) {
+      const data = JSON.parse(JSON.parse(encode(s, 5_000, "tab", { compact })).data);
+      if (compact) {
+        data.machines = unpackEb07498(data.machineGroups);
+        delete data.machineGroups;
+      }
+      expect(data.stats).toEqual(s.stats);
+      expect(isGameStateEb07498(data)).toBe(true);
+    }
+  });
+
+  it("the verbatim eb07498 decoder and storage read it, plain (v1) and compact (v3), keeping the stats", () => {
+    const s = withStats();
+    for (const compact of [false, true]) {
+      const text = encode(s, 5_000, "tab", { compact });
+      expect(JSON.parse(text).v).toBe(compact ? COMPACT_VERSION : 1);
+      expect(isNewerEb07498(text)).toBe(false);
+      const old = decodeEb07498(text);
+      expect(old.ok && old.state.stats).toEqual(s.stats);
+      const kv = mem();
+      kv.set(MAIN_SAVE_KEY, text);
+      const st = new LocalSaveStoreEb07498(kv);
+      expect(st.hasNewerSave()).toBe(false);
+      expect(st.load()?.stats).toEqual(s.stats);
+      // その版のページが書き直しても消えない
+      st.save(text);
+      expect(kv.get(MAIN_SAVE_KEY)).toBe(text);
+    }
+  });
+
+  it("reads it back unchanged: plain (v1), compact (v3) and compact with merged machines (v4)", () => {
+    const s = withStats();
+    for (const compact of [false, true]) {
+      expect(decode(encode(s, 5_000, "tab", { compact }))).toEqual({
+        ok: true,
+        state: s,
+        savedAt: 5_000,
+        tab: "tab",
+      });
+    }
+    const g = new Game({ content: CONTENT, state: s, rng: seededRng(7) });
+    s.money = 1e30;
+    g.buyMachines("belt", "topsoil", 12);
+    expect(g.mergeMachines("belt", "topsoil", 2, 1)).toBe(1);
+    const v4 = encode(s, 9, "t", { compact: true });
+    expect(JSON.parse(v4).v).toBe(TIERED_COMPACT_VERSION);
+    expect(decode(v4)).toEqual({ ok: true, state: s, savedAt: 9, tab: "t" });
+  });
+
+  it("fills 0 for saves from before the new stats (the real v1 save, v1/v2/v3/v4 saves without them)", () => {
+    const v1 = decode(JSON.stringify(v1Save));
+    expect(v1.ok).toBe(true);
+    if (!v1.ok) return;
+    const old = JSON.parse(v1Save.data).stats;
+    expect(v1.state.stats).toEqual({ ...old, ...zeros });
+    const raw = withStats() as unknown as { stats: Record<string, unknown> };
+    for (const k of NEW_KEYS) delete raw.stats[k];
+    for (const v of [1, 2]) {
+      const r = decode(envelope(raw, v));
+      expect(r.ok && r.state.stats).toMatchObject({ ...zeros, playMs: 9_000_000 });
+    }
+    // 短い形（machineGroups）で、新しい記録の無いもの
+    for (const v of [COMPACT_VERSION, TIERED_COMPACT_VERSION]) {
+      const { machines, ...rest } = raw as unknown as {
+        machines: Parameters<typeof packMachines>[0];
+      };
+      const r = decode(envelope({ ...rest, machineGroups: packMachines(machines) }, v));
+      expect(r.ok && r.state.stats).toMatchObject({ ...zeros, playMs: 9_000_000 });
+    }
+  });
+
+  it("a broken new stat (negative, null, a string, too big for a number) becomes 0 instead of losing the save", () => {
+    const base = withStats();
+    // JSON に書ける壊れ方：負の数・null・文字列・オブジェクト・数として大きすぎる 1e400（読むと Infinity）
+    for (const bad of [-1, null, "5", {}, "BIG"]) {
+      for (const k of NEW_KEYS) {
+        const raw = JSON.parse(JSON.stringify(base));
+        raw.stats[k] = bad;
+        const data = JSON.stringify(raw).replace('"BIG"', "1e400");
+        const text = JSON.stringify({
+          app: "underground-factory",
+          v: 1,
+          savedAt: 1,
+          sum: checksum(data),
+          data,
+        });
+        const r = decode(text);
+        expect(r.ok, `${k}=${JSON.stringify(bad)}`).toBe(true);
+        if (!r.ok) continue;
+        expect(r.state.stats[k]).toBe(0);
+        expect(r.state.stats.playMs).toBe(9_000_000);
+      }
+    }
   });
 });

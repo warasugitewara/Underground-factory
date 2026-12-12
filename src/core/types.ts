@@ -43,6 +43,28 @@ export interface FeverSpot {
   v: number;
   expiresAt: number;
 } // u,v は層内の0..1座標
+/**
+ * 遊んだ記録。awayMs から下は Ruling BC であとで足した欄（古いセーブには無い。読み込みで 0 にする）。
+ * 時間は ms、awayEarned はお金。
+ */
+export interface GameStats {
+  clicks: number;
+  relocations: number;
+  feversClaimed: number;
+  /** 遊んでいた時間の合計（tick の分）。 */
+  playMs: number;
+  /** 閉じていた（放置していた）時間の合計（applyOffline の elapsedMs。上限で切る前の実時間）。 */
+  awayMs: number;
+  /** いちばん長かった1回の放置。 */
+  awayLongestMs: number;
+  /** 放置しているあいだに稼いだお金の合計。 */
+  awayEarned: number;
+  /** この移転（移転してから、または、はじめてから）の playMs。移転で 0 に戻る。 */
+  runPlayMs: number;
+  /** この移転の awayMs。移転で 0 に戻る。 */
+  runAwayMs: number;
+}
+
 export interface GameState {
   version: number;
   now: number;
@@ -74,7 +96,7 @@ export interface GameState {
     /** 効果中の工程スペシャル（古いセーブには無い。読み込みで [] にする）。 */
     specials: ActiveSpecial[];
   };
-  stats: { clicks: number; relocations: number; feversClaimed: number; playMs: number };
+  stats: GameStats;
   /**
    * どのバランスで始めた（または、お知らせを読んだ）セーブか。BALANCE_REV より小さければ、
    * 大きな調整の前のセーブなので一度だけお知らせを出す。

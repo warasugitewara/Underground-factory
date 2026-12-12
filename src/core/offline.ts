@@ -110,6 +110,11 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     }
     report.meters = s.depth - startDepth;
   }
+  // 放置の記録（Ruling BC）：上限で切る前の、実際に閉じていた時間
+  s.stats.awayMs += elapsed;
+  s.stats.runAwayMs += elapsed;
+  s.stats.awayLongestMs = Math.max(s.stats.awayLongestMs, elapsed);
+  s.stats.awayEarned += report.money;
   s.now += elapsed;
   // 猫が見つけてくるのは遊んでいるあいだだけ。予定は留守の分だけ後ろへずらす
   s.cat.nextFindAt += elapsed;

@@ -51,6 +51,33 @@ describe("prestige", () => {
     expect(s.stats.relocations).toBe(1);
     expect(pendingBlueprints(s)).toBe(0);
   });
+  it("relocate resets only this run's play and away time (Ruling BC)", () => {
+    const s = newGame(0);
+    s.earnedAllTime = BALANCE.blueprintDivisor;
+    s.stats = {
+      clicks: 40,
+      relocations: 0,
+      feversClaimed: 3,
+      playMs: 5_000,
+      awayMs: 7_000,
+      awayLongestMs: 6_000,
+      awayEarned: 123,
+      runPlayMs: 4_000,
+      runAwayMs: 2_000,
+    };
+    expect(relocate(s)).toBe(1);
+    expect(s.stats).toEqual({
+      clicks: 40,
+      relocations: 1,
+      feversClaimed: 3,
+      playMs: 5_000,
+      awayMs: 7_000,
+      awayLongestMs: 6_000,
+      awayEarned: 123,
+      runPlayMs: 0,
+      runAwayMs: 0,
+    });
+  });
   it("relocate with nothing pending changes nothing", () => {
     const s = newGame(0);
     s.money = 50;

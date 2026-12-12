@@ -14,6 +14,10 @@ describe("tick", () => {
     const ev = tick(s, CONTENT, 3_600_000, rng);
     expect(s.now).toBe(3_600_000);
     expect(s.stats.playMs).toBe(3_600_000);
+    // Ruling BC：この移転のプレイ時間も同じだけ増える（放置の記録は増えない）
+    expect(s.stats.runPlayMs).toBe(3_600_000);
+    expect(s.stats.awayMs).toBe(0);
+    expect(s.stats.runAwayMs).toBe(0);
     expect(s.cat.mood).toBeLessThan(100);
     expect(s.money).toBe(0);
     expect(s.depth).toBe(0);

@@ -29,6 +29,7 @@ export function tick(
   const dt = dtMs / 1000;
   s.now += dtMs;
   s.stats.playMs += dtMs;
+  s.stats.runPlayMs += dtMs;
   decayMood(s, c, dtMs);
   let catPoints = runAutoFeeder(s, c);
   const rates = ratesFor(s, c);

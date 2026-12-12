@@ -29,6 +29,9 @@ export function relocate(s: GameState): number {
   s.blueprints.total += gained;
   s.blueprints.unspent += gained;
   s.stats.relocations++;
+  // この移転の記録（Ruling BC）だけ 0 に戻す。全体の記録は残す
+  s.stats.runPlayMs = 0;
+  s.stats.runAwayMs = 0;
   // 移転しても、はじめての案内は出し直さない
   finishGuide(s);
   return gained;
