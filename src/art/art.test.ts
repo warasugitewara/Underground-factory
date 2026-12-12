@@ -11,7 +11,7 @@ const REQUIRED: Record<string, number> = {
   "drill-fast": 2,
   digger: 2,
   belt: 4,
-  cart: 1,
+  cart: 4,
   smelter: 2,
   "blast-furnace": 2,
   sorter: 2,
