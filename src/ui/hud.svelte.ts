@@ -183,13 +183,25 @@ function previewOrder(u: Unlock | undefined): number {
   return u?.depth ?? 0;
 }
 
+/**
+ * まだ「？？？」の一覧にも出さないもの（unlock.hidden：エンドコンテンツ）。深さ以外の条件
+ * （設計図アップグレード・移転の回数）がそろうまで隠す。そろえば、あとは深さを待つものとして見せる。
+ */
+function secret(u: Unlock | undefined, s: GameState): boolean {
+  if (!u?.hidden) return false;
+  if (u.blueprintUpgrade !== undefined && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
+    return true;
+  }
+  return u.relocations !== undefined && !(s.stats.relocations >= u.relocations);
+}
+
 function lockedPreview<T extends { id: string; unlock?: Unlock }>(
   defs: T[],
   s: GameState,
   c: Content,
 ): LockedRow[] {
   return defs
-    .filter((d) => !isUnlocked(d.unlock, s))
+    .filter((d) => !isUnlocked(d.unlock, s) && !secret(d.unlock, s))
     .sort((a, b) => previewOrder(a.unlock) - previewOrder(b.unlock))
     .slice(0, LOCKED_PREVIEW)
     .map((d) => ({ id: d.id, text: lockText(d.unlock, c) }));

@@ -1,6 +1,17 @@
 import type { GameState } from "../core/types";
 
-export type Stage = "mine" | "transport" | "smelt" | "ship" | "power" | "dig" | "cat";
+export type Stage =
+  | "mine"
+  | "transport"
+  | "smelt"
+  | "ship"
+  | "power"
+  | "dig"
+  | "cat"
+  /** 鉱石処理（I1）：運搬と精錬のあいだで鉱石を処理して、品物の値段を上げる。 */
+  | "process"
+  /** 鉱石処理の材料（水・薬品・触媒）を作る。作った分は全層で分ける。 */
+  | "material";
 export type Placement = "layer" | "surface" | "frontier";
 export type EffectTarget =
   | { kind: "machine"; id: string }
@@ -29,6 +40,12 @@ export interface Unlock {
   blueprintUpgrade?: string;
   /** 持っている実績の数がこれ以上。 */
   achievements?: number;
+  /** 移転した回数がこれ以上。 */
+  relocations?: number;
+  /**
+   * 開くまでは未解放の一覧（「？？？」）にも出さない（エンドコンテンツ：はじめて遊ぶ人には見せない）。
+   */
+  hidden?: true;
 }
 export interface LayerDef {
   id: string;

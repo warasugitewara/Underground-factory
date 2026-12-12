@@ -71,4 +71,13 @@ export const blueprintUpgrades: PointUpgradeDef[] = [
     cost: 15,
     effects: [{ target: { kind: "stage", stage: "dig" }, mul: 1.5 }],
   },
+  // 鉱石処理（I1・Ruling AV）：エンドコンテンツ。1回移転したあとにだけ一覧に出す
+  {
+    id: "bp-ore-lab",
+    nameKey: "bp.bp-ore-lab.name",
+    descKey: "bp.bp-ore-lab.desc",
+    cost: 20,
+    unlock: { relocations: 1, hidden: true },
+    effects: [],
+  },
 ];

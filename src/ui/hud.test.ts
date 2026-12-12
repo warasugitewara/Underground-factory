@@ -69,7 +69,9 @@ describe("buildView", () => {
     expect(drill.count).toBe(0);
     expect(v.machines.find((m) => m.id === "belt")!.affordable).toBe(drillCost >= beltCost);
     // 深さ0で解放されるものだけが並び、残りは近い順に「？？？」
-    const open = CONTENT.machines.filter((m) => !m.unlock.depth && !m.unlock.machine);
+    const open = CONTENT.machines.filter(
+      (m) => !m.unlock.depth && !m.unlock.machine && !m.unlock.blueprintUpgrade,
+    );
     expect(v.machines.map((m) => m.id)).toEqual(open.map((m) => m.id));
     const nearest = Math.min(
       ...CONTENT.machines.filter((m) => m.unlock.depth).map((m) => m.unlock.depth!),

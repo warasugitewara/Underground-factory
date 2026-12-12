@@ -223,6 +223,121 @@ const ancient = make("ancient-machine", 16, 16, 2, 2, (c, i) => {
   c.px(2, 5 + i, "x").px(13, 8 - i, "x");
 });
 
+// ---- 鉱石処理（I1）：処理の機械と、材料を作る機械 ----
+
+/** 粉砕機：ホッパーに入れた鉱石を、2つの歯付きローラーで砕く。 */
+const crusher = make("crusher", 16, 16, 2, 6, (c, i) => {
+  c.hline(2, 1, 12, "M").hline(3, 2, 10, "m").hline(4, 3, 8, "n");
+  c.px(6, 1, "Y").px(9, 1, "y").px(7, 2, "z");
+  c.bevel(2, 4, 12, 8, METAL);
+  c.disc(5.5, 7.5, 2.2, METAL).disc(10.5, 7.5, 2.2, METAL);
+  // 歯は回るたびに位置が変わる
+  const teeth: [number, number][] = i
+    ? [
+        [5, 5],
+        [5, 10],
+        [10, 5],
+        [10, 10],
+      ]
+    : [
+        [3, 7],
+        [7, 8],
+        [8, 7],
+        [12, 8],
+      ];
+  for (const [x, y] of teeth) c.px(x, y, "n");
+  c.px(5, 7, "q").px(10, 7, "q");
+  c.bevel(1, 12, 14, 2, STONE);
+  c.px(6 + i, 12, "y")
+    .px(9 - i, 12, "Y")
+    .px(8, 13, "z");
+});
+
+/** 洗浄機：水槽の中で鉱石を洗う。水しぶきが跳ねる。 */
+const washer = make("washer", 16, 16, 2, 4, (c, i) => {
+  c.vline(4, 1, 4, "m").vline(11, 1, 4, "m");
+  c.hline(4, 1, 8, "M");
+  c.px(7, 2, "L").px(8, 3 + i, "L");
+  c.bevel(2, 5, 12, 8, METAL);
+  c.rect(3, 7, 10, 5, "l");
+  c.hline(3, 7, 10, "L");
+  c.px(5 + i * 3, 9, "Y")
+    .px(9 - i * 2, 10, "y")
+    .px(7, 11, "z");
+  c.px(4 + i * 6, 6, "L").px(6 + i * 3, 5, "L");
+  c.hline(1, 13, 14, "q");
+});
+
+/** 化学処理機：薬品の入ったタンクと、泡の立つ反応釜。 */
+const chemPlant = make("chem-plant", 16, 16, 2, 3, (c, i) => {
+  c.bevel(10, 2, 4, 10, ["T", "t", "u"]);
+  c.hline(11, 4, 2, "M");
+  c.disc(6, 8, 4.2, METAL);
+  c.disc(6, 8, 2.4, ["X", "x", "x"]);
+  c.px(5 + i, 7, "h").px(7 - i, 9, "X");
+  c.hline(6, 3, 5, "n").vline(10, 3, 1, "n");
+  c.px(5, 2 - i, "X").px(7, 1 + i, "x");
+  c.bevel(1, 12, 14, 2, STONE);
+});
+
+/** 結晶化装置：触媒で鉱石を結晶に育てる。結晶がきらめく。 */
+const crystallizer = make("crystallizer", 16, 16, 2, 3, (c, i) => {
+  c.bevel(2, 11, 12, 3, METAL);
+  c.hline(3, 12, 10, "n");
+  // ガラスの筒の中の結晶
+  c.vline(3, 2, 9, "m").vline(12, 2, 9, "m");
+  c.hline(3, 1, 10, "M");
+  c.rect(4, 2, 8, 9, "l");
+  for (const [x, y, h] of [
+    [6, 6, 5],
+    [8, 4, 7],
+    [10, 7, 4],
+  ] as const) {
+    c.vline(x, y, h, "y").vline(x - 1, y + 1, h - 1, "Y");
+    c.px(x, y - 1, "Y");
+  }
+  if (i) c.px(8, 3, "h").px(5, 6, "h");
+  else c.px(10, 6, "h").px(6, 5, "A");
+});
+
+/** 地底湖のポンプ：水をくみ上げる。管の中を水が流れる。 */
+const pump = make("pump", 16, 16, 2, 4, (c, i) => {
+  c.hline(0, 12, 16, "L").rect(0, 13, 16, 2, "l");
+  c.px(2 + i * 3, 13, "L").px(11 - i * 2, 14, "L");
+  c.vline(4, 3, 9, "n").vline(5, 3, 9, "m");
+  c.bevel(7, 4, 7, 7, METAL);
+  c.disc(10.5, 7.5, 2, ["T", "t", "u"]);
+  c.px(10 + i, 7 - i, "M");
+  c.hline(4, 2, 6, "M").vline(9, 2, 2, "M");
+  c.px(4, 5 + i * 3, "L").px(5, 8 - i * 3, "L");
+});
+
+/** 薬品の抽出機：マグマの熱で鉱物から薬品を煮出す。 */
+const extractor = make("extractor", 16, 16, 2, 4, (c, i) => {
+  c.ellipse(8, 13, 7, 1.8, STONE);
+  c.rect(4, 13, 8, 1, i ? "F" : "f");
+  c.bevel(3, 5, 10, 8, METAL);
+  c.rect(5, 7, 6, 4, "x");
+  c.hline(5, 7, 6, "X");
+  c.px(6 + i * 2, 9, "h");
+  c.bevel(11, 1, 3, 5, METAL);
+  c.px(12, 0, i ? "X" : "x");
+  c.px(4, 11, "g").px(11, 11, "g");
+});
+
+/** 古代の触媒装置：遺跡の石の台で、光る触媒の玉を作る。 */
+const catalystRig = make("catalyst-rig", 16, 16, 2, 2, (c, i) => {
+  c.bevel(2, 10, 12, 4, ["X", "x", "n"]);
+  c.hline(3, 11, 10, "x");
+  c.vline(3, 3, 7, "x").vline(12, 3, 7, "x");
+  c.hline(3, 2, 10, "X");
+  c.disc(7.5, 6.5, 2.4, ["T", "t", "u"]);
+  c.px(7, 5, "h");
+  c.px(5 + i * 5, 11, "T").px(10 - i * 5, 12, "t");
+  if (i) c.px(5, 4, "T").px(10, 8, "T");
+  else c.px(10, 4, "T").px(5, 8, "T");
+});
+
 export const machineSprites: SpriteDef[] = [
   drill,
   drillFast,
@@ -237,4 +352,11 @@ export const machineSprites: SpriteDef[] = [
   genGeo,
   autoFeeder,
   ancient,
+  crusher,
+  washer,
+  chemPlant,
+  crystallizer,
+  pump,
+  extractor,
+  catalystRig,
 ];

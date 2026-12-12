@@ -12,6 +12,9 @@ const SPECIAL_STAGE_SET: Record<Exclude<Stage, "cat">, true> = {
   ship: true,
   power: true,
   dig: true,
+  // 鉱石処理（I1）：処理の機械・材料を作る機械も、10台あればスペシャルになれる
+  process: true,
+  material: true,
 };
 export const SPECIAL_STAGES = Object.keys(SPECIAL_STAGE_SET) as readonly Exclude<Stage, "cat">[];
 

@@ -75,7 +75,9 @@ function oldScan(s: GameState, c: Content, forcedEfficiency?: number) {
     }
     let byStage = caps.get(inst.layer);
     if (!byStage) caps.set(inst.layer, (byStage = new Map()));
-    byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + unit(d));
+    // 鉱石処理の機械・材料を作る機械は、段ごとに違うので機械の種類ごと
+    const key = d.stage === "process" || d.stage === "material" ? d.id : d.stage;
+    byStage.set(key, (byStage.get(key) ?? 0) + unit(d));
   }
   return { gen, use, efficiency, caps, dig };
 }

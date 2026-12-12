@@ -15,6 +15,7 @@ import {
   type LayerMuls,
 } from "./layer-settings";
 import { machineIndex, type MachineIndex, type TierCounts } from "./machine-index";
+import { computeProcess, type LineProcess, type MaterialFlow } from "./process";
 import { tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import type { GameState } from "./types";
 
@@ -25,6 +26,8 @@ export interface LayerLine {
   moneyPerSec: number;
   bottleneck: NodeStage | null;
   smeltShort: boolean;
+  /** 鉱石処理（I1）：処理の機械がある層だけ。moneyPerSec にはもう倍率が掛かっている。 */
+  process?: LineProcess;
 }
 export interface Rates {
   moneyPerSec: number;
@@ -37,6 +40,8 @@ export interface Rates {
   powerUse: number;
   powerEfficiency: number;
   lines: LayerLine[];
+  /** 鉱石処理の材料（水・薬品・触媒）の、全層の合計（作る量と使う量）。 */
+  materials: MaterialFlow[];
 }
 
 /** 1 つの工程の処理能力（個/秒）と、実際に流れている量（個/秒）。 */
@@ -123,7 +128,10 @@ export interface Scan {
   gen: number;
   use: number;
   efficiency: number;
-  /** 層（と 'surface'）ごと・工程ごとの処理能力。電力の効率込み。 */
+  /**
+   * 層（と 'surface'）ごと・工程ごとの処理能力。電力の効率込み。鉱石処理の機械と材料を作る機械
+   * （stage "process" / "material"）は段ごとに違うので、工程ではなく機械の種類ごと。
+   */
   caps: Map<string, Map<string, number>>;
   /** 掘削力/秒（全体倍率を掛ける前）。 */
   dig: number;
@@ -209,7 +217,8 @@ export function scanMachines(
       }
       let byStage = caps.get(layer);
       if (!byStage) caps.set(layer, (byStage = new Map()));
-      byStage.set(d.stage, (byStage.get(d.stage) ?? 0) + n * unit);
+      const key = d.stage === "process" || d.stage === "material" ? d.id : d.stage;
+      byStage.set(key, (byStage.get(key) ?? 0) + n * unit);
     }
   }
   return { gen, use, efficiency, caps, dig, layerMuls };
@@ -301,15 +310,33 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
   const shipSaturated = !!ship && ship.utilization >= 0.999;
   const shipScale = shipScaleOf(ship);
 
+  const reached = reachedLayers(s, c);
+  // 鉱石処理：精錬へ届く鉱石（出荷の詰まり込み）を層ごとに処理する。材料は全層で共有
+  const process = computeProcess(
+    reached.map((l) => ({
+      layer: l.id,
+      input: flows.get(`${l.id}:smelt`)!.inflow * shipScale,
+      caps: caps.get(l.id),
+    })),
+    (producer) => {
+      let n = 0;
+      for (const l of reached) n += caps.get(l.id)?.get(producer) ?? 0;
+      return n;
+    },
+  );
+
   const lines: LayerLine[] = [];
   let moneyBase = 0;
-  for (const l of reachedLayers(s, c)) {
+  for (const l of reached) {
     const smelt = flows.get(`${l.id}:smelt`)!;
     const ore = smelt.ore * shipScale;
     const ingot = smelt.ingot * shipScale;
     // 生産性モジュール：その層の品物の値段が上がる（流れが別の所で詰まっていても効く）
     const value = layerMuls.get(l.id)?.value ?? 1;
-    const money = (ore * l.oreValue + ingot * l.ingotValue) * gm * value;
+    const proc = process.lines.get(l.id);
+    let money = (ore * l.oreValue + ingot * l.ingotValue) * gm * value;
+    // 鉱石処理：処理した分だけ品物の値段が上がる（運ぶ量・出荷する量は変わらない）
+    if (proc) money *= proc.mul;
     moneyBase += money;
     const mineCap = cap.get(`${l.id}:mine`) ?? 0;
     const transCap = cap.get(`${l.id}:transport`) ?? 0;
@@ -326,6 +353,7 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
       moneyPerSec: money,
       bottleneck,
       smeltShort: (cap.get(`${l.id}:smelt`) ?? 0) < smelt.inflow - 1e-9,
+      ...(proc ? { process: proc } : {}),
     });
   }
 
@@ -343,6 +371,7 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
     powerUse: use,
     powerEfficiency: efficiency,
     lines,
+    materials: process.materials,
   };
 }
 
