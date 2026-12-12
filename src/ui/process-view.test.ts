@@ -60,7 +60,32 @@ describe("ore processing is invisible before its blueprint upgrade", () => {
     }
     expect(v.processLine).toBeNull();
     expect(ids(v.bpUpgrades)).not.toContain("bp-ore-lab");
-    expect(ids(v.bpUpgradesLocked)).not.toContain("bp-ore-lab");
+    expect(ids(v.bpUpgradesLocked)).not.toContain("bp-ore-lab"); // 「実績」タブにも出さず、数にも入れない
+    const ach = buildView(game(s), null, 1, "achievements").achievements;
+    expect(ids(ach.rows)).not.toContain("process-1");
+    expect(ids(ach.rows)).not.toContain("process-5");
+    const firstRun = CONTENT.achievements.filter((a) => !a.id.startsWith("process-")).length;
+    expect(ach.total).toBe(firstRun);
+    expect(ach.header).toContain(`/${firstRun}・`);
+    expect(JSON.stringify(ach)).not.toMatch(/処理はじめ|純度100%|鉱石処理/);
+  });
+  it("the processing achievements are listed once the lab is owned, or once earned", () => {
+    const all = CONTENT.achievements.length;
+    const lab = state((x) => (x.blueprints.upgrades = ["bp-ore-lab"]));
+    const v = buildView(game(lab), null, 1, "achievements").achievements;
+    expect(v.total).toBe(all);
+    expect(v.rows.find((r) => r.id === "process-1")).toMatchObject({
+      name: "処理はじめ",
+      desc: "鉱石処理の機械を置く。",
+      done: false,
+    });
+    // 取った実績は、研究の無いセーブでも一覧に残る（数にも入る）
+    const earned = state((x) => (x.achievements = ["process-1"]));
+    const w = buildView(game(earned), null, 1, "achievements").achievements;
+    expect(w.total).toBe(all - 1);
+    expect(w.done).toBe(1);
+    expect(w.rows.map((r) => r.id)).toContain("process-1");
+    expect(w.rows.map((r) => r.id)).not.toContain("process-5");
   });
   it("after the first relocation, 鉱石処理の研究 is listed in the 転生 tab", () => {
     const s = state((x) => {

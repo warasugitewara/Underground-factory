@@ -349,7 +349,9 @@ describe("buildView", () => {
     expect(drill.buyCount).toBe(10);
     expect(drill.amountText).toBe("×10");
     expect(buildView(g).buyAmount).toBe(1);
-    expect(v.achievements.rows).toHaveLength(CONTENT.achievements.length);
+    expect(v.achievements.rows).toHaveLength(
+      CONTENT.achievements.filter((a) => !a.requires).length,
+    );
   });
 
   it("reports feeding cooldown", () => {

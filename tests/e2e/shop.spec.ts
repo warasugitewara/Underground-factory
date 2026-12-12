@@ -50,7 +50,8 @@ test("the achievement chip opens the achievement tab with every achievement and 
   await page.getByRole("button", { name: "実績 +3%" }).click();
   await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
   const body = page.locator("#hud-shop-body");
-  const total = CONTENT.achievements.length;
+  // はじめて遊ぶ人に見せる実績（エンドコンテンツの実績は、そろうまで出さない）
+  const total = CONTENT.achievements.filter((a) => !a.requires).length;
   await expect(body).toContainText(`実績 3/${total}・1つにつき全体の生産 +1%（いま +3%）`);
   await expect(body.locator("[data-ach]")).toHaveCount(total);
   const got = body.locator('[data-ach="depth-50"]');
@@ -302,7 +303,7 @@ test.describe("on a phone", () => {
     await chip.tap();
     await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#hud-shop-body")).toContainText(
-      `実績 1/${CONTENT.achievements.length}`,
+      `実績 1/${CONTENT.achievements.filter((a) => !a.requires).length}`,
     );
     for (const name of ["機械", "効果", "猫", "転生", "実績"]) {
       const tab = (await page.getByRole("tab", { name }).boundingBox())!;

@@ -112,6 +112,11 @@ export interface AchievementDef {
   descKey: string;
   /** c は内容（鉱石処理の実績のように、レートを見る実績が使う）。 */
   check: (s: GameState, c: Content) => boolean;
+  /**
+   * これがそろうまで（または取るまで）「実績」タブの一覧に出さず、数にも入れない（エンドコンテンツの
+   * 実績を、はじめて遊ぶ人に見せない）。取った実績の効果は、ほかの実績と同じ。
+   */
+  requires?: Unlock;
   /** 数で測れる実績の目標（check は value(s) >= need と同じ）。一覧に進み具合を出す。 */
   goal?: { value: (s: GameState) => number; need: number; unit: AchievementUnit };
 }
