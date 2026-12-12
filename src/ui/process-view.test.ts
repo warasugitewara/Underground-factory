@@ -164,3 +164,35 @@ describe("ore processing in the shop and the machine card", () => {
     expect(row.effect).toEqual({ text: "水は足りている", tone: "flat" });
   });
 });
+
+describe("ore processing: why a purchase adds nothing", () => {
+  const effect = (g: Game, layer: string, id: string) =>
+    buildView(g, layer, 1, "machines").machines.find((r) => r.id === id)!.effect;
+  it("names the cause upstream: a missing earlier stage, or no ore yet", () => {
+    const g = lab(600);
+    // 粉砕機が無い：洗浄機を足しても、前の段が足りない
+    g.buyMachines("pump", "lake", 5);
+    expect(effect(g, "bedrock", "washer")).toEqual({
+      text: "前の段の粉砕機が足りない",
+      tone: "flat",
+    });
+    // 粉砕機が 20 のうち 4 だけ、洗浄機がもう 4 を洗っている：足しても、前の段（粉砕機）が足りない
+    g.buyMachine("crusher", "bedrock");
+    g.buyMachines("washer", "bedrock", 2);
+    expect(effect(g, "bedrock", "washer")).toEqual({
+      text: "前の段の粉砕機が足りない",
+      tone: "flat",
+    });
+    // 自分の段の材料が足りないなら、そちらが先（薬品はまだ作れない）
+    expect(effect(g, "bedrock", "chem-plant")).toEqual({ text: "薬品が足りない", tone: "flat" });
+    // 鉱石が流れていない層（機械は粉砕機と発電機だけ）：ラインのわけ
+    g.buyMachines("gen-coal", "iron", 5);
+    expect(effect(g, "iron", "crusher")).toEqual({
+      text: "いまは採掘がボトルネック",
+      tone: "flat",
+    });
+    // 全部を砕いている：処理は足りている
+    g.buyMachines("crusher", "bedrock", 4);
+    expect(effect(g, "bedrock", "crusher")).toEqual({ text: "処理は足りている", tone: "flat" });
+  });
+});

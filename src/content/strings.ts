@@ -467,6 +467,7 @@ export const ja: Record<string, string> = {
   "ui.gain.why.material": "{material}が足りない",
   "ui.gain.why.materialSpare": "{material}は足りている",
   "ui.gain.why.processSpare": "処理は足りている",
+  "ui.gain.why.processBefore": "前の段の{name}が足りない",
   "ui.wait": "あと{time}",
   "ui.wait.sec": "{n}秒",
   "ui.wait.min": "{n}分",

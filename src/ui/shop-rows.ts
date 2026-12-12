@@ -135,6 +135,10 @@ function reasonText(r: GainReason, c: Content): string {
     const l = c.layers.find((x) => x.id === r.layer);
     return t("ui.gain.why.bottleneckAt", { layer: l ? t(l.nameKey) : r.layer, stage });
   }
+  if (r.kind === "processBefore") {
+    const def = c.machines.find((m) => m.id === r.machine);
+    return t("ui.gain.why.processBefore", { name: def ? t(def.nameKey) : r.machine });
+  }
   if (r.kind === "material" || r.kind === "materialSpare") {
     return t(`ui.gain.why.${r.kind}`, { material: t(`material.${r.material}`) });
   }
