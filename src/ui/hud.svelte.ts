@@ -31,6 +31,7 @@ import { achievementList, achievementPct, type AchievementList } from "./achieve
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
 import { nextLayerText } from "./next-layer";
+import { recordList, type RecordList } from "./records";
 import { liveFor } from "../core/live";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
@@ -151,6 +152,8 @@ export interface HudView {
   guideHidden: boolean;
   /** 「実績」タブ：すべての実績と特典。 */
   achievements: AchievementList;
+  /** 「実績」タブのいちばん上の記録（プレイ時間と放置時間：Ruling BC）。 */
+  records: RecordList;
 }
 export type ShopTab = "machines" | "effects" | "cat" | "prestige" | "achievements";
 export interface GuideView {
@@ -505,11 +508,14 @@ export function buildView(
     guide: guideView(s),
     guideHidden: s.guide.hidden && !guideFinished(s),
     achievements: shows("achievements") ? achievementList(s, c) : NO_ACHIEVEMENTS,
+    records: shows("achievements") ? recordList(s) : NO_RECORDS,
   };
 }
 
 /** 「実績」タブを開いていないときの空の一覧。 */
 const NO_ACHIEVEMENTS: AchievementList = { header: "", done: 0, total: 0, rows: [] };
+/** 「実績」タブを開いていないときの空の記録。 */
+const NO_RECORDS: RecordList = { title: "", rows: [] };
 
 function guideView(s: GameState): GuideView | null {
   const line = guideLine(s);

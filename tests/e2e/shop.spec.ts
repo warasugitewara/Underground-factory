@@ -64,6 +64,43 @@ test("the achievement chip opens the achievement tab with every achievement and 
   await expect(next).toContainText("40/100回");
 });
 
+test("the achievement tab starts with the play and away records, and time away is added (Ruling BC)", async ({
+  page,
+}) => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.achievements = ["earn-1k"];
+    // 2時間と30秒前に閉じた工場（開くと留守の分が足される）
+    s.now -= 2 * HOUR + 30_000;
+    s.savedAt = s.now;
+    Object.assign(s.stats, {
+      playMs: 26 * HOUR + 3 * MIN + 1_000,
+      awayMs: 10 * HOUR,
+      awayLongestMs: HOUR,
+      awayEarned: 0,
+      runPlayMs: 20_000,
+      runAwayMs: 0,
+    });
+  });
+  await page.getByRole("button", { name: "受け取る" }).click();
+  await page.getByRole("tab", { name: "実績" }).click();
+  const body = page.locator("#hud-shop-body");
+  const records = body.locator(".hud-records");
+  await expect(records.getByRole("heading", { name: "記録" })).toBeVisible();
+  // 実績の一覧より上
+  const top = async (sel: string) => (await body.locator(sel).first().boundingBox())!.y;
+  expect(await top(".hud-records")).toBeLessThan(await top(".hud-ach-head"));
+  const row = (id: string) => records.locator(`[data-record="${id}"]`);
+  await expect(row("play")).toHaveText(/プレイ時間\s*26時間3分/);
+  await expect(row("away")).toHaveText(/放置時間\s*12時間0分/);
+  await expect(row("awayLongest")).toHaveText(/いちばん長い放置\s*2時間0分/);
+  await expect(row("runPlay")).toHaveText(/この移転のプレイ時間\s*1分未満/);
+  await expect(row("runAway")).toHaveText(/この移転の放置時間\s*2時間0分/);
+  await expect(row("awayEarned")).toHaveText(/放置中の稼ぎ\s*0 G/);
+});
+
 test("buying ×10 adds ten machines and takes the total shown on the button", async ({ page }) => {
   await bootWith(page, (s) => {
     quiet(s);

@@ -278,6 +278,17 @@
         (n) => t("ui.level.value", { n }),
       )}
     {:else if tab === "achievements"}
+      <section class="hud-records" aria-labelledby="hud-records-title">
+        <h3 id="hud-records-title">{v.records.title}</h3>
+        <dl>
+          {#each v.records.rows as r (r.id)}
+            <div data-record={r.id}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          {/each}
+        </dl>
+      </section>
       <p class="hud-ach-head">{v.achievements.header}</p>
       <ul class="hud-ach">
         {#each v.achievements.rows as a (a.id)}

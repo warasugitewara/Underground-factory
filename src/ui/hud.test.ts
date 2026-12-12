@@ -353,6 +353,18 @@ describe("buildView", () => {
     expect(v.achievements.rows).toHaveLength(
       CONTENT.achievements.filter((a) => !a.requires).length,
     );
+    // Ruling BC：実績タブのいちばん上の記録
+    expect(v.records.title).toBe("記録");
+    expect(v.records.rows.map((r) => r.id)).toEqual([
+      "play",
+      "away",
+      "awayEarned",
+      "awayLongest",
+      "runPlay",
+      "runAway",
+    ]);
+    expect(buildView(g, null, 1, "machines").records.rows).toEqual([]);
+    expect(buildView(g, null, 1, "achievements").records.rows).toHaveLength(6);
   });
 
   it("reports feeding cooldown", () => {
