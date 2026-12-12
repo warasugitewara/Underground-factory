@@ -374,8 +374,8 @@ test.describe("on a phone", () => {
     });
     await expect(page.getByTestId("money")).toHaveText("1.26万 G");
     await expect(page.getByText("電力", { exact: true })).toBeVisible();
-    await expect(page.getByText("80.0 m")).toBeVisible();
-    const depth = (await page.getByText("80.0 m").boundingBox())!;
+    await expect(page.getByText("80.00 m")).toBeVisible();
+    const depth = (await page.getByText("80.00 m").boundingBox())!;
     expect(depth.x).toBeGreaterThanOrEqual(0);
     expect(depth.y).toBeGreaterThanOrEqual(0);
     expect(depth.x + depth.width).toBeLessThanOrEqual(390);

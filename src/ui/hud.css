@@ -147,6 +147,11 @@
   color: var(--amber);
   font-size: 20px;
 }
+/* 深さは cm まで毎回動くので、数字の幅をそろえ、4 桁（9,999.99 m）までは場所を取っておく */
+.hud-resources .depth-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 10ch;
+}
 .hud-resources .power b {
   color: var(--teal);
 }
