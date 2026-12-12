@@ -450,6 +450,19 @@
   color: var(--amber-soft);
   background: var(--amber-bg);
 }
+/* 層のいまの稼ぎ（地図の「数値」と一緒に隠す）：名前の下の小さな 2 行目 */
+.hud-layers button:has(.earn) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  padding: 2px 10px;
+}
+.hud-layers .earn {
+  font-family: var(--num);
+  font-size: 10px;
+  color: var(--sub);
+}
 /* 鉱石処理の一行（置く層の品物の値段の倍率と、材料が足りない段） */
 .hud-process {
   display: flex;

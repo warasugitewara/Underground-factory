@@ -34,11 +34,15 @@ test("live numbers show under 採掘 by default; 「数値」 hides them and sta
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await expect(canvas).toHaveAttribute("data-numbers", "on");
   await expect(canvas).toHaveAttribute("data-live-mine", /^[\d.,]+\/秒 ×\d+\.\d$/);
+  // 置く層のボタンにも、その層のいまの稼ぎ
+  const chip = page.getByRole("group", { name: "置く層" }).getByRole("button", { name: /表土/ });
+  await expect(chip.locator("[data-earn]")).toHaveText(/^\+[\d.,]+\/秒$/);
 
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(canvas).toHaveAttribute("data-numbers", "off");
   await expect(canvas).not.toHaveAttribute("data-live-mine");
+  await expect(chip.locator("[data-earn]")).toHaveCount(0);
 
   await page.reload();
   await boot(page);

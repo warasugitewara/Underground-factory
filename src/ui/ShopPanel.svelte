@@ -172,7 +172,9 @@
       <div class="hud-layers" role="group" aria-label={t("ui.placeLayer")}>
         <span class="label">{t("ui.placeLayer")}</span>
         {#each v.layers as l (l.id)}
-          <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}>{l.name}</button>
+          <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}
+            >{l.name}{#if l.earn && hud.showNumbers}<small class="earn" data-earn>{l.earn}</small>{/if}</button
+          >
         {/each}
       </div>
       {#if v.processLine}

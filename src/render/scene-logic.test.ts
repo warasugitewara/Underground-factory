@@ -13,6 +13,9 @@ import {
   intersects,
   itemCount,
   lanePositions,
+  layerEarnText,
+  powerLiveText,
+  stageLiveText,
   placeInView,
   layerGeometry,
   lineMarks,
@@ -224,5 +227,28 @@ describe("belt speed follows the flow", () => {
     expect(beltSpeed(10, 0.5)).toBeCloseTo(beltSpeed(10) / 2);
     expect(beltSpeed(10, 0)).toBeGreaterThan(0);
     expect(beltSpeed(10, 2)).toBe(beltSpeed(10));
+  });
+});
+
+describe("live label texts", () => {
+  it("stage: rate per second and the multiplier with one decimal", () => {
+    const st = { rate: 12, capacity: 20, util: 0.6, mul: 1, bottleneck: false };
+    expect(stageLiveText(st)).toBe("12.0/秒 ×1.0");
+    expect(stageLiveText({ ...st, rate: 12_345, mul: 2.25 })).toBe("1.23万/秒 ×2.3");
+  });
+  it("power: use/gen, and the shortfall when short", () => {
+    expect(powerLiveText({ gen: 20, use: 10, efficiency: 1, util: 0.5 })).toEqual({
+      text: "10.0/20.0",
+      short: null,
+    });
+    expect(powerLiveText({ gen: 10, use: 22, efficiency: 10 / 22, util: 1 }).short).toBe(
+      "不足 55%",
+    );
+  });
+  it("layer earnings like the top bar's income, with the share when more than one layer earns", () => {
+    const l = { layer: "topsoil", stages: {}, money: 1234, share: 0.456 };
+    expect(layerEarnText(l)).toBe("+1,234/秒（46%）");
+    expect(layerEarnText({ ...l, share: null })).toBe("+1,234/秒");
+    expect(layerEarnText({ ...l, share: 0.001 })).toBe("+1,234/秒（<1%）");
   });
 });

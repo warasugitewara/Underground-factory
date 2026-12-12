@@ -16,7 +16,7 @@ import {
   type GuideTarget,
 } from "../core/guide";
 import { overclockedLayers } from "../core/layer-settings";
-import { formatCount } from "../core/numbers";
+import { formatCount, formatJa } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { pendingBlueprints } from "../core/prestige";
 import type { NodeStage } from "../core/graph";
@@ -30,6 +30,7 @@ import { slotIsAhead } from "../save/storage";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
+import { liveFor } from "../core/live";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
 import {
@@ -118,7 +119,8 @@ export interface HudView {
   catPointProgress: number;
   feedsToNextPoint: number;
   chips: Chip[];
-  layers: { id: string; name: string }[];
+  /** 置く層の選択肢。earn：その層のいまの稼ぎ「+1.2万/秒」（機械の無い層は null。地図の「数値」と一緒に隠す）。 */
+  layers: { id: string; name: string; earn: string | null }[];
   lines: LineView[];
   /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
   placeLayer: string;
@@ -357,6 +359,7 @@ export function buildView(
   const s = game.state;
   const c = game.content;
   const r = game.rates();
+  const live = liveFor(s, c, r);
   const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
   const open = unlockedLayers(s, c);
   const place = open.some((l) => l.id === placeLayer) ? placeLayer! : (open.at(-1)?.id ?? "");
@@ -450,7 +453,14 @@ export function buildView(
     catPointProgress: Math.max(0, Math.min(1, s.cat.pointProgress)),
     feedsToNextPoint: feedsToNextPoint(s, c),
     chips: chips(s, c, r.powerEfficiency),
-    layers: open.map((l) => ({ id: l.id, name: t(l.nameKey) })),
+    layers: open.map((l) => {
+      const money = live.layers.get(l.id)?.money;
+      return {
+        id: l.id,
+        name: t(l.nameKey),
+        earn: money === undefined ? null : t("ui.perSec", { rate: formatJa(money) }),
+      };
+    }),
     placeLayer: place,
     layerSettings: shows("machines") ? layerSettingsView(s, c, place) : null,
     processLine: shows("machines") ? processLineView(s, c, place) : null,

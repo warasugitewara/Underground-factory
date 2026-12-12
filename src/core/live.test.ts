@@ -277,3 +277,32 @@ describe("multiplier breakdown on the machine card", () => {
     expect(machineNow(s, CONTENT, "drill", "iron", rates)).toBeNull();
   });
 });
+
+describe("per-layer earnings (Ruling AY 6)", () => {
+  it("each layer's money is its LayerLine.moneyPerSec and the shares sum to 100%", () => {
+    const s = seeded();
+    put(s, "drill", "iron", 6);
+    put(s, "belt", "iron", 3);
+    const rates = computeRates(s, CONTENT);
+    const live = computeLive(s, CONTENT, rates);
+    let sum = 0;
+    for (const l of rates.lines) {
+      const ll = live.layers.get(l.layer);
+      if (!ll) continue;
+      expect(ll.money).toBe(l.moneyPerSec);
+      expect(ll.share).toBeCloseTo(l.moneyPerSec / rates.moneyPerSec);
+      sum += ll.share!;
+    }
+    expect(sum).toBeCloseTo(1, 9);
+  });
+
+  it("no share when only one layer earns", () => {
+    const s = game();
+    put(s, "drill", "topsoil", 2);
+    put(s, "belt", "topsoil", 1);
+    put(s, "ship-depot", "surface", 2);
+    const live = computeLive(s, CONTENT, computeRates(s, CONTENT));
+    expect(live.layers.get("topsoil")!.money).toBeGreaterThan(0);
+    expect(live.layers.get("topsoil")!.share).toBeNull();
+  });
+});
