@@ -6,7 +6,7 @@ import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import { formatJa } from "../core/numbers";
-import { liveFor } from "../core/live";
+import { liveFor, type LiveView } from "../core/live";
 import type { LayerLine, Rates } from "../core/rates";
 import type { GameState } from "../core/types";
 import {
@@ -394,7 +394,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   let lines: LayerLine[] = [];
   let rates: Rates | null = null;
   let ratesOf: GameState | null = null;
-  let liveLayout: WorldLayout | null = null;
+  let live: LiveView | null = null;
   // 通しテスト用：地図の数字を出しているか・いちばん上の層の採掘の行（canvas の中は DOM から見えない）
   let numbersAttr: string | null | undefined;
   const updateNumbersAttr = () => {
@@ -420,9 +420,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
         rates = r;
         ratesOf = s;
         lines = r.lines;
-        const live = liveFor(s, c, r);
-        machines.setLive(live);
-        terrain.setLive(live);
+        live = liveFor(s, c, r);
         belts.setRates(lines, r.powerEfficiency);
       }
     }
@@ -430,10 +428,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
     const vr = viewRect(cam, view, 32);
     terrain.update(layout, time, belts, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
-    // レートより先に機械が増えたとき（買った直後）も、その層のいまの数字を出し直す
-    if (rates && layout !== liveLayout) {
-      liveLayout = layout;
-      const live = liveFor(s, c, rates);
+    // 同じ live なら何もしない（層を作り直した直後だけ、新しい文字に書き直す）
+    if (live) {
       machines.setLive(live);
       terrain.setLive(live);
     }
