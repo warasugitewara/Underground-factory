@@ -351,7 +351,6 @@ export const ja: Record<string, string> = {
   "info.power.use": "消費電力 {total}（1台 {each}）",
   "info.power.none": "電力は使わない",
   "info.power.short": "電力不足で効率 {pct}%",
-  "info.effect": "効果 ×{mul}",
   "info.layerSet": "層の設定：{list}",
   "info.bottleneck": "この層のボトルネック：{stage}が足りません",
   "info.bottleneck.ship": "ボトルネック：{stage}が足りません（全層で共有）",
