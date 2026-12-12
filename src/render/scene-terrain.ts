@@ -11,9 +11,15 @@ import {
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { LiveView } from "../core/live";
-import type { BeltClock } from "./scene-flow";
 import { LayerLiveView } from "./scene-live";
-import { PX, layerGeometry, lineMarks, placeInView, type LayerGeometry } from "./scene-logic";
+import {
+  PX,
+  layerGeometry,
+  lineMarks,
+  placeInView,
+  type BeltClock,
+  type LayerGeometry,
+} from "./scene-logic";
 import type { SpriteTextures } from "./textures";
 import {
   GROUND_Y,

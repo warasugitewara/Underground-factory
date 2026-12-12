@@ -122,6 +122,54 @@ export function beltSpeed(flow: number, efficiency = 1): number {
   return Math.max(BELT_CRAWL, v * e);
 }
 
+/**
+ * ベルトの進んだ距離（ワールド px）。層ごとの流れの速さ（beltSpeed）で毎フレーム進め、ベルトの
+ * 模様と載っている品物が同じだけ動く。速さはレートが変わったときだけ決め直す。
+ */
+export class BeltClock {
+  private dist = new Map<string, number>();
+  private speed = new Map<string, number>();
+  private surfaceSpeed = 0;
+  /** 地上のベルト（全層の合計の流れ）の進んだ距離。 */
+  surface = 0;
+
+  /** レートが変わったとき：層ごとの流れと電力の効率から速さを決める。 */
+  setRates(lines: readonly LayerLine[], efficiency: number): void {
+    let total = 0;
+    for (const l of lines) {
+      const flow = l.ore + l.ingot;
+      total += flow;
+      this.speed.set(l.layer, beltSpeed(flow, efficiency));
+    }
+    this.surfaceSpeed = beltSpeed(total, efficiency);
+    // 無くなった層（はじめから・移転で、もう着いていない層）の速さと距離は捨てる
+    if (this.speed.size > lines.length) {
+      const now = new Set(lines.map((l) => l.layer));
+      for (const id of this.speed.keys()) {
+        if (!now.has(id)) {
+          this.speed.delete(id);
+          this.dist.delete(id);
+        }
+      }
+    }
+  }
+
+  /** 速さを持っている層（テスト用）。 */
+  layers(): string[] {
+    return [...this.speed.keys()];
+  }
+
+  advance(dt: number): void {
+    for (const [id, v] of this.speed)
+      if (v > 0) this.dist.set(id, (this.dist.get(id) ?? 0) + v * dt);
+    this.surface += this.surfaceSpeed * dt;
+  }
+
+  distOf(layer: string): number {
+    return this.dist.get(layer) ?? 0;
+  }
+}
+
 /** count 個を x0→x1 に等間隔で並べ、phase（0..1）だけ進めた位置。x1 < x0 なら左向き。 */
 export function lanePositions(count: number, phase: number, x0: number, x1: number): number[] {
   const out: number[] = [];

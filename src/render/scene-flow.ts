@@ -3,7 +3,6 @@
 import { Container, Sprite, type Texture } from "pixi.js";
 import type { LayerLine } from "../core/rates";
 import {
-  beltSpeed,
   congestion,
   contains,
   itemCount,
@@ -11,6 +10,7 @@ import {
   layerGeometry,
   PX,
   zoneX,
+  type BeltClock,
   type JamStage,
 } from "./scene-logic";
 import { SURFACE_BELT } from "./scene-terrain";
@@ -23,39 +23,6 @@ const LIFT_FACTOR = 3;
 const ON_BELT = -2;
 const SURFACE_LANE = { x0: SURFACE_BELT.x0 - 8, x1: SURFACE_BELT.x1 - 8, y: GROUND_Y - 10 };
 const DEPOT = SURFACE_SPOTS.depot;
-
-/**
- * ベルトの進んだ距離（ワールド px）。層ごとの流れの速さ（beltSpeed）で毎フレーム進め、ベルトの
- * 模様と載っている品物が同じだけ動く。速さはレートが変わったときだけ決め直す。
- */
-export class BeltClock {
-  private dist = new Map<string, number>();
-  private speed = new Map<string, number>();
-  private surfaceSpeed = 0;
-  /** 地上のベルト（全層の合計の流れ）の進んだ距離。 */
-  surface = 0;
-
-  /** レートが変わったとき：層ごとの流れと電力の効率から速さを決める。 */
-  setRates(lines: readonly LayerLine[], efficiency: number): void {
-    let total = 0;
-    for (const l of lines) {
-      const flow = l.ore + l.ingot;
-      total += flow;
-      this.speed.set(l.layer, beltSpeed(flow, efficiency));
-    }
-    this.surfaceSpeed = beltSpeed(total, efficiency);
-  }
-
-  advance(dt: number): void {
-    for (const [id, v] of this.speed)
-      if (v > 0) this.dist.set(id, (this.dist.get(id) ?? 0) + v * dt);
-    this.surface += this.surfaceSpeed * dt;
-  }
-
-  distOf(layer: string): number {
-    return this.dist.get(layer) ?? 0;
-  }
-}
 
 /** 毎フレーム使い回すスプライトの置き場。 */
 class Pool {

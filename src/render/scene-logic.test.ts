@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { LayerLine } from "../core/rates";
 import {
+  BeltClock,
   BELT_MAX,
   BELT_MIN,
   beltSpeed,
@@ -250,5 +251,26 @@ describe("live label texts", () => {
     expect(layerEarnText(l)).toBe("+1,234/秒（46%）");
     expect(layerEarnText({ ...l, share: null })).toBe("+1,234/秒");
     expect(layerEarnText({ ...l, share: 0.001 })).toBe("+1,234/秒（<1%）");
+  });
+});
+
+describe("BeltClock", () => {
+  const ln = (layer: string, ore: number) => line({ layer, ore });
+  it("advances each layer by its belt speed and stops with no flow", () => {
+    const c = new BeltClock();
+    c.setRates([ln("topsoil", 1), ln("bedrock", 0)], 1);
+    c.advance(0.5);
+    expect(c.distOf("topsoil")).toBeCloseTo(beltSpeed(1) * 0.5);
+    expect(c.distOf("bedrock")).toBe(0);
+    expect(c.surface).toBeCloseTo(beltSpeed(1) * 0.5);
+  });
+  it("drops layers that are gone (a new game or a relocation)", () => {
+    const c = new BeltClock();
+    c.setRates([ln("topsoil", 1), ln("bedrock", 2), ln("iron", 3)], 1);
+    c.advance(1);
+    c.setRates([ln("topsoil", 1)], 1);
+    expect(c.layers()).toEqual(["topsoil"]);
+    expect(c.distOf("iron")).toBe(0);
+    expect(c.distOf("topsoil")).toBeGreaterThan(0);
   });
 });

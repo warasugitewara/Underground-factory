@@ -31,9 +31,9 @@ import {
   type MapView,
 } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
-import { BeltClock, Flow } from "./scene-flow";
+import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
-import { contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
+import { BeltClock, contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
