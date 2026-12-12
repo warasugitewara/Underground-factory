@@ -110,7 +110,8 @@ export interface AchievementDef {
   id: string;
   nameKey: string;
   descKey: string;
-  check: (s: GameState) => boolean;
+  /** c は内容（鉱石処理の実績のように、レートを見る実績が使う）。 */
+  check: (s: GameState, c: Content) => boolean;
   /** 数で測れる実績の目標（check は value(s) >= need と同じ）。一覧に進み具合を出す。 */
   goal?: { value: (s: GameState) => number; need: number; unit: AchievementUnit };
 }

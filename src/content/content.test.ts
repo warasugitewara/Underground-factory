@@ -184,12 +184,12 @@ describe("content integrity", () => {
       machines: [],
       upgrades: [],
       cat: { upgrades: [], lastFedAt: 0 },
-      blueprints: { total: 0 },
+      blueprints: { total: 0, upgrades: [] },
       stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
       fever: { active: [], specials: [] },
       layerSettings: {},
     } as never;
-    for (const a of c.achievements) expect(a.check(s), a.id).toBe(false);
+    for (const a of c.achievements) expect(a.check(s, c), a.id).toBe(false);
   });
 });
 

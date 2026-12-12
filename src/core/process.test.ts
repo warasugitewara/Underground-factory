@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
+import { checkAchievements } from "./achievements";
 import { buyBlueprintUpgrade, buyMachine, buyMachines, canPlace, mergeMachines } from "./actions";
 import { isUnlocked } from "./dig";
 import { buySlot, setModule, setOverclock } from "./layer-settings";
@@ -242,5 +243,24 @@ describe("ore processing: unlock and placement", () => {
     expect(at("pump", "lake")).toBeCloseTo(20_000_000, 3);
     expect(at("extractor", "magma")).toBeCloseTo(200_000_000, 3);
     expect(at("catalyst-rig", "ruins")).toBeCloseTo(2_000_000_000, 3);
+  });
+});
+
+describe("ore processing: achievements", () => {
+  it("process-1 for placing a process machine, process-5 for shipping ×5 ore", () => {
+    const s = bedrockLine(lab(1300));
+    checkAchievements(s, CONTENT);
+    expect(s.achievements).not.toContain("process-1");
+    buyMachines(s, CONTENT, "crusher", "bedrock", 5);
+    buyMachines(s, CONTENT, "washer", "bedrock", 7);
+    buyMachines(s, CONTENT, "chem-plant", "bedrock", 10);
+    buyMachines(s, CONTENT, "crystallizer", "bedrock", 20);
+    expect(checkAchievements(s, CONTENT)).toContain("process-1");
+    // 最後の段に触媒が無い：×5 の鉱石はまだ無い
+    buyMachines(s, CONTENT, "pump", "lake", 7);
+    buyMachines(s, CONTENT, "extractor", "magma", 10);
+    expect(checkAchievements(s, CONTENT)).not.toContain("process-5");
+    buyMachine(s, CONTENT, "catalyst-rig", "ruins");
+    expect(checkAchievements(s, CONTENT)).toContain("process-5");
   });
 });

@@ -105,14 +105,14 @@ describe("achievement goals", () => {
     for (const a of c.achievements) {
       if (!a.goal) continue;
       s.earnedAllTime = s.depth = s.oreMinedAllTime = s.stats.playMs = 0;
-      expect(a.check(s), a.id).toBe(a.goal.value(s) >= a.goal.need);
+      expect(a.check(s, CONTENT), a.id).toBe(a.goal.value(s) >= a.goal.need);
     }
     s.earnedAllTime = 1e12;
     s.depth = 2000;
     s.oreMinedAllTime = 1e6;
     s.stats.playMs = 86_400_000;
     for (const a of c.achievements) {
-      if (a.goal) expect(a.check(s), a.id).toBe(a.goal.value(s) >= a.goal.need);
+      if (a.goal) expect(a.check(s, CONTENT), a.id).toBe(a.goal.value(s) >= a.goal.need);
     }
   });
 });

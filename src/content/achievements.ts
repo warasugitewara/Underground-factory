@@ -1,7 +1,9 @@
 import { comboCount } from "../core/combo";
 import { machineIndex, unitTotal } from "../core/machine-index";
+import { ratesFor } from "../core/rates";
 import type { GameState } from "../core/types";
-import type { AchievementDef, AchievementUnit } from "./types";
+import { ORE_LAB_ID, PROCESS_CHAIN } from "./process";
+import type { AchievementDef, AchievementUnit, Content } from "./types";
 
 /** 「value が need 以上」で取れる実績。goal があるので、一覧に進み具合を出せる。 */
 function reach(
@@ -20,7 +22,7 @@ function reach(
 }
 
 /** 数で測れない（1度きりの）実績。 */
-function once(id: string, check: (s: GameState) => boolean): AchievementDef {
+function once(id: string, check: (s: GameState, c: Content) => boolean): AchievementDef {
   return { id, nameKey: `ach.${id}.name`, descKey: `ach.${id}.desc`, check };
 }
 
@@ -41,6 +43,25 @@ const fevers = (s: GameState) => s.stats.feversClaimed;
 const upgrades = (s: GameState) => s.upgrades.length;
 const ore = (s: GameState) => s.oreMinedAllTime;
 const playMs = (s: GameState) => s.stats.playMs;
+/**
+ * 鉱石処理の機械（stage "process"）がどこかにあるか（索引から）。鉱石処理の研究が無ければ置けないので、
+ * 研究の前は索引を引かない（毎ティックの判定を軽く）。
+ */
+function hasProcess(s: GameState, c: Content): boolean {
+  if (!s.blueprints.upgrades.includes(ORE_LAB_ID)) return false;
+  const totals = machineIndex(s).totals;
+  return c.machines.some((d) => d.stage === "process" && (totals.get(d.id) ?? 0) > 0);
+}
+/**
+ * どこかの層で、最後の段（値段×5）まで処理した鉱石を出荷している。最後の段の機械が無ければ
+ * レートを見ない。
+ */
+function processedFull(s: GameState, c: Content): boolean {
+  if (!s.blueprints.upgrades.includes(ORE_LAB_ID)) return false;
+  const last = PROCESS_CHAIN.at(-1)!.machine;
+  if (!((machineIndex(s).totals.get(last) ?? 0) > 0)) return false;
+  return ratesFor(s, c).lines.some((l) => (l.process?.stages.at(-1)?.flow ?? 0) > 0);
+}
 
 // 並びは種類ごと（一覧もこの順に出す）
 export const achievements: AchievementDef[] = [
@@ -64,6 +85,9 @@ export const achievements: AchievementDef[] = [
   once("merge-3", (s) => hasTier3(s)),
   once("overclock-1", (s) => Object.values(s.layerSettings).some((x) => x.overclock)),
   once("module-1", (s) => Object.values(s.layerSettings).some((x) => x.modules.length > 0)),
+  // 鉱石処理（I1）
+  once("process-1", hasProcess),
+  once("process-5", processedFull),
   reach("clicks-1", clicks, 1, "clicks"),
   reach("clicks-100", clicks, 100, "clicks"),
   reach("clicks-1000", clicks, 1000, "clicks"),
