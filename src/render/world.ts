@@ -21,7 +21,8 @@ export interface WorldLayout {
   width: number;
   height: number;
   surface: Rect;
-  layers: Array<{ id: string; rect: Rect; unlocked: boolean }>;
+  /** reach：その層のベルトがどこまで伸びるか（beltReach）。 */
+  layers: Array<{ id: string; rect: Rect; unlocked: boolean; reach: BeltReach }>;
   shaftX: number;
   frontierY: number;
   digFace: Rect;
@@ -54,6 +55,26 @@ export function zoneOf(stage: Stage): LayerStage | undefined {
     ? (stage as LayerStage)
     : SHARED_ZONE[stage];
 }
+/**
+ * 層のベルトがどこまで伸びるか（Ruling AY 5）：none = 流れの機械（採掘・運搬・精錬・処理）が無い
+ * （ベルトを描かない）、transport = 精錬・処理の機械が無い（運搬の区画の端で折り返す）、
+ * smelt = 精錬の区画まで（いままでどおり）。
+ */
+export type BeltReach = "none" | "transport" | "smelt";
+const LINE_STAGES: ReadonlySet<Stage> = new Set(["mine", "transport", "smelt", "process"]);
+
+/** 置き場 layer のベルトの長さ（台数の索引から。機械を1台ずつなめない）。 */
+export function beltReach(s: GameState, c: Content, layer: string): BeltReach {
+  const idx = machineIndex(s);
+  let reach: BeltReach = "none";
+  for (const d of c.machines) {
+    if (!LINE_STAGES.has(d.stage) || !(idx.byType.get(d.id)?.get(layer) ?? 0)) continue;
+    if (d.stage === "smelt" || d.stage === "process") return "smelt";
+    reach = "transport";
+  }
+  return reach;
+}
+
 /** 最初の区画（採掘）の左端と、区画どうしの隙間（工程の見出しの間に矢印を描く）。 */
 export const ZONE_X0 = 216;
 export const ZONE_GAP = 40;
@@ -284,6 +305,7 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
       h: i === c.layers.length - 1 ? lastH : LAYER_H,
     },
     unlocked: s.depth >= l.startDepth,
+    reach: beltReach(s, c, l.id),
   }));
 
   // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く

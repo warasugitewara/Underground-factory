@@ -3,6 +3,7 @@ import { CONTENT } from "../content";
 import { buyMachines, mergeMachines } from "../core/actions";
 import { newGame } from "../core/state";
 import {
+  beltReach,
   SURFACE_H,
   LAYER_H,
   GROUND_Y,
@@ -300,5 +301,26 @@ describe("world layout: ore processing (I1)", () => {
     expect(
       machineAt(lay, s, { x: lay.slots.get(2)!.x + 4, y: lay.slots.get(2)!.y + 4 })?.type,
     ).toBe("crusher");
+  });
+});
+
+describe("belt reach per layer (Ruling AY 5)", () => {
+  it("none without line machines, transport without smelters, smelt with smelters or process machines", () => {
+    const s = newGame(0);
+    s.depth = 400;
+    const add = (type: string, layer: string) =>
+      s.machines.push({ id: s.nextMachineId++, type, layer, slot: s.machines.length });
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("none");
+    add("gen-coal", "topsoil");
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("none");
+    add("drill", "topsoil");
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("transport");
+    add("smelter", "topsoil");
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("smelt");
+    add("belt", "bedrock");
+    add("crusher", "bedrock");
+    expect(beltReach(s, CONTENT, "bedrock")).toBe("smelt");
+    const layout = layoutWorld(s, CONTENT);
+    expect(layout.layers.map((l) => l.reach).slice(0, 3)).toEqual(["smelt", "smelt", "none"]);
   });
 });

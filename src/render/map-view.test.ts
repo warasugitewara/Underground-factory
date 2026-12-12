@@ -41,6 +41,7 @@ const layout = (frontierY: number, unlocked: boolean[]): WorldLayout => ({
     id: `l${i}`,
     rect: { x: 0, y: 100 + i * 200, w: 1000, h: 200 },
     unlocked: u,
+    reach: "none" as const,
   })),
   shaftX: 50,
   frontierY,

@@ -1,4 +1,7 @@
 // マップ描画の「決め事」だけを集めた純関数（pixi に依存しない。テスト対象）。
+import { t } from "../content/strings";
+import type { LayerLive, PowerLive, StageLive } from "../core/live";
+import { formatJa, formatMul } from "../core/numbers";
 import type { LayerLine } from "../core/rates";
 import type { Camera } from "./camera";
 import {
@@ -9,6 +12,7 @@ import {
   SHAFT_X,
   SLOT,
   ZONES,
+  type BeltReach,
   type LayerStage,
   type Rect,
 } from "./world";
@@ -32,13 +36,22 @@ export interface LayerGeometry {
   laneIn: { y: number; x0: number; x1: number };
   /** 製品が精錬→縦穴へ戻るベルト（左向き） */
   laneOut: { y: number; x0: number; x1: number };
+  /** ベルトがどこまで伸びるか（none ならベルトを描かない）。 */
+  reach: BeltReach;
+  /** 精錬が無い層：行きのベルトの端から帰りのベルトへ下りる折り返し（x は中心）。 */
+  turn: { x: number; y0: number; y1: number } | null;
   /** 警告マークを置く y（工程の見出しの行の中心） */
   warnY: number;
 }
 
-export function layerGeometry(top: number): LayerGeometry {
+/**
+ * 層の広間とベルトの位置。reach（world の beltReach）が transport なら、行きのベルトは運搬の区画の
+ * 端で終わって帰りのベルトへ下りる（空いた精錬の区画の上には何も描かない）。
+ */
+export function layerGeometry(top: number, reach: BeltReach = "smelt"): LayerGeometry {
   const mine = zoneX("mine");
   const smelt = zoneX("smelt");
+  const transport = zoneX("transport");
   const power = zoneX("power");
   // グリッドの下に「×N」の行、その下に行きと帰りのベルト
   const laneInY = top + GRID_TOP + ROWS * SLOT + 44;
@@ -47,11 +60,14 @@ export function layerGeometry(top: number): LayerGeometry {
   const hallBottom = laneOutY + 28;
   const hallX = mine.x0 - 16;
   const tunnelY = laneInY - 28;
+  const short = reach !== "smelt";
   return {
     hall: { x: hallX, y: hallY, w: power.x1 + 16 - hallX, h: hallBottom - hallY },
     tunnel: { x: SHAFT_X + 32, y: tunnelY, w: hallX - (SHAFT_X + 32), h: hallBottom - tunnelY },
-    laneIn: { y: laneInY, x0: mine.x0, x1: (smelt.x0 + smelt.x1) / 2 },
-    laneOut: { y: laneOutY, x0: SHAFT_X + 16, x1: smelt.x1 },
+    laneIn: { y: laneInY, x0: mine.x0, x1: short ? transport.x1 : (smelt.x0 + smelt.x1) / 2 },
+    laneOut: { y: laneOutY, x0: SHAFT_X + 16, x1: short ? transport.x1 : smelt.x1 },
+    reach,
+    turn: short ? { x: transport.x1, y0: laneInY, y1: laneOutY } : null,
     warnY: top + HEADER_Y,
   };
 }
@@ -88,6 +104,24 @@ export function itemCount(flow: number): number {
   return Math.min(MAX_ITEMS, Math.ceil(flow * ITEMS_PER_FLOW));
 }
 
+/** ベルトの速さ（ワールド px/秒）の下限・上限と、流量 1 個/秒のときの速さ。 */
+export const BELT_MIN = 18;
+export const BELT_MAX = 96;
+const BELT_AT_ONE = 30;
+/** 電力不足で遅くなっても、動いているのが分かる速さ。 */
+const BELT_CRAWL = 6;
+/**
+ * ベルトの速さ（ワールド px/秒）：流量（個/秒）の桁で速くなり（1 個/秒で 30、10 倍ごとに +12）、
+ * [BELT_MIN, BELT_MAX] に収める。流れが無ければ止まる（0）。電力の効率 efficiency の分だけ遅い
+ * （電力不足が目に見えるように。下限 BELT_CRAWL）。
+ */
+export function beltSpeed(flow: number, efficiency = 1): number {
+  if (!(flow > 0)) return 0;
+  const v = Math.min(BELT_MAX, Math.max(BELT_MIN, BELT_AT_ONE + 12 * Math.log10(flow)));
+  const e = Math.min(1, Math.max(0, efficiency));
+  return Math.max(BELT_CRAWL, v * e);
+}
+
 /** count 個を x0→x1 に等間隔で並べ、phase（0..1）だけ進めた位置。x1 < x0 なら左向き。 */
 export function lanePositions(count: number, phase: number, x0: number, x1: number): number[] {
   const out: number[] = [];
@@ -112,6 +146,27 @@ export function congestion(line: LayerLine): { warn: JamStage | null; pileBefore
   if (b === "transport" || b === "ship") pileBefore.push(b);
   if (line.smeltShort && line.ingot > 0) pileBefore.push("smelt");
   return { warn: b === "mine" ? null : b, pileBefore };
+}
+
+// ---- いまの数字（工程の見出しの下・層の名前の横） ----
+/** 工程の見出しの下の「12/秒 ×1.5」。 */
+export function stageLiveText(st: StageLive): string {
+  return t("map.stage.live", { rate: formatJa(st.rate), mul: formatMul(st.mul) });
+}
+/** 電力の見出しの下の「使う量/作る量」と、足りないときの「不足 30%」（足りていれば null）。 */
+export function powerLiveText(p: PowerLive): { text: string; short: string | null } {
+  return {
+    text: t("map.power.live", { use: formatJa(p.use), gen: formatJa(p.gen) }),
+    short:
+      p.efficiency < 1 ? t("map.power.short", { pct: 100 - Math.floor(p.efficiency * 100) }) : null,
+  };
+}
+/** 層の名前の横の「+1.2万/秒（45%）」（稼いでいる層が 1 つなら割合を出さない）。 */
+export function layerEarnText(l: LayerLive): string {
+  const money = formatJa(l.money);
+  return l.share === null
+    ? t("map.layer.earn.only", { money })
+    : t("map.layer.earn", { money, pct: Math.round(l.share * 100) });
 }
 
 // ---- カメラとカリング ----
