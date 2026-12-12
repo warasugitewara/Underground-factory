@@ -34,6 +34,8 @@ export type FeverOutcome =
 /** 鉱脈をつかまえた結果（演出と文言に使う）。combo は効いている時間つきフィーバーの種類の数。 */
 export type FeverClaim = FeverOutcome & {
   combo: number;
+  /** この1回で見つかった季節の鉱石（C13。見つからなければ無い）。 */
+  seasonOre?: string;
   /** この1回でコンボ（2つ以上）になった・増えた。 */
   comboUp: boolean;
 };
@@ -87,6 +89,57 @@ export interface GameState {
    * あとで足した欄（古いセーブには無い。読み込みで {} にする）。移転で消える。core/layer-settings.ts。
    */
   layerSettings: Record<string, LayerSetting>;
+  /**
+   * 地底のワーム（C6）。あとで足した欄（古いセーブには無い。読み込みで既定値にする）。
+   * 移転で巣穴とワームは消える（ワームは移転の前に倒して受け取る）。倒した数は残る。core/worm.ts。
+   */
+  worms: WormState;
+  /** 季節の鉱石（C13）。あとで足した欄。見つけた鉱石は移転しても残る。core/season.ts。 */
+  seasons: SeasonState;
+  /** 部品と自動クラフト（I6）。あとで足した欄。移転で消える。core/craft.ts。 */
+  craft: CraftState;
+}
+/**
+ * 地底のワーム。layer・u・v は付いている場所（鉱脈と同じ、層の中の 0..1）。eaten はお腹にためたお金、
+ * since は付いた時刻（長く付いているほど倒したときに多く返る）。
+ */
+export interface Worm {
+  id: number;
+  layer: string;
+  u: number;
+  v: number;
+  eaten: number;
+  since: number;
+  golden: boolean;
+}
+export interface WormState {
+  /** 巣穴を開けた（ワームを呼べる）。 */
+  nest: boolean;
+  /** 呼んでいる（止めると新しく出なくなる。いまいるワームは残る）。 */
+  calling: boolean;
+  list: Worm[];
+  nextSpawnAt: number;
+  nextId: number;
+  /** 倒した数（移転しても残る。実績に使う）。 */
+  popped: number;
+  /** 倒した金色のワームの数（移転しても残る）。 */
+  goldenPopped: number;
+}
+export interface SeasonState {
+  /** 見つけた季節の鉱石の id。 */
+  found: string[];
+  /** 季節のあいだにつかまえた鉱脈の数（oreEvery 回ごとに鉱石が1つ見つかる）。 */
+  progress: number;
+}
+export interface CraftState {
+  /** 工房のレベル（0 = まだ建てていない）。 */
+  level: number;
+  /** 作っている部品の id。 */
+  make: string[];
+  /** 持っている部品（部品の id → 個数。端数もある）。 */
+  stock: Record<string, number>;
+  /** 買った部品の強化の id。 */
+  upgrades: string[];
 }
 /** モジュールの種類：速度・生産性・効率。 */
 export type ModuleKind = "speed" | "prod" | "eff";

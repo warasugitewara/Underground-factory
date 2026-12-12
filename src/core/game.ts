@@ -2,6 +2,7 @@ import type { Content } from "../content";
 import * as actions from "./actions";
 import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
+import * as craft from "./craft";
 import { claimFever } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
 import * as layerSettings from "./layer-settings";
@@ -11,10 +12,12 @@ import { ratesFor, type Rates } from "./rates";
 import type { MergeTier } from "./tier";
 import { tick } from "./tick";
 import type { FeverClaim, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
+import * as worm from "./worm";
 
 /**
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
  * 'catFind' は猫が見つけてきたお金の額、'catPoints' は増えた猫ポイントの数（オフラインの分は 'offline' の報告に入る）。
+ * 'wormSpawn' は地底のワームが新しく出たとき（C6）。
  */
 export type GameEvent =
   | "change"
@@ -24,7 +27,8 @@ export type GameEvent =
   | "offline"
   | "click"
   | "catFind"
-  | "catPoints";
+  | "catPoints"
+  | "wormSpawn";
 type Listener = (payload?: unknown) => void;
 
 const STEP_MS = 100;
@@ -101,6 +105,7 @@ export class Game {
       if (ev.fever === "spawned") this.emit("feverSpawn", s.fever.spot);
       if (ev.catFind > 0) this.emit("catFind", ev.catFind);
       if (ev.catPoints > 0) this.emit("catPoints", ev.catPoints);
+      if (ev.worm) this.emit("wormSpawn");
     }
     if (ticks > 0) {
       updateGuide(s, this.content);
@@ -200,6 +205,46 @@ export class Game {
     return claim;
   }
 
+  /** 地底のワームの巣穴を開ける（C6）。 */
+  openWormNest(): boolean {
+    return this.mutate(worm.openNest(this.state));
+  }
+
+  /** ワームを呼ぶ・止める。 */
+  setWormCalling(on: boolean): boolean {
+    return this.mutate(worm.setWormCalling(this.state, on));
+  }
+
+  /** ワーム id を倒す。返ったお金と金色だったかを返す。 */
+  popWorm(id: number): { money: number; golden: boolean } | null {
+    const r = worm.popWorm(this.state, id);
+    this.mutate(r !== null);
+    return r;
+  }
+
+  /** いるワームを全部倒す。返ったお金の合計を返す。 */
+  popAllWorms(): number {
+    const had = this.state.worms.list.length > 0;
+    const money = worm.popAllWorms(this.state);
+    this.mutate(had);
+    return money;
+  }
+
+  /** 工房を建てる・1つ上げる（I6）。 */
+  buyWorkshop(): boolean {
+    return this.mutate(craft.buyWorkshop(this.state, this.content));
+  }
+
+  /** 部品 part を作る・止める。 */
+  setCraft(part: string, on: boolean): boolean {
+    return this.mutate(craft.setCraft(this.state, this.content, part, on));
+  }
+
+  /** 部品の強化を買う。 */
+  buyPartUpgrade(id: string): boolean {
+    return this.mutate(craft.buyPartUpgrade(this.state, this.content, id));
+  }
+
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */
   relocate(): number {
     const n = relocate(this.state);
@@ -232,6 +277,8 @@ export class Game {
       if (s.fever.spot) s.fever.spot.expiresAt += delta;
       for (const f of s.fever.active) f.endsAt += delta;
       for (const f of s.fever.specials) f.endsAt += delta;
+      s.worms.nextSpawnAt += delta;
+      for (const w of s.worms.list) w.since += delta;
     }
     s.savedAt = s.now;
     settleGuide(s, this.content);

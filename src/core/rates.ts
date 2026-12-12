@@ -347,8 +347,9 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
 }
 
 /**
- * computeRates が読むものすべて（機械・買った効果・機械レベル・設計図・実績の数・猫の機嫌の
- * しきい値・効いているフィーバー・着いた層・層の設定）を1つの文字列にしたもの。同じなら結果も同じ。
+ * computeRates が読むものすべて（機械・買った効果（部品の強化も）・機械レベル・設計図・実績の数・
+ * 季節の鉱石の数・猫の機嫌のしきい値・効いているフィーバー・着いた層・層の設定）を1つの文字列にしたもの。
+ * 同じなら結果も同じ。
  */
 function ratesKey(s: GameState, c: Content): string {
   let reached = 0;
@@ -367,6 +368,8 @@ function ratesKey(s: GameState, c: Content): string {
     s.upgrades.join(),
     s.cat.upgrades.join(),
     s.blueprints.upgrades.join(),
+    s.craft.upgrades.join(),
+    s.seasons.found.length,
     levels,
     s.blueprints.total,
     s.achievements.length,

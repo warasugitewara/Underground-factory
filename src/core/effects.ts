@@ -1,5 +1,6 @@
 import { BALANCE } from "../content";
 import type { Content, Effect, EffectTarget } from "../content";
+import { seasonOreCount } from "./season";
 import type { GameState } from "./types";
 
 function sameTarget(a: EffectTarget, b: EffectTarget): boolean {
@@ -43,6 +44,8 @@ export function purchasedEffects(s: GameState, c: Content): Effect[] {
   own(s.upgrades, c.upgrades);
   own(s.cat.upgrades, c.catUpgrades);
   own(s.blueprints.upgrades, c.blueprintUpgrades);
+  // 部品の強化（I6）：お金と部品で買う強化。ふつうの強化と同じく効く
+  own(s.craft.upgrades, c.partUpgrades);
   for (const [id, lvl] of Object.entries(s.machineLevels)) {
     if (lvl > 0) out.push({ target: { kind: "machine", id }, mul: 1 + 0.01 * lvl });
   }
@@ -60,6 +63,9 @@ export function collectEffects(s: GameState, c: Content): Effect[] {
       mul: 1 + BALANCE.achievementBonus * s.achievements.length,
     });
   }
+  // 季節の鉱石（C13）：見つけた数だけ全体の生産が上がる（移転しても残る）
+  const ores = seasonOreCount(s, c);
+  if (ores > 0) out.push({ target: { kind: "global" }, mul: 1 + BALANCE.season.oreBonus * ores });
   if (isCatHappy(s)) {
     out.push({
       target: { kind: "global" },

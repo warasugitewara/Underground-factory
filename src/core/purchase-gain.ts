@@ -250,6 +250,20 @@ export function upgradeGain(s: GameState, c: Content, id: string): PurchaseGain 
 }
 
 /**
+ * 部品の強化（I6）id を買ったら、いまより何が増えるか。upgradeGain と同じく、本当に買ってから
+ * computeRates したのと同じ値（増えないときのわけは付けない）。
+ */
+export function partUpgradeGain(s: GameState, c: Content, id: string): PurchaseGain {
+  return cached(s, c, `p\u0000${id}`, (base) => {
+    if (!c.partUpgrades.some((x) => x.id === id) || s.craft.upgrades.includes(id))
+      return { ...diff(base, base), reason: null };
+    const craft = { ...s.craft, upgrades: [...s.craft.upgrades, id] };
+    const d = diff(base, computeRates({ ...s, craft }, c));
+    return { ...d, reason: null };
+  });
+}
+
+/**
  * 層 layer の設定（オーバークロック・モジュール）を next に変えたら、いまより何が増えるか（減るか）。
  * 本当に変えてから computeRates したのと同じ値。状態が変わるまで同じ結果を使い回す。増えないときのわけ：
  * 効く機械を置いていない、電力が足りない（足りなくなる）、電力はもう足りている（電力だけ減らすとき）、
