@@ -25,57 +25,81 @@ export function milk(s: GameState): number {
 }
 
 /**
- * 買って得た永続効果（アップグレード・猫の強化・設計図アップグレード・機械レベル）。collectEffects の前半。
- * ミルクに比例する効果（perMilk）は、ここでいまのミルクの倍率に直す（perMilk は目印として残す）。
+ * 倍率の出どころ（機械の説明の「倍率の内訳」の分け方）。upgrade：アップグレード・設計図アップグレード、
+ * level：機械レベル、cat：猫の機嫌のボーナス・猫の強化・子猫（ミルク）、achievement：実績、
+ * blueprint：設計図の枚数、fever：フィーバー・工程スペシャル。
  */
-export function purchasedEffects(s: GameState, c: Content): Effect[] {
-  const out: Effect[] = [];
+export type EffectSource = "upgrade" | "level" | "cat" | "achievement" | "blueprint" | "fever";
+export interface SourcedEffect {
+  source: EffectSource;
+  effect: Effect;
+}
+
+/** purchasedEffects の出どころ付き（同じ順・同じ値）。 */
+function purchasedSources(s: GameState, c: Content): SourcedEffect[] {
+  const out: SourcedEffect[] = [];
   const m = milk(s);
-  const own = (ids: string[], defs: { id: string; effects: Effect[] }[]) => {
+  const own = (ids: string[], defs: { id: string; effects: Effect[] }[], source: EffectSource) => {
     for (const id of ids) {
       const d = defs.find((x) => x.id === id);
       if (!d) continue;
       for (const e of d.effects) {
-        out.push(e.perMilk === undefined ? e : { ...e, mul: e.mul * (1 + m * e.perMilk) });
+        if (e.perMilk === undefined) out.push({ source, effect: e });
+        // 子猫（ミルクに比例）は猫の分に数える
+        else out.push({ source: "cat", effect: { ...e, mul: e.mul * (1 + m * e.perMilk) } });
       }
     }
   };
-  own(s.upgrades, c.upgrades);
-  own(s.cat.upgrades, c.catUpgrades);
-  own(s.blueprints.upgrades, c.blueprintUpgrades);
+  own(s.upgrades, c.upgrades, "upgrade");
+  own(s.cat.upgrades, c.catUpgrades, "cat");
+  own(s.blueprints.upgrades, c.blueprintUpgrades, "upgrade");
   for (const [id, lvl] of Object.entries(s.machineLevels)) {
-    if (lvl > 0) out.push({ target: { kind: "machine", id }, mul: 1 + 0.01 * lvl });
+    if (lvl > 0) {
+      out.push({
+        source: "level",
+        effect: { target: { kind: "machine", id }, mul: 1 + 0.01 * lvl },
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * 買って得た永続効果（アップグレード・猫の強化・設計図アップグレード・機械レベル）。collectEffects の前半。
+ * ミルクに比例する効果（perMilk）は、ここでいまのミルクの倍率に直す（perMilk は目印として残す）。
+ */
+export function purchasedEffects(s: GameState, c: Content): Effect[] {
+  return purchasedSources(s, c).map((x) => x.effect);
+}
+
+/** collectEffects の出どころ付き（同じ順・同じ値。倍率の内訳はこれを分けて掛ける）。 */
+export function effectSources(s: GameState, c: Content): SourcedEffect[] {
+  const out = purchasedSources(s, c);
+  const global = (source: EffectSource, mul: number) =>
+    out.push({ source, effect: { target: { kind: "global" }, mul } });
+  if (s.blueprints.total > 0) global("blueprint", 1 + 0.01 * s.blueprints.total);
+  if (s.achievements.length > 0) {
+    global("achievement", 1 + BALANCE.achievementBonus * s.achievements.length);
+  }
+  if (isCatHappy(s)) {
+    const bonus = out.map((x) => x.effect);
+    global("cat", 1 + BALANCE.catBonusPct * mult(bonus, { kind: "catBonus" }));
+  }
+  for (const f of s.fever.active) {
+    if (f.endsAt <= s.now) continue;
+    if (f.kind === "frenzy") global("fever", 7);
+    else if (f.kind === "drillRush")
+      out.push({ source: "fever", effect: { target: { kind: "click" }, mul: 20 } });
+  }
+  // 工程スペシャル：引いたときの台数で決まった、全体の生産の倍率（工程ちがいは掛け合わせる＝コンボ）
+  for (const sp of s.fever.specials) {
+    if (sp.endsAt > s.now) global("fever", sp.mul);
   }
   return out;
 }
 
 export function collectEffects(s: GameState, c: Content): Effect[] {
-  const out = purchasedEffects(s, c);
-  if (s.blueprints.total > 0) {
-    out.push({ target: { kind: "global" }, mul: 1 + 0.01 * s.blueprints.total });
-  }
-  if (s.achievements.length > 0) {
-    out.push({
-      target: { kind: "global" },
-      mul: 1 + BALANCE.achievementBonus * s.achievements.length,
-    });
-  }
-  if (isCatHappy(s)) {
-    out.push({
-      target: { kind: "global" },
-      mul: 1 + BALANCE.catBonusPct * mult(out, { kind: "catBonus" }),
-    });
-  }
-  for (const f of s.fever.active) {
-    if (f.endsAt <= s.now) continue;
-    if (f.kind === "frenzy") out.push({ target: { kind: "global" }, mul: 7 });
-    else if (f.kind === "drillRush") out.push({ target: { kind: "click" }, mul: 20 });
-  }
-  // 工程スペシャル：引いたときの台数で決まった、全体の生産の倍率（工程ちがいは掛け合わせる＝コンボ）
-  for (const sp of s.fever.specials) {
-    if (sp.endsAt > s.now) out.push({ target: { kind: "global" }, mul: sp.mul });
-  }
-  return out;
+  return effectSources(s, c).map((x) => x.effect);
 }
 
 export function globalMultiplier(s: GameState, c: Content): number {
