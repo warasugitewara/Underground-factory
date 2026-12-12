@@ -29,6 +29,7 @@ import { downloadSaveFile, importText, toShareText } from "../save/transfer";
 import { slotIsAhead } from "../save/storage";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
+import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
 import {
@@ -594,6 +595,9 @@ export interface HudModel {
   setPlaceLayer(id: string): void;
   /** 機械のまとめ買いの数を選ぶ（この端末に覚えておく。セーブには入れない）。 */
   setBuyAmount(amount: BuyAmount): void;
+  /** 地図の「数値」を出しているか（この端末に覚えておく。はじめは出す）。 */
+  readonly showNumbers: boolean;
+  setShowNumbers(show: boolean): void;
   /** ショップで開いているタブ。 */
   shopTab: ShopTab;
   /** スマホのシートが開いているか（PC では常に開いて見える）。 */
@@ -653,6 +657,7 @@ class Hud implements HudModel {
   machineHover: MachineHover | null = $state.raw(null);
   now: number = $state(0);
   mobile: boolean = $state(false);
+  showNumbers: boolean = $state(loadMapNumbers());
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
   balanceNotice: boolean = $state(false);
   resetConfirm: boolean = $state(false);
@@ -673,6 +678,7 @@ class Hud implements HudModel {
     private readonly getSaveStatus: () => SaveStatus | null,
   ) {
     this.refresh();
+    map.setNumbers(this.showNumbers);
     // HUD より先に advance されていても「おかえり」を出す
     this.showWelcome(game.takeOfflineReport());
     this.balanceNotice = game.state.balanceRev < BALANCE_REV;
@@ -749,6 +755,12 @@ class Hud implements HudModel {
     this.buyAmount = amount;
     saveBuyAmount(amount);
     this.refresh();
+  }
+
+  setShowNumbers(show: boolean): void {
+    this.showNumbers = show;
+    saveMapNumbers(show);
+    this.map.setNumbers(show);
   }
 
   openShopTab(tab: ShopTab): void {

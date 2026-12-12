@@ -902,6 +902,15 @@
   background: var(--amber-bg);
   border-color: var(--amber);
 }
+/* 地図の「数値」：押しているあいだ（出している）は琥珀の縁 */
+.hud-mapctl .numbers {
+  font-size: 12px;
+  color: var(--sub);
+}
+.hud-mapctl .numbers[aria-pressed="true"] {
+  color: var(--amber-soft);
+  border-color: var(--amber);
+}
 .hud-minimap {
   position: relative;
   width: 44px;
@@ -1095,6 +1104,28 @@
 }
 .hud-machine-info li.warn {
   color: #ffb39c;
+}
+/* 倍率の内訳・合計・いま（Ruling AY） */
+.hud-machine-info .mul {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.hud-machine-info .mul .parts {
+  color: var(--sub);
+}
+.hud-machine-info .mul .sum {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-family: var(--num);
+}
+.hud-machine-info .mul .sum b {
+  font-weight: 400;
+  color: var(--amber-soft);
+}
+.hud-machine-info .mul .now {
+  color: var(--text);
 }
 .hud-machine-info .bottleneck {
   margin-top: 8px;
