@@ -215,6 +215,8 @@ export interface MachinePlacement {
   fixed: ReadonlyMap<number, Rect>;
   /** 見つけた順のグループ（あふれの表示の順）。 */
   groups: readonly PlacedGroup[];
+  /** 層ごとのベルトの長さ（beltReach）。深さでは変わらないので機械が変わったときだけ。 */
+  reach: ReadonlyMap<string, BeltReach>;
 }
 
 const FRONTIER_GRID = { cols: FRONTIER_COLS, rows: FRONTIER_ROWS };
@@ -269,7 +271,9 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
     } else g.hidden += unitsOf(m);
     g.n++;
   }
-  return { fixed, groups: [...groups.values()] };
+  const idx = machineIndex(s);
+  const reach = new Map(c.layers.map((l) => [l.id, reachIn(idx, c, l.id)]));
+  return { fixed, groups: [...groups.values()], reach };
 }
 
 const placements = new WeakMap<
@@ -299,7 +303,8 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
   const digFace: Rect = { x: SHAFT_X - FACE_W / 2, y: faceBottom - FACE_H, w: FACE_W, h: FACE_H };
   const digChamber: Rect = { x: digFace.x, y: digFace.y - CHAMBER_H, w: FACE_W, h: CHAMBER_H };
 
-  const idx = machineIndex(s);
+  // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
+  const placement = machinePlacement(s, c);
   const layers = c.layers.map((l, i) => ({
     id: l.id,
     rect: {
@@ -309,11 +314,9 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
       h: i === c.layers.length - 1 ? lastH : LAYER_H,
     },
     unlocked: s.depth >= l.startDepth,
-    reach: reachIn(idx, c, l.id),
+    reach: placement.reach.get(l.id) ?? ("none" as const),
   }));
 
-  // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
-  const placement = machinePlacement(s, c);
   const frontierGrid: Grid = {
     x: digFace.x,
     y: digFace.y - SLOT,

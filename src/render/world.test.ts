@@ -20,6 +20,7 @@ import {
   yToDepth,
   layoutWorld,
   machineAt,
+  machinePlacement,
 } from "./world";
 
 const withMachines = (list: Array<[string, string]>, depth = 0) => {
@@ -322,5 +323,21 @@ describe("belt reach per layer (Ruling AY 5)", () => {
     expect(beltReach(s, CONTENT, "bedrock")).toBe("smelt");
     const layout = layoutWorld(s, CONTENT);
     expect(layout.layers.map((l) => l.reach).slice(0, 3)).toEqual(["smelt", "smelt", "none"]);
+  });
+  it("is worked out when the machines change, not on every depth change", () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    s.depth = 400;
+    buyMachines(s, CONTENT, "drill", "topsoil", 1);
+    const reach = machinePlacement(s, CONTENT).reach;
+    expect(reach.get("topsoil")).toBe("transport");
+    s.depth = 450;
+    expect(layoutWorld(s, CONTENT).layers[0]!.reach).toBe("transport");
+    expect(machinePlacement(s, CONTENT).reach).toBe(reach);
+    buyMachines(s, CONTENT, "smelter", "topsoil", 1);
+    const next = machinePlacement(s, CONTENT).reach;
+    expect(next).not.toBe(reach);
+    expect(next.get("topsoil")).toBe("smelt");
+    expect(layoutWorld(s, CONTENT).layers[0]!.reach).toBe("smelt");
   });
 });
