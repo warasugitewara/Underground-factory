@@ -34,7 +34,10 @@ export const layers: LayerDef[] = [
     nameKey: "layer.iron.name",
     startDepth: 150,
     endDepth: 300,
-    hardness: 1_650,
+    // Ruling BB：鉄（150m）から金（300m）までが遠い（遊び続けて約3.3時間）ので 1_650 から下げた。
+    // 目標の約1.5時間（1_000 前後より下）にすると、30分遊んで8時間寝る遊び方で地底湖→マグマ（や
+    // 金→地底湖）が1回の「遊ぶ＋寝る」より早く着いてしまう。その決まりを保てる中で、余裕を少し残した値
+    hardness: 1_400,
     costMul: 140,
     oreKey: "ore.iron",
     oreValue: 60,
