@@ -7,6 +7,7 @@ import { groundSprite } from "./sprites/ground";
 import { itemSprites } from "./sprites/items";
 import { machineSprites } from "./sprites/machines";
 import { smallSprites } from "./sprites/small";
+import { surfaceSprites } from "./sprites/surface";
 import type { SpriteDef } from "./types";
 
 let cache: SpriteDef[] | null = null;
@@ -21,6 +22,7 @@ export function allSprites(): SpriteDef[] {
       ...catSprites,
       ...smallSprites,
       ...extraSprites,
+      ...surfaceSprites,
       ...CONTENT.layers.map((l, i) => groundSprite(l, i + 1)),
     ];
     byName = new Map(cache.map((s) => [s.name, s]));

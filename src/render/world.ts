@@ -112,6 +112,11 @@ export const SURFACE_SPOTS = {
   depot: spot(240),
   catHouse: spot(CAT_HOUSE.x + 16),
 } as const;
+/**
+ * 工房（I6）を建てたら地上に出る建物（飾りだけ）。猫小屋の左どなり：出荷の機械の列の右端と
+ * 猫小屋のあいだ。右の少しは猫小屋の後ろに隠れる。
+ */
+export const SURFACE_WORKSHOP: Rect = { ...spot(CAT_HOUSE.x - 24), w: 48 };
 
 interface Grid {
   x: number;

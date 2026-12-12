@@ -14,14 +14,19 @@ import type { LiveView } from "../core/live";
 import { LayerLiveView } from "./scene-live";
 import {
   PX,
+  beltFrame,
   layerGeometry,
   lineMarks,
+  pickFrame,
   placeInView,
   type BeltClock,
   type LayerGeometry,
 } from "./scene-logic";
+import { SurfaceLife } from "./scene-surface";
 import type { SpriteTextures } from "./textures";
 import {
+  FACE_H,
+  FACE_W,
   GROUND_Y,
   NAME_Y,
   SHAFT_X,
@@ -154,12 +159,6 @@ interface LayerParts {
   reach: BeltReach;
 }
 
-/** ベルトのコマ（4 コマ。1 コマで模様が 2 ドット＝4px 進む）を、進んだ距離 dist から選ぶ。 */
-const BELT_STEP = 2 * PX;
-function beltFrame(dist: number, frames: number): number {
-  return ((Math.floor(dist / BELT_STEP) % frames) + frames) % frames;
-}
-
 export class Terrain {
   readonly back = new Container(); // 空・地面
   readonly dark = new Container(); // 未到達の暗がり
@@ -178,6 +177,12 @@ export class Terrain {
   private chamber = new Graphics();
   private faceTiles: TilingSprite;
   private faceGlow = new Graphics();
+  private pick: Sprite;
+  private life: SurfaceLife;
+  private strikeAt = Number.NEGATIVE_INFINITY;
+  private lastTime = 0;
+  /** 動きを減らす設定（つるはしは押したときだけ振る。地上の飾りの動きも止める）。 */
+  still = false;
   private surfaceBelt: TilingSprite;
   private hover = false;
   private starTile: Texture | null = null;
@@ -191,13 +196,16 @@ export class Terrain {
     private tex: SpriteTextures,
   ) {
     this.buildSky();
+    // 掘削面は 96x48 の絵を 2 倍で1枚（並べて繰り返さない）
     this.faceTiles = new TilingSprite({
       texture: tex.first("dig-face"),
-      width: 192,
-      height: 96,
+      width: FACE_W,
+      height: FACE_H,
       tileScale: { x: PX, y: PX },
     });
-    this.face.addChild(this.faceTiles, this.faceGlow);
+    this.pick = new Sprite(tex.first("dig-pick"));
+    this.pick.scale.set(PX);
+    this.face.addChild(this.faceTiles, this.faceGlow, this.pick);
     this.surfaceBelt = new TilingSprite({
       texture: tex.first("belt"),
       width: SURFACE_BELT.x1 - SURFACE_BELT.x0,
@@ -205,12 +213,23 @@ export class Terrain {
       tileScale: { x: PX, y: PX },
     });
     this.surfaceBelt.position.set(SURFACE_BELT.x0, GROUND_Y - 16 * PX + 8);
+    this.life = new SurfaceLife(tex);
     this.buildSurface();
     this.dug.addChild(this.shaft, this.chamber);
   }
 
   setHover(h: boolean): void {
     this.hover = h;
+  }
+
+  /** 工房（I6）のレベルと、何か作っているか。地上の工房の建物と煙に使う。 */
+  setWorkshop(level: number, crafting: boolean): void {
+    this.life.setWorkshop(level, crafting);
+  }
+
+  /** 掘った（クリック）：つるはしを岩に当てる。 */
+  strike(): void {
+    this.strikeAt = this.lastTime;
   }
 
   private buildSky(): void {
@@ -259,25 +278,21 @@ export class Terrain {
       hf.rect(SHAFT_LEFT - 6, y, SHAFT_W + 12, 4).fill(0x5a3a1e);
     }
     hf.rect(SHAFT_LEFT - 10, top, SHAFT_W + 20, 10).fill(0xb9814a);
-    hf.circle(SHAFT_X, top - 6, 14).fill(0x474a53);
-    hf.circle(SHAFT_X, top - 6, 8).fill(0x70757f);
-    hf.circle(SHAFT_X, top - 6, 3).fill(0x120e09);
+    // 巻き上げ車輪の支えと綱（車輪そのものは SurfaceLife が回す）
+    hf.rect(SHAFT_X - 2, top - 6, 4, 6).fill(0x5a3a1e);
     hf.rect(SHAFT_X - 1, top - 6, 2, GROUND_Y - top + 6).fill({ color: 0x120e09, alpha: 0.6 });
     // 小さな明かり
     hf.rect(SHAFT_LEFT + SHAFT_W + 6, top + 14, 6, 6).fill(0xffd98a);
     hf.circle(SHAFT_LEFT + SHAFT_W + 9, top + 17, 18).fill({ color: 0xf2a33a, alpha: 0.12 });
 
-    // 固定の建物も、ほかと同じ 2 倍
-    const building = (name: string, at: Rect) => {
-      const sp = new Sprite(this.tex.first(name));
-      sp.scale.set(PX);
-      sp.position.set(at.x, at.y + at.h + 4 - sp.height);
-      return sp;
-    };
-    const hq = building("hq", SURFACE_SPOTS.hq);
-    const depot = building("ship-depot", SURFACE_SPOTS.depot);
-    const cat = building("cat-house", SURFACE_SPOTS.catHouse);
-    this.surface.addChild(hf, hq, depot, cat, this.surfaceBelt);
+    // 星・車輪・旗 → やぐら → 固定の建物 → ベルト → 作業員と煙
+    this.surface.addChild(
+      this.life.behind,
+      hf,
+      this.life.buildings,
+      this.surfaceBelt,
+      this.life.front,
+    );
   }
 
   /** 到達した層が変わったときだけ作り直す部分。 */
@@ -528,8 +543,15 @@ export class Terrain {
       this.drawShaftAndChamber(face, layout.digChamber);
     }
 
-    // 掘削の最前線（ホバーで枠が光る）
+    // 掘削の最前線（ホバーで枠が光る）。鉱石の粒がきらめき、つるはしが時々振られる
+    this.lastTime = time;
     place(this.faceTiles, face);
+    this.faceTiles.texture = this.still
+      ? this.tex.first("dig-face")
+      : this.tex.at("dig-face", time);
+    this.pick.texture = this.tex.anim("dig-pick")[pickFrame(time, this.strikeAt, this.still)]!;
+    // 当たるこまで刃先が面の真ん中に来る位置（刃先は絵の (33, 35) あたり）
+    this.pick.position.set(face.x + face.w / 2 - 34 * PX, face.y + face.h / 2 - 30 * PX);
     const pulse = 0.5 + 0.5 * Math.sin(time * 5);
     const fg = this.faceGlow.clear();
     if (this.hover) {
@@ -558,5 +580,6 @@ export class Terrain {
       if (p.belts.turn) p.belts.turn.texture = frames[f]!;
     });
     this.surfaceBelt.texture = frames[beltFrame(clock.surface, n)]!;
+    this.life.update(time, clock, this.still, visible);
   }
 }

@@ -4,9 +4,9 @@ import { allSprites, getSprite, slotSpriteName, tintOre } from "./registry";
 import { toRgba } from "./build";
 
 const REQUIRED: Record<string, number> = {
-  hq: 1,
+  hq: 2,
   "cat-house": 1,
-  "ship-depot": 1,
+  "ship-depot": 4,
   drill: 2,
   "drill-fast": 2,
   digger: 2,
@@ -24,7 +24,15 @@ const REQUIRED: Record<string, number> = {
   ore: 1,
   ingot: 1,
   "fever-vein": 2,
-  "dig-face": 1,
+  "dig-face": 2,
+  "dig-pick": 3,
+  "headframe-wheel": 4,
+  smoke: 1,
+  flag: 3,
+  worker: 4,
+  "workshop-1": 2,
+  "workshop-2": 2,
+  "workshop-3": 2,
   "cat-walk": 4,
   "cat-sleep": 2,
   "cat-eat": 2,

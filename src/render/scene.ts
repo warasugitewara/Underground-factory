@@ -230,6 +230,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   };
   // HUD など別の場所からのクリックも、最前線から数字を出す（自分のタップは二重にしない）
   const offClick = game.on("click", (r: unknown) => {
+    terrain.strike(); // つるはしを岩に当てる
     if (r && typeof r === "object") showClick(r as ClickResult, tapAt ?? faceCenter());
   });
 
@@ -443,6 +444,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     belts.advance(dt);
 
     const vr = viewRect(cam, view, 32);
+    terrain.still = reducedMotion?.matches ?? false;
+    terrain.setWorkshop(s.craft.level, s.craft.make.length > 0);
     terrain.update(layout, time, belts, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
     // 同じ live なら何もしない（層を作り直した直後だけ、新しい文字に書き直す）
     if (live) {
