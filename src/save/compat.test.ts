@@ -9,6 +9,9 @@ import { isGameState as isGameStateEb07498 } from "./__fixtures__/eb07498-shape"
 import { decode as decodeV1 } from "./__fixtures__/v1-decoder";
 import v1Save from "./__fixtures__/v1-save.json";
 import { mergeMachines } from "../core/actions";
+import { computeRates } from "../core/rates";
+import { layoutWorld } from "../render/world";
+import { machineInfo } from "../ui/machine-info";
 import { packMachines, unpackMachines } from "./compact";
 import {
   decode as decodeEb07498,
@@ -670,5 +673,126 @@ describe("Ruling AP: a compact save with tiered machines is envelope version 4",
     const v3 = encode(played(), 9, "t", { compact: true });
     expect(isNewerEb07498(v3)).toBe(false);
     expect(decodeEb07498(v3).ok).toBe(true);
+  });
+});
+
+describe("ore processing in saves (I1: no version bump, new machine types and ids)", () => {
+  const NEW_TYPES = [
+    "crusher",
+    "washer",
+    "chem-plant",
+    "crystallizer",
+    "pump",
+    "extractor",
+    "catalyst-rig",
+  ];
+  /** 2回目の工場：鉱石処理の研究と、全部の段と材料の機械、改良型の粉砕機、処理のスペシャル。 */
+  function withProcess() {
+    const s = played();
+    s.money = 1e40;
+    s.depth = 1300;
+    s.stats.relocations = 1;
+    s.blueprints.upgrades.push("bp-ore-lab");
+    const g = new Game({ content: CONTENT, state: s, rng: seededRng(7) });
+    expect(g.buyMachines("drill", "bedrock", 20)).toBe(20);
+    expect(g.buyMachines("crusher", "bedrock", 12)).toBe(12);
+    for (const [t, l] of [
+      ["washer", "bedrock"],
+      ["chem-plant", "bedrock"],
+      ["crystallizer", "bedrock"],
+      ["pump", "lake"],
+      ["extractor", "magma"],
+      ["catalyst-rig", "ruins"],
+    ] as const)
+      expect(g.buyMachine(t, l)).toBe(true);
+    expect(g.mergeMachines("crusher", "bedrock", 2, 1)).toBe(1);
+    s.achievements.push("process-1", "process-5");
+    s.fever.specials = [{ stage: "process", mul: 2, endsAt: s.now + 60_000 }];
+    return s;
+  }
+  const newOnes = (s: { machines: { type: string }[] }) =>
+    s.machines.filter((m) => NEW_TYPES.includes(m.type));
+  function envelope(data: unknown, v = 1): string {
+    const text = JSON.stringify(data);
+    return JSON.stringify({
+      app: "underground-factory",
+      v,
+      savedAt: 1,
+      sum: checksum(text),
+      data: text,
+    });
+  }
+
+  it("the OLD v1 decoder accepts it, and writing its state back keeps the machines and the ids", () => {
+    const s = withProcess();
+    expect(newOnes(s).length).toBeGreaterThan(5);
+    const text = encode(s, 5_000, "tab");
+    expect(JSON.parse(text).v).toBe(1);
+    const old = decodeV1(text);
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    expect(old.state.machines).toEqual(s.machines);
+    const back = JSON.parse(JSON.stringify(old.state)) as typeof s;
+    expect(back.blueprints.upgrades).toContain("bp-ore-lab");
+    expect(back.achievements).toEqual(expect.arrayContaining(["process-1", "process-5"]));
+    const again = decode(envelope(back));
+    expect(again.ok && again.state.machines).toEqual(s.machines);
+  });
+
+  it("the eb07498 shape check and its verbatim decoder accept it, plain (v1) and compact", () => {
+    const s = withProcess();
+    expect(isGameStateEb07498(JSON.parse(JSON.parse(encode(s, 5_000, "tab")).data))).toBe(true);
+    // まとめた機械の無い形（版1・版3）は、その版がそのまま読む（知らない種類も落とさない）
+    const plain = withProcess();
+    plain.machines = plain.machines.filter((m) => m.tier === undefined);
+    for (const compact of [false, true]) {
+      const text = encode(plain, 5_000, "tab", { compact });
+      expect(JSON.parse(text).v).toBe(compact ? COMPACT_VERSION : 1);
+      expect(isNewerEb07498(text)).toBe(false);
+      const old = decodeEb07498(text);
+      expect(old.ok).toBe(true);
+      if (!old.ok) return;
+      expect(old.state.machines).toEqual(plain.machines);
+      expect(newOnes(old.state)).toEqual(newOnes(plain));
+    }
+  });
+
+  it("reads it back unchanged, plain and compact (v4 with the merged crushers)", () => {
+    const s = withProcess();
+    for (const compact of [false, true]) {
+      const text = encode(s, 5_000, "tab", { compact });
+      if (compact) expect(JSON.parse(text).v).toBe(TIERED_COMPACT_VERSION);
+      expect(decode(text)).toEqual({ ok: true, state: s, savedAt: 5_000, tab: "tab" });
+    }
+  });
+
+  it("a page whose content has no processing (an older page) runs, ignores the new machines and keeps them", () => {
+    const s = withProcess();
+    const old = {
+      ...CONTENT,
+      machines: CONTENT.machines.filter((m) => !NEW_TYPES.includes(m.id)),
+      blueprintUpgrades: CONTENT.blueprintUpgrades.filter((u) => u.id !== "bp-ore-lab"),
+      achievements: CONTENT.achievements.filter((a) => !a.id.startsWith("process-")),
+    };
+    const loaded = decode(encode(s, 5_000, "tab"));
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+    const st = loaded.state;
+    const r = computeRates(st, old);
+    expect(Number.isFinite(r.moneyPerSec)).toBe(true);
+    // 知らない機械は数えない（処理の倍率も無い）
+    expect(r.lines.every((l) => l.process === undefined)).toBe(true);
+    const lay = layoutWorld(st, old);
+    for (const m of newOnes(st)) expect(lay.slots.has(m.id)).toBe(false);
+    for (const m of newOnes(st)) {
+      expect(machineInfo(st, old, { type: m.type, layer: m.layer })).toBeNull();
+    }
+    const g = new Game({ content: old, state: st, rng: seededRng(8) });
+    expect(() => g.advance(10_000)).not.toThrow();
+    expect(newOnes(g.state)).toEqual(newOnes(s));
+    // 書き戻しても残る（次に新しいページで開けば、また動く）
+    const back = decode(encode(g.state, 6_000, "tab", { compact: true }));
+    expect(back.ok && newOnes(back.state)).toEqual(newOnes(s));
+    expect(back.ok && back.state.blueprints.upgrades).toContain("bp-ore-lab");
   });
 });
