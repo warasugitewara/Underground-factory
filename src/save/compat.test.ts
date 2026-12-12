@@ -710,7 +710,7 @@ describe("ore processing in saves (I1: no version bump, new machine types and id
     s.fever.specials = [{ stage: "process", mul: 2, endsAt: s.now + 60_000 }];
     return s;
   }
-  const newOnes = (s: { machines: { type: string }[] }) =>
+  const newOnes = <M extends { type: string }>(s: { machines: M[] }): M[] =>
     s.machines.filter((m) => NEW_TYPES.includes(m.type));
   function envelope(data: unknown, v = 1): string {
     const text = JSON.stringify(data);
