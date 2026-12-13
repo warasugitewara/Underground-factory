@@ -78,6 +78,28 @@ describe("camera", () => {
     const cy = clampCamera({ x: 0, y: 0, zoom: 0.5 }, { w: 800, h: 9000 }, world);
     expect(cy.y).toBe(world.h / 2);
   });
+  it("clampCamera lets the world's top edge come down below a top HUD (insetTop)", () => {
+    const v = { w: 1280, h: 800 };
+    const w = { w: 1792, h: 5000 };
+    const top = clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 125);
+    // いちばん上まで動かすと、世界の上端（y=0）は画面の 125px に来る
+    expect(screenToWorld(top, { x: 0, y: 125 }, v).y).toBeCloseTo(0, 9);
+    for (const zoom of [0.5, 1, 1.5357, 2]) {
+      const c = clampCamera({ x: 0, y: -1e9, zoom }, v, w, 384, 125);
+      expect(screenToWorld(c, { x: 0, y: 125 }, v).y).toBeCloseTo(0, 9);
+    }
+    // 下の端はこれまでどおり（insetTop で変わらない）
+    const bottom = clampCamera({ x: 0, y: 1e9, zoom: 1 }, v, w, 384, 125);
+    expect(bottom.y).toBe(clampCamera({ x: 0, y: 1e9, zoom: 1 }, v, w, 384).y);
+    // 0 なら前と同じ
+    expect(clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 0).y).toBe(v.h / 2);
+  });
+  it("clampCamera centers a short world in the part below the top HUD", () => {
+    const v = { w: 800, h: 1000 };
+    const c = clampCamera({ x: 0, y: 0, zoom: 1 }, v, { w: 800, h: 400 }, 0, 200);
+    // 見える部分は 200..1000（中央 600）。世界の中央 200 がそこに来る
+    expect((200 - c.y) * c.zoom + v.h / 2).toBeCloseTo(600, 9);
+  });
   it("panBy moves the camera opposite to the drag, scaled by zoom", () => {
     expect(panBy({ x: 100, y: 100, zoom: 2 }, 20, -10)).toEqual({ x: 90, y: 105, zoom: 2 });
   });

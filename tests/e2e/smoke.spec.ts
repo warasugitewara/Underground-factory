@@ -406,3 +406,52 @@ test.describe("on a phone", () => {
     await expect(card).toBeHidden();
   });
 });
+
+// 地図をいちばん上まで動かすと、地上（やぐらの先まで）がお金の帯と効果チップの下に全部見える。
+// 帯が2段に折り返しても（深さ「779.39 m」と「◯◯まで あと◯」）チップの下まで下ろせること
+for (const [name, viewport, phone] of [
+  ["1280x800", { width: 1280, height: 800 }, false],
+  ["1760x862", { width: 1760, height: 862 }, false],
+  ["a phone", { width: 390, height: 844 }, true],
+] as const) {
+  test.describe(`at the top on ${name}`, () => {
+    test.use(phone ? { viewport, hasTouch: true, isMobile: true } : { viewport });
+
+    test("the whole surface strip shows below the top bar and the chips", async ({ page }) => {
+      await boot(page);
+      await page.evaluate(() => {
+        const { game } = window.__ugf!;
+        const s = game.state;
+        s.money = 1e12;
+        s.depth = 779.39;
+        for (const id of ["smelter", "gen-coal", "drill", "belt"]) game.buyMachine(id, "topsoil");
+        for (let i = 0; i < 4; i++) game.buyMachine("digger", "frontier");
+        s.money = 176_600_000_000;
+        s.cat.points = 1;
+      });
+      await expect(page.getByTestId("next-layer")).toBeVisible();
+      await page.evaluate(() => window.__ugf!.map.jumpToDepth(0));
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const u = window.__ugf!;
+            const host = document.getElementById("map")!.getBoundingClientRect();
+            const hud = Math.max(
+              ...[...document.querySelectorAll("#hud .hud-resources, #hud .hud-chips")].map(
+                (e) => e.getBoundingClientRect().bottom,
+              ),
+            );
+            const top = host.top + u.toScreen({ x: 0, y: 0 }).y;
+            return top - hud;
+          }),
+        )
+        .toBeGreaterThanOrEqual(0);
+      const bottom = await page.evaluate(() => {
+        const u = window.__ugf!;
+        const host = document.getElementById("map")!.getBoundingClientRect();
+        return host.top + u.toScreen({ x: 0, y: u.layout().surface.h }).y;
+      });
+      expect(bottom).toBeLessThanOrEqual(viewport.height);
+    });
+  });
+}

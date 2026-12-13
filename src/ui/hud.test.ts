@@ -55,6 +55,7 @@ const stubMap = (): MapView => ({
   viewHint: () => null,
   onMachineHover: () => () => {},
   setInsetRight: vi.fn(),
+  setInsetTop: vi.fn(),
   setNumbers: vi.fn(),
   destroy: () => {},
 });

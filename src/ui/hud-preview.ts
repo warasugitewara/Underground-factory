@@ -56,6 +56,7 @@ const map: MapView = {
   },
   viewHint: () => null,
   setInsetRight: () => {},
+  setInsetTop: () => {},
   setNumbers: () => {},
   // プレビューでは ?info を付けると、採掘ドリルの説明を出しておく
   onMachineHover: (cb) => {

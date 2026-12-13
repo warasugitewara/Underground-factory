@@ -116,6 +116,14 @@ async function start(): Promise<void> {
 
   const hud = createHud(game, map, saver, () => saveStatus);
   mount(Hud, { target: document.getElementById("hud")!, props: { hud } });
+  // 地図のいちばん上（地上）は、お金の帯と効果チップの下まで下ろせるようにする（帯が2段になっても）
+  const topLeft = document.querySelector<HTMLElement>("#hud .hud-topleft");
+  const syncInsetTop = () => map.setInsetTop(hudTopCover(mapHost));
+  syncInsetTop();
+  if (topLeft && typeof ResizeObserver === "function") {
+    new ResizeObserver(syncInsetTop).observe(topLeft);
+  }
+  addEventListener("resize", syncInsetTop);
   if (keptBroken) hud.toast(t("ui.brokenSaveKept"));
   if (loaded && loaded.source !== "main") hud.toast(t("ui.loadedFromBackup"));
 
@@ -178,6 +186,23 @@ function hudCover(host: HTMLElement): ScreenCover {
     } else cover.bottom = Math.max(cover.bottom, box.bottom - b.top);
   }
   return cover;
+}
+
+/** 上に浮かぶ HUD（お金の帯と効果チップ）。案内やおかえりは一時的なので数えない。 */
+const HUD_TOP_SELECTOR = "#hud .hud-resources, #hud .hud-chips";
+/** 上の HUD と地上のあいだにあける隙間（画面 px）。 */
+const HUD_TOP_GAP = 6;
+
+/** 地図の上で、お金の帯と効果チップに隠れる高さ（画面 px。無ければ 0）。 */
+function hudTopCover(host: HTMLElement): number {
+  const top = host.getBoundingClientRect().top;
+  let bottom = 0;
+  for (const el of document.querySelectorAll<HTMLElement>(HUD_TOP_SELECTOR)) {
+    const b = el.getBoundingClientRect();
+    if (b.width === 0 || b.height === 0) continue;
+    bottom = Math.max(bottom, b.bottom - top);
+  }
+  return bottom > 0 ? Math.ceil(bottom + HUD_TOP_GAP) : 0;
 }
 
 /** 本体のセーブが残っているのに読めなかったら、新しいゲームを始める前に別の場所へ写しておく。退避したら true。 */

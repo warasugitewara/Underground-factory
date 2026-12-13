@@ -140,6 +140,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const worldSize = () => ({ w: layout.width, h: layout.height });
   // 右に浮かぶショップなどに隠れる幅（HUD が setInsetRight で知らせる）
   let insetRight = 0;
+  // 上に浮かぶお金の帯と効果チップに隠れる高さ（HUD の大きさから main.ts が setInsetTop で知らせる）
+  let insetTop = 0;
   // 既定の拡大率は「画面に合わせる」（Ruling AD）：世界の幅が、ショップの左の見えている幅にちょうど収まる。
   // 手で拡大縮小するまでは、画面の大きさが変わるたびに合わせ直す
   let fit = fitZoom(view.w, insetRight, WORLD_W);
@@ -171,7 +173,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     );
   };
   const setCamera = (next: Camera, force = false) => {
-    const clamped = clampCamera(next, view, worldSize(), insetRight);
+    const clamped = clampCamera(next, view, worldSize(), insetRight, insetTop);
     const changed =
       clamped.x !== cam.x || clamped.y !== cam.y || clamped.zoom !== cam.zoom || force;
     cam = clamped;
@@ -495,6 +497,11 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       if (px === insetRight) return;
       insetRight = px;
       refit();
+    },
+    setInsetTop(px) {
+      if (px === insetTop) return;
+      insetTop = px;
+      setCamera(cam, true);
     },
     setNumbers(show) {
       terrain.setNumbers(show);
