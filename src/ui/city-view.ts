@@ -17,8 +17,11 @@ export interface CityStageRow {
   progress: { ratio: number; text: string } | null;
 }
 export interface PourButton {
-  /** "10" / "50" / "all" / "rest"（e2e と押したときの目印）。 */
-  id: "10" | "50" | "all" | "rest";
+  /**
+   * "10" / "50" / "all" / "rest"（e2e と押したときの目印）。"finish" は残りが 0 の段階（書き換えたセーブや、
+   * 値段が下がって読み込みで値段ちょうどにそろえた段階）を、払わずに完成させるボタン。
+   */
+  id: "10" | "50" | "all" | "rest" | "finish";
   label: string;
   /** 押すと注ぎ込むお金（持っているお金と残りまで）。 */
   amount: number;
@@ -50,6 +53,13 @@ export function cityTab(s: GameState): boolean {
 export function pourButtons(s: GameState, c: Content): PourButton[] | null {
   const left = cityRemaining(s, c);
   if (currentCityStage(s, c) === null) return null;
+  // もう値段の分まで注いである：どのボタンも 0 で押せなくなるので、払わずに完成させるボタンだけ出す
+  // （Game.pourCity → core の pourCity が、残り 0 なら払わずに完成させる）
+  if (!(left > 0)) {
+    return [
+      { id: "finish", label: t("ui.city.finish"), amount: 0, amountText: money(0), enabled: true },
+    ];
+  }
   const have = Math.max(0, s.money);
   const button = (id: PourButton["id"], label: string, want: number): PourButton => {
     const amount = Math.min(want, left);
@@ -62,6 +72,18 @@ export function pourButtons(s: GameState, c: Content): PourButton[] | null {
   ];
   if (left > 0 && left < have) out.push(button("rest", t("ui.city.rest"), left));
   return out;
+}
+
+/**
+ * 完成までのプレイ時間の一行。いちばん短い記録は、はじめての完成と違う（同じ文字にならない）ときだけ添える
+ * （都市は移転しても残り、プレイ時間は全体の時間なので、ふつうは同じになる）。
+ */
+function recordLine(cleared: number | null, best: number | null): string | null {
+  if (cleared === null) return null;
+  const time = recordTime(cleared);
+  const bestText = best === null ? time : recordTime(best);
+  if (bestText === time) return t("ui.city.recordOnly", { time });
+  return t("ui.city.record", { time, best: bestText });
 }
 
 export function cityView(s: GameState, c: Content): CityView {
@@ -84,13 +106,7 @@ export function cityView(s: GameState, c: Content): CityView {
     };
   });
   const done = cityComplete(s, c);
-  const record =
-    done && s.city.clearedAtPlayMs !== null
-      ? t("ui.city.record", {
-          time: recordTime(s.city.clearedAtPlayMs),
-          best: recordTime(s.city.bestClearMs ?? s.city.clearedAtPlayMs),
-        })
-      : null;
+  const record = done ? recordLine(s.city.clearedAtPlayMs, s.city.bestClearMs) : null;
   return {
     title: t("ui.city.title"),
     desc: t("ui.city.desc"),

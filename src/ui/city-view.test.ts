@@ -100,7 +100,42 @@ describe("the city tab", () => {
     );
     expect(v.pour).toBeNull();
     expect(v.stages.every((r) => r.state === "done")).toBe(true);
-    expect(v.record).not.toBeNull();
+    expect(v.record).toBe("完成までのプレイ時間 1時間0分（いちばん短い記録 30分）");
+  });
+
+  it("shows the record time once when the best is the same time", () => {
+    const at = (cleared: number, best: number | null) =>
+      cityView(
+        second(
+          (s) => (s.city = { built: 5, poured: 0, clearedAtPlayMs: cleared, bestClearMs: best }),
+        ),
+        C,
+      ).record;
+    expect(at(3_600_000, 3_600_000)).toBe("完成までのプレイ時間 1時間0分");
+    expect(at(3_600_000, null)).toBe("完成までのプレイ時間 1時間0分");
+    // 文字にして同じなら（数秒の違い）1つだけ
+    expect(at(3_630_000, 3_601_000)).toBe("完成までのプレイ時間 1時間0分");
+  });
+
+  it("a stage already paid in full (poured == cost) can still be finished, without paying", () => {
+    const s = second((x) => {
+      x.city.built = 1;
+      x.city.poured = COST[1]!;
+      x.money = 12_345;
+    });
+    const b = pourButtons(s, C)!;
+    expect(b).toEqual([
+      { id: "finish", label: "完成させる", amount: 0, amountText: "0 G", enabled: true },
+    ]);
+    // ボタンと同じ呼び方（Game.pourCity(amount)）で完成し、お金は減らない
+    const g = new Game({ content: C, state: s, rng: () => 0.5 });
+    const r = g.pourCity(b[0]!.amount);
+    expect(r?.completed).toBe(1);
+    expect(g.state.city.built).toBe(2);
+    expect(g.state.city.poured).toBe(0);
+    expect(g.state.money).toBe(12_345);
+    // 次の段階はふつうのボタンに戻る
+    expect(pourButtons(g.state, C)!.map((x) => x.id)).toEqual(["10", "50", "all"]);
   });
 });
 
