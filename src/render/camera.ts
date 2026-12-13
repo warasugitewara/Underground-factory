@@ -120,21 +120,15 @@ export function snapZoom(z: number, stops: readonly number[] = ZOOM_STEPS): numb
 }
 
 /**
- * dir の向きに 1 段。段の間にいるときは、その向きの次の段へ。拡大側の端ではそのまま。
- * fit を渡すと、いちばん小さい段からさらに縮小したときは fit（画面に合わせた倍率）へ戻る：
- * 「縮小を押し続ければ、いつでも元の見え方に戻れる」（ボタンとホイール）。
+ * dir の向きに 1 段。段の間にいるときは、その向きの次の段へ。両端ではそのまま止まる。
+ * 縮小の端でも止まる（以前はいちばん小さい段からさらに縮小すると画面に合わせた倍率へ戻していたが、
+ * 「縮小を続けるといきなり 1x に戻る」と不具合に見えたのでやめた。合わせた倍率は段に入っているので、
+ * 拡大していけば通る）。
  */
-export function stepZoom(
-  z: number,
-  dir: 1 | -1,
-  stops: readonly number[] = ZOOM_STEPS,
-  fit?: number,
-): number {
+export function stepZoom(z: number, dir: 1 | -1, stops: readonly number[] = ZOOM_STEPS): number {
   const eps = 1e-9;
   if (dir > 0) return stops.find((s) => s > z + eps) ?? stops[stops.length - 1]!;
-  const lower = [...stops].reverse().find((s) => s < z - eps);
-  if (lower !== undefined) return lower;
-  return fit ?? stops[0]!;
+  return [...stops].reverse().find((s) => s < z - eps) ?? stops[0]!;
 }
 
 /** ホイールの量を溜め、1 ノッチぶんで 1 段。step: +1 拡大 / -1 縮小 / 0 まだ。 */

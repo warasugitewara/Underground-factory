@@ -293,3 +293,34 @@ export function digHint(clicks: number, coarsePointer: boolean): string | null {
 export function digHintAlpha(time: number): number {
   return 0.8 + 0.2 * Math.cos((time / HINT_PULSE_S) * 2 * Math.PI);
 }
+
+/** つるはしの振り（秒）：何もしないときに一度振る間隔と、振り下ろしの長さ。 */
+export const PICK_IDLE_S = 2.4;
+const PICK_SWING_S = 0.3;
+/** 押してから、当たったこまを見せる長さ。 */
+const PICK_STRIKE_S = 0.18;
+
+/**
+ * 掘削面のつるはしのこま（0：振り上げ、1：振り下ろす途中、2：岩に当たった）。押した直後
+ * （strikeAt から PICK_STRIKE_S 秒）は振り下ろして当てる。それ以外は PICK_IDLE_S 秒ごとに一度振り、
+ * 「ここを掘る」と分かるようにする。動きを減らす設定（still）では、押したときだけ振る。
+ */
+export function pickFrame(time: number, strikeAt: number, still = false): 0 | 1 | 2 {
+  const since = time - strikeAt;
+  if (since >= 0 && since < PICK_STRIKE_S) return since < PICK_STRIKE_S / 3 ? 1 : 2;
+  if (still) return 0;
+  const k = (time % PICK_IDLE_S) - (PICK_IDLE_S - PICK_SWING_S);
+  if (k < 0) return 0;
+  if (k < PICK_SWING_S * 0.3) return 1;
+  if (k < PICK_SWING_S * 0.8) return 2;
+  return 1;
+}
+
+/**
+ * ベルトのコマ（4 コマ。1 コマで模様が 2 ドット＝4px 進む）を、進んだ距離 dist から選ぶ。
+ * やぐらの巻き上げ車輪も同じ距離で回す（1 コマ 22.5°、ふちが 4〜5px 進む）。
+ */
+const BELT_STEP = 2 * PX;
+export function beltFrame(dist: number, frames: number): number {
+  return ((Math.floor(dist / BELT_STEP) % frames) + frames) % frames;
+}

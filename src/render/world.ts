@@ -1,6 +1,6 @@
 import type { Content, MachineDef, Stage } from "../content/types";
 import { machineIndex, type MachineIndex } from "../core/machine-index";
-import { unitsOf } from "../core/tier";
+import { tierOf, unitsOf } from "../core/tier";
 import type { GameState, MachineInstance } from "../core/types";
 
 /**
@@ -112,6 +112,11 @@ export const SURFACE_SPOTS = {
   depot: spot(240),
   catHouse: spot(CAT_HOUSE.x + 16),
 } as const;
+/**
+ * 工房（I6）を建てたら地上に出る建物（飾りだけ）。猫小屋の左どなり：出荷の機械の列の右端と
+ * 猫小屋のあいだ。右の少しは猫小屋の後ろに隠れる。
+ */
+export const SURFACE_WORKSHOP: Rect = { ...spot(CAT_HOUSE.x - 24), w: 48 };
 
 interface Grid {
   x: number;
@@ -213,7 +218,7 @@ interface PlacedGroup {
 export interface MachinePlacement {
   /** 層・地上の機械の四角。 */
   fixed: ReadonlyMap<number, Rect>;
-  /** 見つけた順のグループ（あふれの表示の順）。 */
+  /** 見つけた順のグループ（上位の機械から見た順。あふれの表示の順）。 */
   groups: readonly PlacedGroup[];
   /** 層ごとのベルトの長さ（beltReach）。深さでは変わらないので機械が変わったときだけ。 */
   reach: ReadonlyMap<string, BeltReach>;
@@ -247,9 +252,14 @@ function placeMachines(s: GameState, c: Content): MachinePlacement {
 
   const fixed = new Map<number, Rect>();
   const groups = new Map<string, PlacedGroup>();
-  // 置き場×工程の中では slot の順（ふつうは買った順＝ id の順。まとめた機械は組のいちばん小さい
-  // slot を持つので、まとめた10台のあった最初の場所に描かれる）
-  const sorted = [...s.machines].sort((a, b) => a.slot - b.slot || a.id - b.id);
+  // 置き場×工程の中では上位から：機械の種類の上のもの（content の並びで後ろ＝あとで出る機械）、
+  // 同じ種類ならまとめたティアの高いもの、そのあとは slot・id の順（買った順）。プレイヤーの声
+  // 「買った順にぐちゃぐちゃに並ぶより上位から順に」から。あふれて「×N」になるのは下位の機械になる。
+  const rank = new Map(c.machines.map((m, i) => [m.id, i]));
+  const rankOf = (m: MachineInstance) => rank.get(m.type) ?? -1;
+  const sorted = [...s.machines].sort(
+    (a, b) => rankOf(b) - rankOf(a) || tierOf(b) - tierOf(a) || a.slot - b.slot || a.id - b.id,
+  );
   for (const m of sorted) {
     const def = defs.get(m.type);
     if (!def) continue;

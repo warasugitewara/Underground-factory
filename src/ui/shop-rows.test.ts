@@ -4,6 +4,7 @@ import { buyMachine, bulkQuote, machinePrice } from "../core/actions";
 import { formatCount, formatJa } from "../core/numbers";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
+import { rateUnit, setRateUnit } from "./rate-unit";
 import { digSaveEffect, digText, formatGain, gainEffect, machineRow, waitText } from "./shop-rows";
 
 const c = CONTENT;
@@ -157,6 +158,7 @@ describe("machineRow: what buying adds", () => {
     const s = game(0, 0);
     s.cat.mood = 0;
     const row = machineRow(s, c, def("digger"), "topsoil", 1);
+    // 0.005 m/秒（既定は /秒）
     expect(row.effect).toEqual({ text: "深さ +5.00mm/秒", tone: "info" });
     expect(row.saved?.text).toBe(`${t(CONTENT.layers[1]!.nameKey)}まで あと3時間`); // 速さ 0 から
     const ten = machineRow(s, c, def("digger"), "topsoil", 10);
@@ -165,9 +167,10 @@ describe("machineRow: what buying adds", () => {
     has.cat.mood = 0;
     put(has, "digger", "topsoil", 1);
     expect(machineRow(has, c, def("digger"), "topsoil", 1).saved?.text).toMatch(/まで あと.+→.+/);
+    // 硬い層では小さな mm/秒
     s.depth = 3_000;
     expect(machineRow(s, c, def("digger"), "topsoil", 1).effect?.text).toMatch(
-      /^深さ \+\d[\d.]*mm\/秒$/,
+      /^深さ \+0\.\d+mm\/秒$/,
     );
     expect(machineRow(s, c, def("drill"), "topsoil", 1).saved).toBeUndefined();
   });
@@ -286,7 +289,7 @@ describe("gainEffect: one-off upgrades", () => {
   });
 });
 
-describe("digText: per-second only, unit by size, floored to 3 digits", () => {
+describe("digText in /秒 (default): unit by size, floored to 3 digits", () => {
   it.each([
     [2, "深さ +2.00m/秒"],
     [1, "深さ +1.00m/秒"],
@@ -306,6 +309,40 @@ describe("digText: per-second only, unit by size, floored to 3 digits", () => {
 
   it("never rounds up", () => {
     expect(digText(0.0099999)).toBe("深さ +9.99mm/秒");
+  });
+});
+
+describe("digText: depth gain in the chosen time unit, floored to 3 digits", () => {
+  it.each([
+    [2, "深さ +2.00m/秒", "深さ +7,200m/時"],
+    [1, "深さ +1.00m/秒", "深さ +3,600m/時"],
+    [0.5, "深さ +50.0cm/秒", "深さ +1,800m/時"],
+    [0.005, "深さ +5.00mm/秒", "深さ +18.0m/時"],
+    [3e-4, "深さ +0.300mm/秒", "深さ +1.08m/時"],
+    [8.83e-5, "深さ +0.0883mm/秒", "深さ +31.7cm/時"],
+    [7.07e-6, "深さ +0.00707mm/秒", "深さ +2.54cm/時"],
+    [1e-6, "深さ +0.00100mm/秒", "深さ +3.60mm/時"],
+    [6.3e-7, "深さ +0.000630mm/秒", "深さ +2.26mm/時"],
+  ])("%d m/秒 → %s / %s", (mps, sec, hour) => {
+    expect(digText(mps, "sec")).toBe(sec);
+    expect(digText(mps, "hour")).toBe(hour);
+  });
+
+  it("defaults to /秒 and follows the chosen unit", () => {
+    expect(rateUnit()).toBe("sec");
+    expect(digText(0.005)).toBe("深さ +5.00mm/秒");
+    setRateUnit("hour");
+    try {
+      expect(digText(0.005)).toBe("深さ +18.0m/時");
+    } finally {
+      setRateUnit("sec");
+    }
+  });
+
+  it("never rounds up", () => {
+    // 0.0019999… m/秒 × 3600 = 7.19999… m/時、×1000 = 1.99999… mm/秒
+    expect(digText(0.0019999999, "hour")).toBe("深さ +7.19m/時");
+    expect(digText(0.0019999999, "sec")).toBe("深さ +1.99mm/秒");
   });
 });
 

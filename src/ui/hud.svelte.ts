@@ -29,12 +29,20 @@ import { downloadSaveFile, importText, toShareText } from "../save/transfer";
 import { slotIsAhead } from "../save/storage";
 import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
+import { loadRateUnit, rateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
 import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
 import { nextLayerText } from "./next-layer";
 import { recordList, type RecordList } from "./records";
 import { liveFor } from "../core/live";
 import { logFirstErrorPerStage } from "../loop";
 import { upgradeGain } from "../core/purchase-gain";
+import {
+  extraChips,
+  extrasUnlocked,
+  extrasView,
+  netMoneyPerSec,
+  type ExtrasView,
+} from "./extras-view";
 import {
   gainEffect,
   layerSettingsView,
@@ -136,6 +144,8 @@ export interface HudView {
   machinesLocked: LockedRow[];
   /** 機械のまとめ買いの数（値段はその台数の合計）。 */
   buyAmount: BuyAmount;
+  /** 速さを見せる単位（/秒 か /時）。 */
+  rateUnit: RateUnit;
   upgrades: ShopRow[];
   upgradesLocked: LockedRow[];
   upgradesOwned: number;
@@ -154,8 +164,12 @@ export interface HudView {
   achievements: AchievementList;
   /** 「実績」タブのいちばん上の記録（プレイ時間と放置時間：Ruling BC）。 */
   records: RecordList;
+  /** 「地底」タブ（ワーム・季節の鉱石・工房）を出すか。 */
+  extrasTab: boolean;
+  /** 「地底」タブの中身（ほかのタブを開いているときは null）。 */
+  extras: ExtrasView | null;
 }
-export type ShopTab = "machines" | "effects" | "cat" | "prestige" | "achievements";
+export type ShopTab = "machines" | "effects" | "cat" | "prestige" | "achievements" | "extras";
 export interface GuideView {
   line: GuideLine;
   target: GuideTarget;
@@ -270,6 +284,8 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       tone: "fever",
     });
   }
+  // 季節（C13）と地底のワーム（C6）
+  out.push(...extraChips(s, c));
   if (isCatHappy(s)) {
     // 猫ボーナスの強化（catBonus）はここに含めて出す
     const bonus = BALANCE.catBonusPct * mult(eff, { kind: "catBonus" });
@@ -446,7 +462,8 @@ export function buildView(
   const fedAgo = s.now - s.cat.lastFedAt;
   return {
     money: s.money,
-    moneyPerSec: r.moneyPerSec,
+    // ワームが吸う分・部品に回す延べ棒の分は引いて出す（どちらも無ければ r.moneyPerSec のまま）
+    moneyPerSec: netMoneyPerSec(s, c, r),
     orePerSec,
     powerUse: r.powerUse,
     powerGen: r.powerGen,
@@ -479,6 +496,7 @@ export function buildView(
     machines,
     machinesLocked: shows("machines") ? lockedPreview(c.machines, s, c) : [],
     buyAmount,
+    rateUnit: rateUnit(),
     upgrades,
     upgradesLocked: shows("effects")
       ? lockedPreview(
@@ -509,6 +527,8 @@ export function buildView(
     guideHidden: s.guide.hidden && !guideFinished(s),
     achievements: shows("achievements") ? achievementList(s, c) : NO_ACHIEVEMENTS,
     records: shows("achievements") ? recordList(s) : NO_RECORDS,
+    extrasTab: extrasUnlocked(s),
+    extras: shows("extras") ? extrasView(s, c, r) : null,
   };
 }
 
@@ -615,6 +635,8 @@ export interface HudModel {
   setPlaceLayer(id: string): void;
   /** 機械のまとめ買いの数を選ぶ（この端末に覚えておく。セーブには入れない）。 */
   setBuyAmount(amount: BuyAmount): void;
+  /** 速さの単位（/秒 か /時）を選ぶ（この端末に覚えておく。セーブには入れない）。 */
+  setRateUnit(unit: RateUnit): void;
   /** 地図の「数値」を出しているか（この端末に覚えておく。はじめは出す）。 */
   readonly showNumbers: boolean;
   setShowNumbers(show: boolean): void;
@@ -697,6 +719,8 @@ class Hud implements HudModel {
     private readonly saver: HudSaver,
     private readonly getSaveStatus: () => SaveStatus | null,
   ) {
+    // 速さの単位は表示の関数が読むので、最初の表示より先に、この端末に覚えておいた単位にしておく
+    setRateUnit(loadRateUnit());
     this.refresh();
     map.setNumbers(this.showNumbers);
     // HUD より先に advance されていても「おかえり」を出す
@@ -716,6 +740,9 @@ class Hud implements HudModel {
       game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
       game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
       game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
+      game.on("seasonOre", (id) =>
+        this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${String(id)}`) })),
+      ),
       map.onCameraChange((cam, v) => {
         this.camera = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: v.w, viewH: v.h };
       }),
@@ -774,6 +801,12 @@ class Hud implements HudModel {
   setBuyAmount(amount: BuyAmount): void {
     this.buyAmount = amount;
     saveBuyAmount(amount);
+    this.refresh();
+  }
+
+  setRateUnit(unit: RateUnit): void {
+    setRateUnit(unit);
+    saveRateUnit(unit);
     this.refresh();
   }
 

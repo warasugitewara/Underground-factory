@@ -120,6 +120,45 @@ export interface AchievementDef {
   /** 数で測れる実績の目標（check は value(s) >= need と同じ）。一覧に進み具合を出す。 */
   goal?: { value: (s: GameState) => number; need: number; unit: AchievementUnit };
 }
+/**
+ * 季節（C13）。実際の日付（ゲームの時計 s.now の、その端末の暦）で from から to まで（両端を含む。
+ * 年をまたいでもよい）。季節のあいだ、鉱脈から季節の鉱石（ores）が見つかる。
+ */
+export interface SeasonDef {
+  id: string;
+  nameKey: string;
+  /** [月, 日]（1月 = 1）。 */
+  from: [number, number];
+  to: [number, number];
+  /** 季節の鉱石の id（見つかる順）。文言は seasonOre.<id>.name。 */
+  ores: string[];
+  /** 鉱脈の光の色。 */
+  color: number;
+}
+/**
+ * 部品（I6）。その層の延べ棒（インゴット）ingots 個と、sub があれば下の部品 sub.n 個から1つ作る。
+ * 下の部品が足りなければ、自動クラフトがその場で下の部品から作る。
+ */
+export interface PartDef {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  /** 延べ棒を取る層。 */
+  layer: string;
+  ingots: number;
+  sub?: { part: string; n: number };
+}
+/** 部品で作る強化（I6）：お金と部品の両方で買う。移転で消える。 */
+export interface PartUpgradeDef {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  cost: number;
+  /** 部品の id → 個数。 */
+  parts: Record<string, number>;
+  unlock: Unlock;
+  effects: Effect[];
+}
 export interface Content {
   layers: LayerDef[];
   machines: MachineDef[];
@@ -127,4 +166,7 @@ export interface Content {
   catUpgrades: PointUpgradeDef[];
   blueprintUpgrades: PointUpgradeDef[];
   achievements: AchievementDef[];
+  seasons: SeasonDef[];
+  parts: PartDef[];
+  partUpgrades: PartUpgradeDef[];
 }

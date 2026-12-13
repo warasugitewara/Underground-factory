@@ -40,7 +40,7 @@ for (const s of allSprites()) {
   else if (s.w === 32) groups[0]!.push(s);
   else if (
     s.name.startsWith("cat-") ||
-    ["ore", "ingot", "fever-vein", "dig-face", "warn"].includes(s.name)
+    ["ore", "ingot", "fever-vein", "dig-face", "dig-pick", "warn"].includes(s.name)
   )
     groups[2]!.push(s);
   else groups[1]!.push(s);

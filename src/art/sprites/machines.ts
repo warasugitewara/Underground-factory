@@ -88,15 +88,33 @@ const belt = make(
   false,
 );
 
-const cart = make("cart", 16, 16, 1, 0, (c) => {
+/** 車輪のボルトの位置（時計回り）。トロッコが右へ走るように回る。 */
+const CART_BOLT = [
+  [0, -1],
+  [1.5, 0],
+  [0.5, 1],
+  [-1.5, 0],
+] as const;
+
+/**
+ * 走るトロッコ。枕木が左へ流れ、車輪のボルトが回り、車体は継ぎ目で1マス跳ねて、
+ * 積んだ鉱石は1こま遅れて跳ねる（プレイヤーの声「トロッコにアニメーション欲しい」）。
+ */
+const cart = make("cart", 16, 16, 4, 6, (c, i) => {
+  const body = i === 1 ? -1 : 0;
+  const ore = i === 2 ? -1 : 0;
   c.hline(0, 13, 16, "n");
-  for (let x = 1; x < 16; x += 4) c.px(x, 14, "w");
-  c.ellipse(8, 6, 5, 2.6, ORE);
-  c.hline(1, 7, 14, "M");
-  c.bevel(2, 8, 12, 4, METAL);
-  c.hline(2, 10, 12, "n");
-  c.px(3, 9, "A");
-  c.disc(4.5, 12, 1.5, ["M", "m", "n"]).disc(11.5, 12, 1.5, ["M", "m", "n"]);
+  for (let x = 0; x < 16; x++) if ((x + i) % 4 === 1) c.px(x, 14, "w");
+  c.ellipse(8, 6 + body + ore, 5, 2.6, ORE);
+  c.hline(1, 7 + body, 14, "M");
+  c.bevel(2, 8 + body, 12, 4, METAL);
+  c.hline(2, 10 + body, 12, "n");
+  c.px(3, 9 + body, "A");
+  for (const cx of [4.5, 11.5]) {
+    c.disc(cx, 12, 1.5, ["M", "m", "n"]);
+    const [dx, dy] = CART_BOLT[i]!;
+    c.px(Math.floor(cx + dx), 12 + dy, "A");
+  }
 });
 
 const smelter = make("smelter", 16, 16, 2, 5, (c, i) => {

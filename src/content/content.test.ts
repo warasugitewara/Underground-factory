@@ -188,6 +188,9 @@ describe("content integrity", () => {
       stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
       fever: { active: [], specials: [] },
       layerSettings: {},
+      worms: { popped: 0, goldenPopped: 0, list: [] },
+      seasons: { found: [], progress: 0 },
+      craft: { level: 0, make: [], stock: {}, upgrades: [] },
     } as never;
     for (const a of c.achievements) expect(a.check(s, c), a.id).toBe(false);
   });

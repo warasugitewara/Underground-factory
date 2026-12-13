@@ -25,6 +25,7 @@ import type { LineProcess } from "../core/process";
 import { ratesFor } from "../core/rates";
 import type { MergeTier } from "../core/tier";
 import type { GameState, ModuleKind } from "../core/types";
+import { rateUnit, type RateUnit } from "./rate-unit";
 
 /** 「あと◯」を出すのはこの時間まで（これより長いのは、待っても買えないのと同じ）。 */
 const WAIT_MAX_SEC = 1000 * 3600;
@@ -106,34 +107,43 @@ export interface MachineRow {
  */
 export function formatGain(n: number): string {
   if (n >= 0.01) return formatJa(n);
+  return formatSmall(n);
+}
+
+/** 1 未満の数を上から3桁で切り捨て（0.300、0.0883、0.000630）。0 以下は "0"。 */
+function formatSmall(n: number): string {
   if (!(n > 0)) return "0";
   const digits = Math.min(12, 2 - Math.floor(Math.log10(n)));
   const p = 10 ** digits;
   return (Math.floor(n * p + 1e-9) / p).toFixed(digits);
 }
+
+/** 1秒・1時間あたりにする倍率。 */
+const PER: Record<RateUnit, number> = { sec: 1, hour: 3_600 };
 
 /**
- * 「深さ +2.54cm/秒」。1 m/秒 以上は m/秒、1 cm/秒 以上は cm/秒、それより遅いものは mm/秒。
- * 上から3桁で切り捨て。
+ * 深さの速さ「0.00705mm/秒」「2.54cm/時」。時間の単位は unit（既定はいまの設定：rate-unit.ts）に
+ * そろえ、長さは m → cm のうち 1 以上になる最初のもの、どちらも 1 未満なら mm。
+ * 1 以上は formatJa、1 未満は上から3桁（末尾の 0 も残す：5.60、0.210、0.000123）。どちらも切り捨て。
+ * 深さの速さを文字にするのはこの関数だけ（ショップの行・機械の説明・digText）。
  */
-export function digText(metersPerSec: number): string {
-  if (metersPerSec >= 1) return t("ui.gain.dig.sec", { n: formatJa(metersPerSec) });
-  if (metersPerSec >= 0.01) return t("ui.gain.dig.cmSec", { n: formatJa(metersPerSec * 100) });
-  return t("ui.gain.dig.mmSec", { n: threeDigits(metersPerSec * 1000) });
+export function digRate(metersPerSec: number, unit: RateUnit = rateUnit()): string {
+  const m = metersPerSec * PER[unit];
+  if (m >= 1) return t(`ui.rate.m.${unit}`, { n: formatJa(m) });
+  if (m * 100 >= 1) return t(`ui.rate.cm.${unit}`, { n: formatJa(m * 100) });
+  const mm = m * 1000;
+  return t(`ui.rate.mm.${unit}`, { n: mm >= 1 ? formatJa(mm) : formatSmall(mm) });
 }
 
-/** 上から3桁（切り捨て・末尾の 0 も残す）：5.60、0.210、0.0138、0.000123。1 以上は formatJa。 */
-function threeDigits(n: number): string {
-  if (n >= 1) return formatJa(n);
-  if (!(n > 0)) return "0";
-  const digits = Math.min(12, 2 - Math.floor(Math.log10(n)));
-  const p = 10 ** digits;
-  return (Math.floor(n * p + 1e-9) / p).toFixed(digits);
+/** 「深さ +2.54cm/秒」（digRate の前に「深さ +」）。 */
+export function digText(metersPerSec: number, unit: RateUnit = rateUnit()): string {
+  return t("ui.gain.dig", { rate: digRate(metersPerSec, unit) });
 }
 
 /**
  * 掘る速さが gainMeters（m/秒）増えると、次の層までの時間がどう縮むか「金鉱層まで あと30分→20分」。
  * いまの速さ metersPerSec が 0 なら「あと20分」だけ。最後の層より下・増えない・前後が同じ文字なら undefined。
+ * 時間なので、速さの単位（/秒・/時）では変わらない。
  */
 export function digSaveEffect(
   depth: number,

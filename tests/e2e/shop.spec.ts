@@ -354,6 +354,22 @@ test.describe("on a phone", () => {
       expect(b.x + b.width, name).toBeLessThanOrEqual(390);
       expect(b.height, name).toBeGreaterThanOrEqual(44);
     }
+    // 速さの単位（/秒 と /時）も同じ大きさで押せ、押すと掘削機の行の単位が変わる
+    const units = page.getByRole("group", { name: "速さの単位" });
+    for (const name of ["/秒", "/時"]) {
+      const b = (await units.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390);
+      expect(b.height, name).toBeGreaterThanOrEqual(44);
+    }
+    await expect(units.getByRole("button", { name: "/秒", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await units.getByRole("button", { name: "/時", exact: true }).tap();
+    await expect(units.getByRole("button", { name: "/時", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 });
 

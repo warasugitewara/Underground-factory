@@ -8,6 +8,7 @@ import type { ClickResult } from "../core/actions";
 import { formatJa } from "../core/numbers";
 import { liveFor, type LiveView } from "../core/live";
 import type { LayerLine, Rates } from "../core/rates";
+import { activeSeason } from "../core/season";
 import type { GameState } from "../core/types";
 import {
   centerOn,
@@ -38,6 +39,7 @@ import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
 import { depthToY, layoutWorld, machineAt, SHAFT_X, WORLD_W, type WorldLayout } from "./world";
+import { WormsView } from "./worms-view";
 
 export type { GameLike, MachineHover, MapView } from "./map-view";
 
@@ -88,6 +90,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const flow = new Flow(tex);
   const belts = new BeltClock();
   const fever = new FeverSpotView(tex);
+  const worms = new WormsView(tex);
   const cat = new CatView(tex);
   const fx = new Fx();
 
@@ -105,6 +108,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     terrain.face,
     machines.labels,
     flow.marks.view,
+    worms.view,
     fever.view,
     cat.sprite,
     fx.world,
@@ -198,8 +202,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
   /**
    * 拡大率は段（zoomStops：ZOOM_STEPS と画面に合わせた倍率）の値ちょうどにする。at（画面座標）の下の点は
-   * 動かさない。合わせた倍率に戻ったら、また画面の大きさに合わせて付いていく。いちばん小さい段から
-   * さらに縮小すると合わせた倍率へ戻る（stepZoom の fit）。
+   * 動かさない。合わせた倍率に戻ったら、また画面の大きさに合わせて付いていく。縮小・拡大とも端の段で止まる。
    */
   const zoomTo = (z: number, at: Pt) => {
     autoFit = Math.abs(z - fit) < 1e-9;
@@ -226,6 +229,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   };
   // HUD など別の場所からのクリックも、最前線から数字を出す（自分のタップは二重にしない）
   const offClick = game.on("click", (r: unknown) => {
+    terrain.strike(); // つるはしを岩に当てる
     if (r && typeof r === "object") showClick(r as ClickResult, tapAt ?? faceCenter());
   });
 
@@ -240,6 +244,18 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const tap = (screen: Pt) => {
     const w = screenToWorld(cam, screen, view);
     const spot = fever.hit(w);
+    // 地底のワーム（C6）：押したら倒して、返ったお金を出す（鉱脈が重なっていれば鉱脈が先）
+    const worm = !spot && game.popWorm ? worms.hit(w) : null;
+    if (worm) {
+      emitHover(null);
+      const r = game.popWorm!(worm.id);
+      if (r) {
+        const color = r.golden ? 0xffe27a : 0xe89a9a;
+        fx.float(t("map.gain", { money: formatJa(r.money) }), worm, color, r.golden ? 26 : 20);
+        if (!reducedMotion?.matches) fx.chipsAt(worm, color);
+      }
+      return;
+    }
     // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
     emitHover(spot || contains(layout.digFace, w) ? null : machineHit(screen));
     if (spot) {
@@ -296,7 +312,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const updateHover = (p: Pt | null) => {
     const w = p && screenToWorld(cam, p, view);
     const overFace = !!w && contains(layout.digFace, w);
-    const over = overFace || (!!w && !!fever.hit(w));
+    const over = overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w)));
     terrain.setHover(overFace);
     // ドラッグ中は説明を出さない
     const machine = p && !over && tracker.active === 0 ? machineHit(p) : null;
@@ -344,7 +360,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     // Ctrl＋ホイールは 1 ノッチで 1 段
     const r = wheelZoomStep(wheelAcc, deltaY);
     wheelAcc = r.acc;
-    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step, stops, fit), g.at);
+    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step, stops), g.at);
   };
   let wheelAcc = 0;
   canvas.addEventListener("pointerdown", onDown);
@@ -427,6 +443,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     belts.advance(dt);
 
     const vr = viewRect(cam, view, 32);
+    terrain.still = reducedMotion?.matches ?? false;
+    terrain.setWorkshop(s.craft.level, s.craft.make.length > 0);
     terrain.update(layout, time, belts, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
     // 同じ live なら何もしない（層を作り直した直後だけ、新しい文字に書き直す）
     if (live) {
@@ -436,7 +454,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     machines.update(s, layout, vr, dt);
     flow.update(layout, lines, vr, time, belts);
     updateNumbersAttr();
-    fever.update(s, layout, time);
+    worms.update(s, layout, time);
+    fever.update(s, layout, time, activeSeason(s, c)?.color);
     cat.update(s, time, dt);
     fx.update(dt, toScreen);
     updateHint();
@@ -459,7 +478,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     /** 段を 1 つ動かす（f > 1 で拡大、f < 1 で縮小）。 */
     zoomBy(f) {
       if (f === 1) return;
-      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1, stops, fit), { x: view.w / 2, y: view.h / 2 });
+      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1, stops), { x: view.w / 2, y: view.h / 2 });
     },
     viewHint(cover) {
       refreshLayout();

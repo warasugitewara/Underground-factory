@@ -1,5 +1,6 @@
 import { BALANCE } from "../content";
 import type { Content, Effect, EffectTarget } from "../content";
+import { seasonOreCount } from "./season";
 import type { GameState } from "./types";
 
 function sameTarget(a: EffectTarget, b: EffectTarget): boolean {
@@ -27,9 +28,16 @@ export function milk(s: GameState): number {
 /**
  * 倍率の出どころ（機械の説明の「倍率の内訳」の分け方）。upgrade：アップグレード・設計図アップグレード、
  * level：機械レベル、cat：猫の機嫌のボーナス・猫の強化・子猫（ミルク）、achievement：実績、
- * blueprint：設計図の枚数、fever：フィーバー・工程スペシャル。
+ * blueprint：設計図の枚数、season：季節の鉱石、fever：フィーバー・工程スペシャル。
  */
-export type EffectSource = "upgrade" | "level" | "cat" | "achievement" | "blueprint" | "fever";
+export type EffectSource =
+  | "upgrade"
+  | "level"
+  | "cat"
+  | "achievement"
+  | "blueprint"
+  | "season"
+  | "fever";
 export interface SourcedEffect {
   source: EffectSource;
   effect: Effect;
@@ -53,6 +61,8 @@ function purchasedSources(s: GameState, c: Content): SourcedEffect[] {
   own(s.upgrades, c.upgrades, "upgrade");
   own(s.cat.upgrades, c.catUpgrades, "cat");
   own(s.blueprints.upgrades, c.blueprintUpgrades, "upgrade");
+  // 部品の強化（I6）：お金と部品で買う強化。ふつうの強化と同じく効く
+  own(s.craft.upgrades, c.partUpgrades, "upgrade");
   for (const [id, lvl] of Object.entries(s.machineLevels)) {
     if (lvl > 0) {
       out.push({
@@ -81,6 +91,9 @@ export function effectSources(s: GameState, c: Content): SourcedEffect[] {
   if (s.achievements.length > 0) {
     global("achievement", 1 + BALANCE.achievementBonus * s.achievements.length);
   }
+  // 季節の鉱石（C13）：見つけた数だけ全体の生産が上がる（移転しても残る）
+  const ores = seasonOreCount(s, c);
+  if (ores > 0) global("season", 1 + BALANCE.season.oreBonus * ores);
   if (isCatHappy(s)) {
     const bonus = out.map((x) => x.effect);
     global("cat", 1 + BALANCE.catBonusPct * mult(bonus, { kind: "catBonus" }));

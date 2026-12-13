@@ -1,6 +1,12 @@
 import { BALANCE } from "../content";
 import { newGuide } from "./guide";
-import { BALANCE_REV, SAVE_VERSION, type GameState } from "./types";
+import {
+  BALANCE_REV,
+  SAVE_VERSION,
+  type CraftState,
+  type GameState,
+  type WormState,
+} from "./types";
 
 /** 新規ゲーム。nextMachineId は 1 から採番する。cat.lastFedAt = 0 は「未給餌」を表す。 */
 export function newGame(now: number): GameState {
@@ -42,5 +48,26 @@ export function newGame(now: number): GameState {
     balanceRev: BALANCE_REV,
     guide: newGuide(),
     layerSettings: {},
+    worms: newWorms(now),
+    seasons: { found: [], progress: 0 },
+    craft: newCraft(),
   };
+}
+
+/** ワームの欄の既定値（巣穴はまだ無い）。 */
+export function newWorms(now: number): WormState {
+  return {
+    nest: false,
+    calling: false,
+    list: [],
+    nextSpawnAt: now,
+    nextId: 1,
+    popped: 0,
+    goldenPopped: 0,
+  };
+}
+
+/** 工房の欄の既定値（まだ建てていない）。 */
+export function newCraft(): CraftState {
+  return { level: 0, make: [], stock: {}, upgrades: [] };
 }

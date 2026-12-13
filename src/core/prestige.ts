@@ -1,7 +1,9 @@
 import { BALANCE } from "../content";
+import { resetCraftForRelocation } from "./craft";
 import { finishGuide } from "./guide";
 import { newGame } from "./state";
 import type { GameState } from "./types";
+import { resetWormsForRelocation } from "./worm";
 
 export function blueprintsFor(earnedAllTime: number): number {
   if (!(earnedAllTime > 0) || !Number.isFinite(earnedAllTime)) return 0;
@@ -14,8 +16,10 @@ export function pendingBlueprints(s: GameState): number {
 
 /** 移転する。得た設計図の枚数を返す（0 なら何もしない）。 */
 export function relocate(s: GameState): number {
+  if (pendingBlueprints(s) <= 0) return 0;
+  // ワーム（C6）は移転の前に倒して受け取る（稼いだ額に入るので、設計図が増えることもある）
+  resetWormsForRelocation(s);
   const gained = pendingBlueprints(s);
-  if (gained <= 0) return 0;
   const fresh = newGame(s.now);
   s.money = fresh.money;
   s.earnedThisRun = fresh.earnedThisRun;
@@ -25,6 +29,8 @@ export function relocate(s: GameState): number {
   s.upgrades = fresh.upgrades;
   // 層の設定（オーバークロック・モジュールの枠）も、お金で買ったものと同じく消える
   s.layerSettings = fresh.layerSettings;
+  // 工房・部品・部品の強化（I6）も消える。季節の鉱石（C13）は残る
+  resetCraftForRelocation(s);
   s.fever = fresh.fever;
   s.blueprints.total += gained;
   s.blueprints.unspent += gained;

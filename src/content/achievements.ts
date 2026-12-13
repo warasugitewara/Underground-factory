@@ -3,6 +3,7 @@ import { machineIndex, unitTotal } from "../core/machine-index";
 import { ratesFor } from "../core/rates";
 import type { GameState } from "../core/types";
 import { ORE_LAB_ID, PROCESS_CHAIN } from "./process";
+import { seasons } from "./seasons";
 import type { AchievementDef, AchievementUnit, Content, Unlock } from "./types";
 
 /** 「value が need 以上」で取れる実績。goal があるので、一覧に進み具合を出せる。 */
@@ -116,6 +117,16 @@ export const achievements: AchievementDef[] = [
   once("special-1", (s) => s.fever.specials.some((f) => f.endsAt > s.now)),
   once("combo-2", (s) => comboCount(s) >= 2),
   once("combo-3", (s) => comboCount(s) >= 3),
+  // 地底のワーム（C6）・季節の鉱石（C13）・部品と自動クラフト（I6）
+  reach("worm-1", (s) => s.worms.popped, 1, "times"),
+  reach("worm-50", (s) => s.worms.popped, 50, "times"),
+  once("worm-gold", (s) => s.worms.goldenPopped >= 1),
+  reach("season-1", (s) => s.seasons.found.length, 1, "items"),
+  once("season-all", (s) =>
+    seasons.some((d) => d.ores.every((id) => s.seasons.found.includes(id))),
+  ),
+  once("craft-1", (s) => Object.values(s.craft.stock).some((n) => n >= 1)),
+  once("craft-upgrade", (s) => s.craft.upgrades.length >= 1),
   reach("upgrade-1", upgrades, 1, "items"),
   reach("upgrade-10", upgrades, 10, "items"),
   reach("upgrade-25", upgrades, 25, "items"),

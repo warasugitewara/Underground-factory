@@ -305,10 +305,15 @@ test.describe("on the playtester's 1760x862 screen (Ruling AD)", () => {
     expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
     await page.getByRole("button", { name: "縮小" }).click();
     expect(await zoom()).toBe(1);
-    // いちばん小さい段からもう一度縮小すると、画面に合わせた倍率に戻る（また画面に付いていく）
+    // いちばん小さい段で縮小を続けても止まったまま（いきなり拡大に戻らない）
     await page.getByRole("button", { name: "縮小" }).click();
     expect(await zoom()).toBe(0.5);
     await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBe(0.5);
+    // 拡大していけば画面に合わせた倍率を通る（そこからは、また画面に付いていく）
+    await page.getByRole("button", { name: "拡大" }).click();
+    expect(await zoom()).toBe(1);
+    await page.getByRole("button", { name: "拡大" }).click();
     expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
     await page.setViewportSize({ width: 1700, height: 862 });
     await expect.poll(zoom).toBeCloseTo((1700 - 384) / 896, 6);
@@ -369,8 +374,8 @@ test.describe("on a phone", () => {
     });
     await expect(page.getByTestId("money")).toHaveText("1.26万 G");
     await expect(page.getByText("電力", { exact: true })).toBeVisible();
-    await expect(page.getByText("80.0 m")).toBeVisible();
-    const depth = (await page.getByText("80.0 m").boundingBox())!;
+    await expect(page.getByText("80.00 m")).toBeVisible();
+    const depth = (await page.getByText("80.00 m").boundingBox())!;
     expect(depth.x).toBeGreaterThanOrEqual(0);
     expect(depth.y).toBeGreaterThanOrEqual(0);
     expect(depth.x + depth.width).toBeLessThanOrEqual(390);

@@ -13,6 +13,7 @@ import {
   type ModuleKind,
 } from "../core/types";
 import { packMachines, unpackMachines } from "./compact";
+import { craftFromSave, seasonsFromSave, wormsFromSave } from "./extras";
 import { migrate } from "./migrations";
 
 /**
@@ -216,6 +217,10 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
     }
     out.stats = stats;
   }
+  // 地底のワーム・季節の鉱石・部品と自動クラフト（あとで足した欄、extras.ts）：無ければ既定値、壊れた値は直す
+  if (isNum(raw.now)) out.worms = wormsFromSave(raw.worms, raw.now);
+  out.seasons = seasonsFromSave(raw.seasons);
+  out.craft = craftFromSave(raw.craft);
   // 機械のティア（あとで足した欄）：無ければふつうの機械、おかしい値はふつうの機械にする（捨てない）
   if (Array.isArray(raw.machines) && raw.machines.some(badTier)) {
     out.machines = raw.machines.map((m: unknown) => {
@@ -262,6 +267,9 @@ function isGameState(x: unknown): x is GameState {
   if (!isObj(st) || !hasNums(st, OLD_STATS) || !hasNums(st, NEW_STATS)) return false;
   if (!isGuide(x.guide)) return false;
   if (!isObj(x.layerSettings)) return false;
+  if (!isObj(x.worms) || !Array.isArray(x.worms.list)) return false;
+  if (!isObj(x.seasons) || !strArr(x.seasons.found)) return false;
+  if (!isObj(x.craft) || !isObj(x.craft.stock)) return false;
   return true;
 }
 
