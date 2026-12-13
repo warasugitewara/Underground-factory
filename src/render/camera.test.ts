@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import {
   clampCamera,
+  followTopStop,
   panBy,
   screenToWorld,
   zoomAt,
@@ -99,6 +100,42 @@ describe("camera", () => {
     const c = clampCamera({ x: 0, y: 0, zoom: 1 }, v, { w: 800, h: 400 }, 0, 200);
     // 見える部分は 200..1000（中央 600）。世界の中央 200 がそこに来る
     expect((200 - c.y) * c.zoom + v.h / 2).toBeCloseTo(600, 9);
+  });
+  describe("followTopStop: the top HUD grows or shrinks", () => {
+    const v = { w: 1280, h: 800 };
+    const w = { w: 1792, h: 5000 };
+    /** 世界の上端（y=0）が画面の何 px に出ているか。 */
+    const worldTopOnScreen = (c: { y: number; zoom: number }) => (0 - c.y) * c.zoom + v.h / 2;
+    for (const zoom of [0.5, 1, 1.5357]) {
+      it(`at the top stop it stays at the top stop (zoom ${zoom})`, () => {
+        const parked = clampCamera({ x: 0, y: -1e9, zoom }, v, w, 384, 99);
+        expect(worldTopOnScreen(parked)).toBeCloseTo(99, 9);
+        // 帯が2段に折り返して HUD が伸びた：古い位置は新しい範囲の中でも、上の端へ下ろす
+        const grown = followTopStop(parked, v, w, 384, 99, 125);
+        expect(worldTopOnScreen(grown)).toBeCloseTo(125, 9);
+        expect(grown.x).toBe(parked.x);
+        // 縮んだときも上の端に付いていく
+        expect(worldTopOnScreen(followTopStop(grown, v, w, 384, 125, 99))).toBeCloseTo(99, 9);
+        // 0 から（はじめて測った）でも
+        const first = clampCamera({ x: 0, y: -1e9, zoom }, v, w, 384, 0);
+        expect(worldTopOnScreen(followTopStop(first, v, w, 384, 0, 125))).toBeCloseTo(125, 9);
+      });
+    }
+    it("within a pixel of the top stop counts as the top stop", () => {
+      const parked = clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 99);
+      const nearly = { ...parked, y: parked.y + 0.9 };
+      expect(worldTopOnScreen(followTopStop(nearly, v, w, 384, 99, 125))).toBeCloseTo(125, 9);
+    });
+    it("away from the top stop the camera is left where it is", () => {
+      const deep = clampCamera({ x: 0, y: 2000, zoom: 1 }, v, w, 384, 99);
+      expect(followTopStop(deep, v, w, 384, 99, 125)).toEqual(deep);
+      const near = { ...clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 99) };
+      near.y += 10; // 10px 下を見ている
+      expect(followTopStop(near, v, w, 384, 99, 125).y).toBe(near.y);
+      // ただし縮んだ範囲の外になれば、これまでどおり収め直す
+      const shrink = followTopStop(near, v, w, 384, 99, 0);
+      expect(worldTopOnScreen(shrink)).toBeCloseTo(0, 9);
+    });
   });
   it("panBy moves the camera opposite to the drag, scaled by zoom", () => {
     expect(panBy({ x: 100, y: 100, zoom: 2 }, 20, -10)).toEqual({ x: 90, y: 105, zoom: 2 });

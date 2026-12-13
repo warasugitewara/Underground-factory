@@ -56,6 +56,24 @@ export function clampCamera(
   };
 }
 
+/**
+ * 上の HUD の高さが oldTop → newTop に変わったときのカメラ。いちばん上（oldTop での上の端）から
+ * 1px 以内にいたなら、newTop での上の端へ動かす（帯が2段に折り返して HUD が伸びても、地上が
+ * HUD の下に隠れない。縮んだときも上の端に付いていく）。それ以外は newTop で収め直すだけ。
+ */
+export function followTopStop(
+  cam: Camera,
+  view: View,
+  world: { w: number; h: number },
+  insetRight: number,
+  oldTop: number,
+  newTop: number,
+): Camera {
+  const oldStop = clampCamera({ ...cam, y: -Infinity }, view, world, insetRight, oldTop);
+  const atTop = Math.abs(cam.y - oldStop.y) * oldStop.zoom <= 1;
+  return clampCamera(atTop ? { ...cam, y: -Infinity } : cam, view, world, insetRight, newTop);
+}
+
 /** ドラッグ量(画面px)だけ内容を動かす（カメラは逆方向へ）。 */
 export function panBy(cam: Camera, dxScreen: number, dyScreen: number): Camera {
   return { ...cam, x: cam.x - dxScreen / cam.zoom, y: cam.y - dyScreen / cam.zoom };

@@ -13,6 +13,7 @@ import type { GameState } from "../core/types";
 import {
   centerOn,
   clampCamera,
+  followTopStop,
   fitZoom,
   panBy,
   screenToWorld,
@@ -507,8 +508,10 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     },
     setInsetTop(px) {
       if (px === insetTop) return;
+      // いちばん上にいたら、新しい高さでもいちばん上に（伸びた HUD の下に地上を出す）
+      const next = followTopStop(cam, view, worldSize(), insetRight, insetTop, px);
       insetTop = px;
-      setCamera(cam, true);
+      setCamera(next, true);
     },
     setNumbers(show) {
       terrain.setNumbers(show);
