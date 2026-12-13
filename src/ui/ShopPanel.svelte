@@ -217,8 +217,16 @@
       {#if v.layerSettings}
         {@const ls = v.layerSettings}
         {@const slotWait = ls.buySlot && !ls.buySlot.affordable ? ls.buySlot.wait : undefined}
-        <!-- 置く層の設定（50m から）：オーバークロック（無料で入り切り）とモジュールの枠（買って、はめるのは無料） -->
-        <section class="hud-layer-set" aria-label={ls.label} data-layer-settings={ls.layer}>
+        <!-- 置く層の設定（50m から）：オーバークロック（無料で入り切り）とモジュールの枠（買って、はめるのは無料）。
+             はじめは閉じて一行の要約だけ（機械の行を上に出す）。開き具合はこの端末に覚える -->
+        <details
+          class="hud-layer-set"
+          aria-label={ls.label}
+          data-layer-settings={ls.layer}
+          open={hud.layerSettingsOpen}
+          ontoggle={(e) => hud.setLayerSettingsOpen((e.currentTarget as HTMLDetailsElement).open)}
+        >
+          <summary><span class="ttl">{ls.label}</span><span class="sum">{ls.summary}</span></summary>
           <div class="oc">
             <button
               class="switch"
@@ -276,7 +284,7 @@
               >
             {/if}
           </div>
-        </section>
+        </details>
       {/if}
       {@render rows(v.machines, buyMachine, (n) => t("ui.owned", { n }), guideMachine)}
       {@render locked(v.machinesLocked)}

@@ -14,7 +14,12 @@ import { achievementPct } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { buildView, type CameraInfo, type HudView, type ShopTab } from "./hud-view";
 import { focusOf, keyAction } from "./keys";
-import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
+import {
+  loadLayerSettingsOpen,
+  loadMapNumbers,
+  saveLayerSettingsOpen,
+  saveMapNumbers,
+} from "./map-numbers";
 import { loadRateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
 
 // 表示データ（hud-view.ts）とチップ（chips.ts）はここからも読めるようにしておく
@@ -87,6 +92,9 @@ export interface HudModel {
   /** 地図の「数値」を出しているか（この端末に覚えておく。はじめは出す）。 */
   readonly showNumbers: boolean;
   setShowNumbers(show: boolean): void;
+  /** 機械タブの「層の設定」を開いているか（この端末に覚えておく。はじめは閉じる）。 */
+  readonly layerSettingsOpen: boolean;
+  setLayerSettingsOpen(open: boolean): void;
   /** ショップで開いているタブ。 */
   shopTab: ShopTab;
   /** スマホのシートが開いているか（PC では常に開いて見える）。 */
@@ -147,6 +155,7 @@ class Hud implements HudModel {
   now: number = $state(0);
   mobile: boolean = $state(false);
   showNumbers: boolean = $state(loadMapNumbers());
+  layerSettingsOpen: boolean = $state(loadLayerSettingsOpen());
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
   balanceNotice: boolean = $state(false);
   resetConfirm: boolean = $state(false);
@@ -273,6 +282,12 @@ class Hud implements HudModel {
     this.showNumbers = show;
     saveMapNumbers(show);
     this.map.setNumbers(show);
+  }
+
+  setLayerSettingsOpen(open: boolean): void {
+    if (open === this.layerSettingsOpen) return;
+    this.layerSettingsOpen = open;
+    saveLayerSettingsOpen(open);
   }
 
   openShopTab(tab: ShopTab): void {
