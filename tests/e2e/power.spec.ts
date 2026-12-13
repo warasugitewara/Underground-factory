@@ -130,3 +130,22 @@ test("before 50 m there is no settings block", async ({ page }) => {
   await expect(page.locator(".hud-layers")).toBeVisible();
   await expect(page.locator("[data-layer-settings]")).toHaveCount(0);
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the layer settings heading is a full 44px touch target and opens on a tap", async ({
+    page,
+  }) => {
+    await bootWith(page, factory);
+    await page.getByRole("tab", { name: "機械" }).tap();
+    const block = page.locator('[data-layer-settings="bedrock"]');
+    const summary = block.locator("summary");
+    await summary.scrollIntoViewIfNeeded();
+    const b = (await summary.boundingBox())!;
+    expect(b.height).toBeGreaterThanOrEqual(44);
+    expect(b.x + b.width).toBeLessThanOrEqual(390);
+    await summary.tap();
+    await expect(block).toHaveAttribute("open", "");
+  });
+});

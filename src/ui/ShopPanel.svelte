@@ -227,8 +227,7 @@
           class="hud-layer-set"
           aria-label={ls.label}
           data-layer-settings={ls.layer}
-          open={hud.layerSettingsOpen}
-          ontoggle={(e) => hud.setLayerSettingsOpen((e.currentTarget as HTMLDetailsElement).open)}
+          bind:open={() => hud.layerSettingsOpen, (open) => hud.setLayerSettingsOpen(open)}
         >
           <summary><span class="ttl">{ls.label}</span><span class="sum">{ls.summary}</span></summary>
           <div class="oc">

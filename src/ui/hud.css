@@ -524,6 +524,12 @@
 .hud-layer-set > summary .sum {
   color: var(--sub);
 }
+@media (max-width: 767px) {
+  /* スマホ：開け閉めする見出しも、ほかのボタンと同じく指で押せる高さに */
+  .hud-layer-set > summary {
+    min-height: 44px;
+  }
+}
 .hud-layer-set .oc {
   display: flex;
   align-items: center;
