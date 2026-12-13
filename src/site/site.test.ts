@@ -97,6 +97,7 @@ describe("git log", () => {
       line("6".repeat(40), "balance: iron hardness"),
       line("7".repeat(40), "決定事項メモにワームを足す"),
       line("8".repeat(40), "perf(map): place machines only when they change"),
+      line("9".repeat(40), "README を書き直す"),
       "garbage",
       "",
     ].join("\n");

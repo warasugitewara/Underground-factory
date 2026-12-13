@@ -79,6 +79,7 @@ const SKIP = [
   /^Merge\b/,
   /^Revert "?(docs|test)/i,
   /^決定事項メモ/,
+  /^README\b/,
   /確かめるテスト|テストを足す$/,
   /^Check saves\b/,
   /^Fix .* comment\b/i,
