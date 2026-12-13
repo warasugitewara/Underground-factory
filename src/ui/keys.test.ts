@@ -1,5 +1,13 @@
 import { describe, it, expect } from "vite-plus/test";
-import { keyAction, tabKey, type FocusLike, type KeyLike } from "./keys";
+import {
+  focusOf,
+  keyAction,
+  rovingTab,
+  tabKey,
+  type FocusLike,
+  type KeyLike,
+  type TabKeyLike,
+} from "./keys";
 
 const key = (k: string, more: Partial<KeyLike> = {}): KeyLike => ({
   key: k,
@@ -53,12 +61,64 @@ describe("keyAction", () => {
 
 describe("tabKey", () => {
   const tabs = ["machines", "effects", "cat"] as const;
+  const k = (key: string, more: Partial<TabKeyLike> = {}): TabKeyLike => ({
+    key,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    ...more,
+  });
   it("moves to the next and previous tab and wraps at the ends", () => {
-    expect(tabKey(tabs, "machines", "ArrowRight")).toBe("effects");
-    expect(tabKey(tabs, "cat", "ArrowRight")).toBe("machines");
-    expect(tabKey(tabs, "machines", "ArrowLeft")).toBe("cat");
-    expect(tabKey(tabs, "effects", "Home")).toBe("machines");
-    expect(tabKey(tabs, "effects", "End")).toBe("cat");
-    expect(tabKey(tabs, "effects", "Enter")).toBeNull();
+    expect(tabKey(tabs, "machines", k("ArrowRight"), true)).toBe("effects");
+    expect(tabKey(tabs, "cat", k("ArrowRight"), true)).toBe("machines");
+    expect(tabKey(tabs, "machines", k("ArrowLeft"), true)).toBe("cat");
+    expect(tabKey(tabs, "effects", k("Home"), true)).toBe("machines");
+    expect(tabKey(tabs, "effects", k("End"), true)).toBe("cat");
+    expect(tabKey(tabs, "effects", k("Enter"), true)).toBeNull();
+  });
+  it("leaves keys with Alt, Ctrl, ⌘ or Shift to the browser (Alt+← is back)", () => {
+    for (const mod of ["altKey", "ctrlKey", "metaKey", "shiftKey"] as const) {
+      for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) {
+        expect(tabKey(tabs, "effects", k(key, { [mod]: true }), true), `${mod}+${key}`).toBeNull();
+      }
+    }
+  });
+  it("does nothing when the key comes from something in the tablist that is not a tab", () => {
+    // スマホのシートを閉じる ▾ ボタン
+    expect(tabKey(tabs, "effects", k("ArrowRight"), false)).toBeNull();
+    expect(tabKey(tabs, "effects", k("Home"), false)).toBeNull();
+  });
+});
+
+describe("rovingTab", () => {
+  it("is the open tab, or the first shown tab when the open one is not shown", () => {
+    expect(rovingTab(["machines", "effects", "city"], "effects")).toBe("effects");
+    expect(rovingTab(["machines", "effects"], "city")).toBe("machines");
+    expect(rovingTab([], "city")).toBeUndefined();
+  });
+});
+
+describe("focusOf", () => {
+  /** closest だけを持つ、テスト用の要素。 */
+  const el = (tag: string, inDialog = false) =>
+    ({ tagName: tag, closest: () => (inDialog ? {} : null) }) as unknown as Element;
+  const root = (modal: boolean) => ({ querySelector: () => (modal ? ({} as Element) : null) });
+
+  it("is in a dialog when the focus is inside one", () => {
+    expect(focusOf(el("BUTTON", true), root(false)).inDialog).toBe(true);
+    expect(focusOf(el("BUTTON"), root(false)).inDialog).toBe(false);
+  });
+  it("is in a dialog while an aria-modal dialog is open, even with the focus on <body>", () => {
+    expect(focusOf(el("BODY"), root(true))).toEqual({
+      tag: "BODY",
+      editable: false,
+      inDialog: true,
+    });
+    expect(focusOf(null, root(true)).inDialog).toBe(true);
+    expect(focusOf(null, root(false)).inDialog).toBe(false);
+    // そのときは Space で掘らず、+ − でも拡大しない
+    expect(keyAction(key(" "), focusOf(el("BODY"), root(true)))).toBeNull();
+    expect(keyAction(key("+"), focusOf(null, root(true)))).toBeNull();
   });
 });

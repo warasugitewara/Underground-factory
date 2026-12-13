@@ -400,6 +400,11 @@ test.describe("on a phone", () => {
       await expect(page.locator(".hud-shop"), name).toHaveClass(/\bopen\b/);
     }
     await expect(page.locator("#hud-shop-body")).toContainText("ワームの巣穴");
+    // シートを閉じる ▾ はタブの並びの中にあるが、タブではない：←→ でタブは動かない
+    await page.getByRole("button", { name: "ショップを閉じる" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Home");
+    await expect(page.getByRole("tab", { name: "地底" })).toHaveAttribute("aria-selected", "true");
   });
 
   test("in the second run the seven tabs (with 都市) fit the phone and each one can be tapped", async ({

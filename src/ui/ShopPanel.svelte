@@ -4,7 +4,7 @@
   import ExtrasPanel from "./ExtrasPanel.svelte";
   import SaveStatus from "./SaveStatus.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
-  import { tabKey } from "./keys";
+  import { rovingTab, tabKey } from "./keys";
   import { RATE_UNITS } from "./rate-unit";
   import type { MergeRow } from "./shop-rows";
   import {
@@ -25,6 +25,8 @@
 
   /** タブとスマホのシートの開閉は HUD が持つ（実績のチップからも開くため）。 */
   const tab = $derived(hud.shopTab);
+  /** Tab キーで止まるタブ（開いているタブが並びに無ければ、いちばん前）。 */
+  const focusTab = $derived(rovingTab(TABS, tab));
   const open = $derived(hud.shopOpen);
   let confirming = $state(false);
 
@@ -41,7 +43,8 @@
   }
   /** タブの並びの矢印キー：隣のタブを開いて、そのタブにフォーカスを移す（スマホではシートも開く）。 */
   function onTabKey(e: KeyboardEvent) {
-    const next = tabKey(TABS, tab, e.key);
+    const onTab = e.target instanceof Element && e.target.getAttribute("role") === "tab";
+    const next = tabKey(TABS, tab, e, onTab);
     if (!next) return;
     e.preventDefault();
     hud.openShopTab(next);
@@ -159,7 +162,7 @@
       <button
         role="tab"
         id="hud-tab-{id}"
-        tabindex={tab === id ? 0 : -1}
+        tabindex={focusTab === id ? 0 : -1}
         aria-selected={tab === id && (open || !hud.mobile)}
         class:guide-target={id === "machines" &&
           guideMachine !== null &&

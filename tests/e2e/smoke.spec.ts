@@ -110,6 +110,42 @@ test("Space digs and + / − zoom from the keyboard; the shop tabs move with the
   // ボタンにフォーカスがあるときの Space はそのボタンのもの（掘らない）
   await page.keyboard.press("Space");
   expect(await clicks()).toBe(before + 1);
+  // Alt・Ctrl・⌘・Shift つきの矢印や Home / End はブラウザのもの（Alt＋← で戻る）：タブは動かず、横取りもしない
+  await page.evaluate(() => {
+    addEventListener("keydown", (e) => {
+      (window as unknown as { lastPrevented: boolean }).lastPrevented = e.defaultPrevented;
+    });
+  });
+  const prevented = () =>
+    page.evaluate(() => (window as unknown as { lastPrevented: boolean }).lastPrevented);
+  for (const combo of [
+    "Alt+ArrowLeft",
+    "Control+ArrowRight",
+    "Meta+ArrowLeft",
+    "Shift+End",
+    "Control+Home",
+  ]) {
+    await page.keyboard.press(combo);
+    await expect(page.getByRole("tab", { name: "効果" }), combo).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await prevented(), combo).toBe(false);
+  }
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "猫" })).toHaveAttribute("aria-selected", "true");
+  expect(await prevented()).toBe(true);
+  // aria-modal のダイアログが開いているあいだは、フォーカスが body にあっても掘らず、拡大もしない
+  await page.getByRole("button", { name: "その他" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const z1 = await zoom();
+  const c1 = await clicks();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("+");
+  await page.waitForTimeout(200);
+  expect(await clicks()).toBe(c1);
+  expect(await zoom()).toBe(z1);
 });
 
 test("buying a machine shows it on the map and in the shop count", async ({ page }) => {
