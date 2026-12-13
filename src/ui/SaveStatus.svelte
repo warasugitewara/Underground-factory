@@ -5,6 +5,15 @@
 
   let { hud }: { hud: HudModel } = $props();
 
+  /** ゲームの外の案内のページ（src/site）。同じタブで開く（離れるときに保存される）。 */
+  const SITE_LINKS = [
+    { path: "guide/", key: "ui.site.guide" },
+    { path: "changelog/", key: "ui.site.changelog" },
+    { path: "privacy/", key: "ui.site.privacy" },
+    { path: "about/", key: "ui.site.about" },
+  ] as const;
+  const siteBase = import.meta.env.BASE_URL;
+
   let dialog: "export" | "import" | "more" | null = $state(null);
   let shareText = $state("");
   let copied = $state(false);
@@ -117,6 +126,14 @@
             }}>{t("ui.restore")}</button
           >
         {/if}
+        <nav class="site-links" aria-label={t("ui.site.nav")}>
+          <h3>{t("ui.site.nav")}</h3>
+          <ul>
+            {#each SITE_LINKS as l (l.path)}
+              <li><a href={siteBase + l.path}>{t(l.key)}</a></li>
+            {/each}
+          </ul>
+        </nav>
         <div class="buttons">
           <button class="btn" onclick={() => (dialog = null)}>{t("ui.close")}</button>
         </div>

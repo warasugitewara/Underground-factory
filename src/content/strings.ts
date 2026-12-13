@@ -652,6 +652,11 @@ export const ja: Record<string, string> = {
   "ui.reset.done": "はじめからやり直しました",
   "ui.reset.keepFailed": "いまの工場を取っておけなかったので、はじめからやり直しませんでした",
   "ui.saveMenu.more": "その他",
+  "ui.site.nav": "このゲームについて",
+  "ui.site.guide": "遊び方",
+  "ui.site.changelog": "更新履歴",
+  "ui.site.privacy": "プライバシーポリシー",
+  "ui.site.about": "運営者情報",
   "ui.saveMenu.title": "セーブのその他の操作",
   "ui.restore": "やり直す前の工場に戻す",
   "ui.restore.body":
