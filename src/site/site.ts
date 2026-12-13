@@ -5,6 +5,8 @@ export const SITE_NAME = "地下工場クリッカー";
 export const REPO_URL = "https://github.com/warasugitewara/Underground-factory";
 export const OWNER_NAME = "warasugi";
 export const OWNER_GITHUB = "https://github.com/warasugitewara";
+/** お問い合わせ先（本人が決めたもの、2026-12-13）。 */
+export const CONTACT_EMAIL = "contact@warasugi.com";
 
 export type PageId = "guide" | "changelog" | "privacy" | "about";
 

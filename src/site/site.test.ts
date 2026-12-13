@@ -165,6 +165,13 @@ describe("pages", () => {
     expect(html).toContain("aboutads.info");
     expect(html).toContain("policies.google.com/technologies/partner-sites");
     expect(html).toContain("制定日");
+    expect(html).toContain("mailto:contact@warasugi.com");
+  });
+  it("the operator page names warasugi and the contact address", () => {
+    const html = buildPage("about", base, SRCS);
+    expect(html).toContain("warasugi（個人）");
+    expect(html).toContain('href="mailto:contact@warasugi.com"');
+    expect(html).toContain("建築コミュニティ「IRAQ」");
   });
 });
 

@@ -1,5 +1,5 @@
-// 運営者情報。名前と連絡先は本人がまだ決めていないので、ハンドル名と GitHub だけを載せている。
-import { OWNER_GITHUB, OWNER_NAME, REPO_URL, SITE_NAME, joinBase } from "./site";
+// 運営者情報。名前・連絡先は本人が決めたもの（2026-12-13）。屋号は無し（個人）。
+import { CONTACT_EMAIL, OWNER_GITHUB, OWNER_NAME, REPO_URL, SITE_NAME, joinBase } from "./site";
 
 export function aboutBody(base: string): string {
   return `
@@ -11,11 +11,11 @@ export function aboutBody(base: string): string {
   <dt>運営者</dt><dd>${OWNER_NAME}（個人）</dd>
   <dt>GitHub</dt><dd><a href="${OWNER_GITHUB}">${OWNER_GITHUB.replace("https://", "")}</a></dd>
   <dt>ソースコード</dt><dd><a href="${REPO_URL}">${REPO_URL.replace("https://", "")}</a></dd>
-  <dt>お問い合わせ</dt><dd><a href="${REPO_URL}/issues">GitHub の Issues</a></dd>
+  <dt>お問い合わせ</dt><dd><a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a></dd>
 </dl>
 
 <h2 id="contact">お問い合わせ</h2>
-<p>不具合の報告、ご意見、このサイトについてのお問い合わせは、<a href="${REPO_URL}/issues">GitHub の Issues</a> に書き込んでください。書き込むには GitHub のアカウントが要ります。Issues に書いた内容は公開されるので、メールアドレスなどの個人情報は書かないでください。</p>
+<p>このサイトやゲームについてのお問い合わせは、メール（<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>）でお送りください。不具合の報告やご意見は、<a href="${REPO_URL}/issues">GitHub の Issues</a> にも書き込めます。Issues に書いた内容は公開されるので、個人情報は書かないでください。</p>
 
 <h2 id="game">このゲームについて</h2>
 <p>地面を掘り進めながら地下の工場を大きくしていく、クリッカーと放置のゲームです。Cookie Clicker のような手軽さと、工業系のゲームの「ラインを組んで眺める」楽しさを合わせることを目指しています。ゲームの進み具合はお使いのブラウザにだけ保存され、遊ぶのに登録は要りません。</p>
@@ -28,6 +28,9 @@ export function aboutBody(base: string): string {
   <li><strong>絵・ゲーム名・文章</strong>（ドット絵、ゲームの中の文章、このサイトの文章、ゲーム名「${SITE_NAME}」）：<a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed">クリエイティブ・コモンズ 表示 - 非営利 - 継承 4.0 国際（CC BY-NC-SA 4.0）</a>。作者の表示が必要で、営利の目的では使えず、改変したものは同じライセンスで公開する決まりです。</li>
 </ul>
 <p>どのファイルがどちらに当たるかは、リポジトリの <a href="${REPO_URL}/blob/main/LICENSE-ASSETS">LICENSE-ASSETS</a> に書いています。このサイトに載せる広告は、作者が自分の作品に載せるものなので、非営利の条件には当たりません。</p>
+
+<h2 id="thanks">謝辞</h2>
+<p>建築コミュニティ「IRAQ」のみなさんに、クローズドアルファテストに協力していただいています。ありがとうございます。</p>
 
 <h2 id="tech">使っている技術</h2>
 <ul>

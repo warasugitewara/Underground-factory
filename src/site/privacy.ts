@@ -1,5 +1,5 @@
 // プライバシーポリシー。端末に保存するものは、コードにある名前と食い違わないようテスト（site.test.ts）で確かめる。
-import { REPO_URL, joinBase } from "./site";
+import { CONTACT_EMAIL, joinBase } from "./site";
 
 /** ゲームがこの端末の localStorage に置くもの。コードの "ugf.…" と一致させる。 */
 export const LOCAL_KEYS: readonly { key: string; what: string }[] = [
@@ -26,7 +26,7 @@ export function privacyBody(base: string): string {
 <p>地下工場クリッカー（以下「当サイト」）は、遊ぶ人の情報をできるだけ集めない作りにしています。このページでは、当サイトが端末に保存するもの、利用している外部のサービス、広告と Cookie の扱いを説明します。</p>
 
 <h2 id="device">端末に保存する情報</h2>
-<p>ゲームの進み具合と表示の好みは、お使いのブラウザの中（localStorage と IndexedDB）にだけ保存します。これらを当サイトや運営者のサーバーに送ることはありません。アカウントの登録もなく、名前やメールアドレスをお聞きすることもありません。</p>
+<p>ゲームの進み具合と表示の好みは、お使いのブラウザの中（localStorage と IndexedDB）にだけ保存します。これらを当サイトや運営者のサーバーに送ることはありません。アカウントの登録もなく、ゲームの中で名前やメールアドレスをお聞きすることもありません。</p>
 <div class="table-wrap"><table>
   <thead><tr><th scope="col">保存する場所の名前</th><th scope="col">中身</th></tr></thead>
   <tbody>${rows}<tr><td><code>${SNAPSHOT_DB}</code>（IndexedDB）</td><td>自動バックアップ（新しい順に最大10件）</td></tr></tbody>
@@ -51,7 +51,10 @@ export function privacyBody(base: string): string {
 <p>お住まいの地域によっては、広告の Cookie を使う前に、同意をおたずねする画面が表示されます。Cookie はブラウザの設定で拒否することもできます。拒否しても、ゲームはそのまま遊べます。</p>
 
 <h2 id="children">お子さまの利用について</h2>
-<p>当サイトはどなたでも遊べるゲームです。遊ぶ人から個人を特定できる情報をお預かりすることはありません。</p>
+<p>当サイトはどなたでも遊べるゲームです。ゲームを遊ぶ人から、個人を特定できる情報をお預かりすることはありません。</p>
+
+<h2 id="mail">お問い合わせでいただいた情報</h2>
+<p>メールでお問い合わせをいただいたときは、メールアドレスと書かれた内容を、お返事のためだけに使います。法令にもとづく場合をのぞき、ほかの人に渡すことはありません。</p>
 
 <h2 id="disclaimer">免責事項</h2>
 <p>当サイトのゲームと掲載している情報は、できるだけ正確になるよう努めていますが、内容を保証するものではありません。ブラウザのデータの削除や端末の不具合などでセーブが失われた場合も、運営者は責任を負いかねます。当サイトから他のサイトへ移った先の内容についても、責任を負いかねます。</p>
@@ -60,6 +63,6 @@ export function privacyBody(base: string): string {
 <p>法令や当サイトの内容が変わったときは、このページを改めます。大きく変わるときは、<a href="${joinBase(base, "changelog/")}">更新履歴</a>でもお知らせします。</p>
 
 <h2 id="contact">お問い合わせ</h2>
-<p>このポリシーについてのお問い合わせは、<a href="${REPO_URL}/issues">GitHub の Issues</a> からお送りください。運営者については<a href="${joinBase(base, "about/")}">運営者情報</a>をご覧ください。</p>
+<p>このポリシーについてのお問い合わせは、メール（<a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>）でお送りください。運営者については<a href="${joinBase(base, "about/")}">運営者情報</a>をご覧ください。</p>
 `;
 }

@@ -9,7 +9,7 @@
 - [プライバシーポリシー](https://warasugitewara.github.io/Underground-factory/privacy/)
 - [運営者情報](https://warasugitewara.github.io/Underground-factory/about/)
 
-不具合の報告やご意見は [Issues](https://github.com/warasugitewara/Underground-factory/issues) へ。
+不具合の報告やご意見は [Issues](https://github.com/warasugitewara/Underground-factory/issues) へ。お問い合わせはメール（contact@warasugi.com）でも受け付けています。
 
 ## 遊び方（かんたん版）
 
