@@ -370,7 +370,7 @@ export const ja: Record<string, string> = {
   "info.part.fever": "フィーバー",
   "info.total": "合計 ×{mul}",
   "info.live": "いま {rate}/秒",
-  "info.live.dig": "いま {m} m/秒",
+  "info.live.dig": "いま {rate}",
   "info.live.power": "いま {rate} を供給",
   "fever.frenzy": "鉱脈フィーバー：生産x7",
   "fever.drillRush": "ドリルラッシュ：クリックx20",

@@ -166,7 +166,7 @@ export function machineInfo(
   const now = machineNow(s, c, def.id, target.layer, rates);
   let live: string | null = null;
   if (now !== null) {
-    if (def.stage === "dig") live = t("info.live.dig", { m: formatJa(now) });
+    if (def.stage === "dig") live = t("info.live.dig", { rate: digRate(now) });
     else if (def.stage === "power") live = t("info.live.power", { rate: formatJa(now) });
     else live = t("info.live", { rate: formatJa(now) });
   }

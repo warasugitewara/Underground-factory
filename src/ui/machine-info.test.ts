@@ -3,7 +3,11 @@ import { CONTENT, t } from "../content";
 import { formatJa } from "../core/numbers";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
+import { machineNow } from "../core/live";
+import { ratesFor } from "../core/rates";
 import { machineInfo, placeCard } from "./machine-info";
+import { setRateUnit } from "./rate-unit";
+import { digRate } from "./shop-rows";
 
 const out = (id: string) => CONTENT.machines.find((m) => m.id === id)!.output;
 const powerUse = (id: string) => CONTENT.machines.find((m) => m.id === id)!.powerUse;
@@ -103,6 +107,26 @@ describe("machineInfo", () => {
     expect(machineInfo(s, CONTENT, { type: "digger", layer: "frontier" })!.count).toBe(
       "最前線に 2台",
     );
+  });
+
+  it("a digger's 「いま」 and 掘る速さ use the one dig-rate formatter and follow /秒 ⇄ /時", () => {
+    const s = game(SECOND.startDepth + 1);
+    add(s, "digger", "frontier", 3);
+    const now = machineNow(s, CONTENT, "digger", "frontier", ratesFor(s, CONTENT))!;
+    expect(now).toBeGreaterThan(0);
+    expect(now).toBeLessThan(0.01); // formatJa なら「0.00」になる小ささ
+    const v = machineInfo(s, CONTENT, { type: "digger", layer: "frontier" })!;
+    expect(v.live).toBe(`いま ${digRate(now, "sec")}`);
+    expect(v.live).toMatch(/^いま [1-9][\d.]*mm\/秒$|^いま 0\.0*[1-9]\d{2}mm\/秒$/);
+    expect(texts(v).some((x) => x.includes(digRate(now, "sec")))).toBe(true);
+    setRateUnit("hour");
+    try {
+      const h = machineInfo(s, CONTENT, { type: "digger", layer: "frontier" })!;
+      expect(h.live).toBe(`いま ${digRate(now, "hour")}`);
+      expect(h.live).toMatch(/\/時$/);
+    } finally {
+      setRateUnit("sec");
+    }
   });
 
   it("reports power use, generation and shortage", () => {
