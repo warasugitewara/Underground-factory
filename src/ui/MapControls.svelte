@@ -60,13 +60,13 @@
 </script>
 
 <nav class="hud-mapctl" aria-label={t("ui.map")}>
-  <button class="ctl" aria-label={t("ui.zoomIn")} title={t("ui.zoomIn")} onclick={() => hud.map.zoomBy(ZOOM_STEP)}
+  <button class="ctl" aria-label={t("ui.zoomIn")} title={t("ui.zoomIn.title")} onclick={() => hud.map.zoomBy(ZOOM_STEP)}
     >+</button
   >
   <button
     class="ctl"
     aria-label={t("ui.zoomOut")}
-    title={t("ui.zoomOut")}
+    title={t("ui.zoomOut.title")}
     onclick={() => hud.map.zoomBy(1 / ZOOM_STEP)}>−</button
   >
   <button class="hud-minimap" aria-label={t("ui.minimap")} title={t("ui.minimap")} onclick={jump}>

@@ -13,6 +13,7 @@ import { downloadSaveFile, importText, toShareText } from "../save/transfer";
 import { achievementPct } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { buildView, type CameraInfo, type HudView, type ShopTab } from "./hud-view";
+import { focusOf, keyAction } from "./keys";
 import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
 import { loadRateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
 
@@ -29,6 +30,8 @@ export const MAX_TOASTS = 3;
 const TOAST_NAMES = 2;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
+/** キーの + / − で拡大・縮小する倍率（地図の「＋／−」ボタンと同じ）。 */
+const KEY_ZOOM_STEP = 1.25;
 /**
  * PC で画面の右がショップと拡大縮小の列に隠れる幅（px）：右の余白 16 + ショップ 300 + 16 +
  * 列 44 + 8。スマホではショップは下のシートで、列は小さいので 0。
@@ -203,6 +206,18 @@ class Hud implements HudModel {
       sync();
       mq.addEventListener("change", sync);
       this.offs.push(() => mq.removeEventListener("change", sync));
+    }
+    // キーボード：Space で掘る、+ / − で拡大・縮小（ボタンや入力欄・ダイアログのキーは横取りしない）
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      const onKey = (e: KeyboardEvent) => {
+        const a = keyAction(e, focusOf(document.activeElement));
+        if (!a) return;
+        e.preventDefault();
+        if (a === "dig") this.act((g) => g.click());
+        else map.zoomBy(a === "zoomIn" ? KEY_ZOOM_STEP : 1 / KEY_ZOOM_STEP);
+      };
+      document.addEventListener("keydown", onKey);
+      this.offs.push(() => document.removeEventListener("keydown", onKey));
     }
     // タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）。作り直しの例外は記録して、
     // 次の回でまた試す（HUD の不具合でゲームのループは止まらない：ループとは別のタイマー）

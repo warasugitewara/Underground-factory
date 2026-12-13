@@ -387,6 +387,7 @@ export function guideText(
     text: t(`ui.guide.step.${line.id}`, {
       verb: t(mobile ? "ui.guide.verb.tap" : "ui.guide.verb.click"),
       shop: t(mobile ? "ui.guide.shop.sheet" : "ui.guide.shop.side"),
+      key: mobile ? "" : t("ui.guide.key.pc"),
       depth: secondLayerDepth(c),
     }),
   };

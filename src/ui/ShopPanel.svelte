@@ -3,6 +3,7 @@
   import ExtrasPanel from "./ExtrasPanel.svelte";
   import SaveStatus from "./SaveStatus.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
+  import { tabKey } from "./keys";
   import { RATE_UNITS } from "./rate-unit";
   import type { MergeRow } from "./shop-rows";
   import {
@@ -36,6 +37,14 @@
   function selectTab(next: ShopTab) {
     hud.shopOpen = !(hud.mobile && open && tab === next);
     hud.shopTab = next;
+  }
+  /** タブの並びの矢印キー：隣のタブを開いて、そのタブにフォーカスを移す（スマホではシートも開く）。 */
+  function onTabKey(e: KeyboardEvent) {
+    const next = tabKey(TABS, tab, e.key);
+    if (!next) return;
+    e.preventDefault();
+    hud.openShopTab(next);
+    document.getElementById(`hud-tab-${next}`)?.focus();
   }
   function buyMachine(row: ShopRow) {
     const where = row.placement === "layer" || !row.placement ? layer : row.placement;
@@ -144,11 +153,12 @@
 
 <aside class="hud-shop" class:open aria-label={t("ui.shop")}>
   <SaveStatus {hud} />
-  <div class="hud-tabs" role="tablist">
+  <div class="hud-tabs" role="tablist" tabindex="-1" onkeydown={onTabKey}>
     {#each TABS as id (id)}
       <button
         role="tab"
         id="hud-tab-{id}"
+        tabindex={tab === id ? 0 : -1}
         aria-selected={tab === id && (open || !hud.mobile)}
         class:guide-target={id === "machines" &&
           guideMachine !== null &&
