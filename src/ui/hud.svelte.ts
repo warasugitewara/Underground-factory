@@ -182,10 +182,10 @@ class Hud implements HudModel {
         if (a) this.achievementToast(t(a.nameKey));
       }),
       game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
-      game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
-      game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
+      game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(n) }))),
+      game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n }))),
       game.on("seasonOre", (id) =>
-        this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${String(id)}`) })),
+        this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${id}`) })),
       ),
       map.onCameraChange((cam, v) => {
         this.camera = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: v.w, viewH: v.h };

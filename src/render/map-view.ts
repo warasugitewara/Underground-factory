@@ -141,6 +141,6 @@ export interface GameLike {
   claimFever(): FeverClaim | null;
   /** 地底のワーム id を倒す（C6。無ければワームは押せない）。 */
   popWorm?(id: number): { money: number; golden: boolean } | null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  on(ev: string, cb: (...a: any[]) => void): () => void;
+  /** マップが聞くのは掘ったとき（HUD など別の場所からのクリックも、最前線から数字を出すため）だけ。 */
+  on(ev: "click", cb: (r: ClickResult) => void): () => void;
 }

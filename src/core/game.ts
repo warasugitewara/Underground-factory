@@ -11,25 +11,30 @@ import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
 import type { MergeTier } from "./tier";
 import { tick } from "./tick";
-import type { FeverClaim, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
+import type { FeverClaim, FeverSpot, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
 import * as worm from "./worm";
 
 /**
+ * イベントと、受け取る値。
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
  * 'catFind' は猫が見つけてきたお金の額、'catPoints' は増えた猫ポイントの数（オフラインの分は 'offline' の報告に入る）。
  * 'wormSpawn' は地底のワームが新しく出たとき（C6）。'seasonOre' は季節の鉱石を見つけたとき（C13、鉱石の id）。
  */
-export type GameEvent =
-  | "change"
-  | "layerUnlocked"
-  | "achievement"
-  | "feverSpawn"
-  | "offline"
-  | "click"
-  | "catFind"
-  | "catPoints"
-  | "wormSpawn"
-  | "seasonOre";
+export interface GameEvents {
+  change: undefined;
+  /** 開いた層の id。 */
+  layerUnlocked: string;
+  /** 達成した実績の id。 */
+  achievement: string;
+  feverSpawn: FeverSpot | null;
+  offline: OfflineReport;
+  click: ClickResult;
+  catFind: number;
+  catPoints: number;
+  wormSpawn: undefined;
+  seasonOre: string;
+}
+export type GameEvent = keyof GameEvents;
 type Listener = (payload?: unknown) => void;
 
 const STEP_MS = 100;
@@ -290,7 +295,10 @@ export class Game {
     this.emit("change");
   }
 
-  on(ev: GameEvent | (string & {}), cb: Listener): () => void {
+  on<K extends GameEvent>(ev: K, cb: (payload: GameEvents[K]) => void): () => void;
+  /** 知らない名前でもつなげる（何も来ない）。 */
+  on(ev: string & {}, cb: Listener): () => void;
+  on(ev: string, cb: Listener): () => void {
     let set = this.listeners.get(ev);
     if (!set) {
       set = new Set();
@@ -302,10 +310,13 @@ export class Game {
     };
   }
 
-  private emit(ev: GameEvent, payload?: unknown): void {
+  private emit<K extends GameEvent>(
+    ev: K,
+    ...payload: GameEvents[K] extends undefined ? [] : [GameEvents[K]]
+  ): void {
     const set = this.listeners.get(ev);
     if (!set) return;
-    for (const cb of set) cb(payload);
+    for (const cb of set) cb(payload[0]);
   }
 
   private mutate(changed: boolean): boolean {

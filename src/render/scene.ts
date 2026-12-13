@@ -230,9 +230,9 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     fx.float(t("map.gain", { money: formatJa(r.money) }), at);
   };
   // HUD など別の場所からのクリックも、最前線から数字を出す（自分のタップは二重にしない）
-  const offClick = game.on("click", (r: unknown) => {
+  const offClick = game.on("click", (r) => {
     terrain.strike(); // つるはしを岩に当てる
-    if (r && typeof r === "object") showClick(r as ClickResult, tapAt ?? faceCenter());
+    showClick(r, tapAt ?? faceCenter());
   });
 
   /** 画面の点の下の機械（「×N」にまとめた分は無し）。 */
