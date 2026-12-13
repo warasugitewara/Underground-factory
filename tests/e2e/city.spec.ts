@@ -15,7 +15,14 @@ test.beforeEach(async ({ page }) => {
 async function bootWith(page: Page, edit: (s: GameState) => void): Promise<string[]> {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  // 外部のフォントなどが読めない環境の「Failed to load resource」は、ゲームの不具合ではないので数えない
+  page.on(
+    "console",
+    (m) =>
+      m.type() === "error" &&
+      !m.text().startsWith("Failed to load resource") &&
+      errors.push(m.text()),
+  );
   const s = newGame(Date.now());
   s.guide.hidden = true;
   edit(s);
