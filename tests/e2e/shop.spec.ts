@@ -356,3 +356,18 @@ test.describe("on a phone", () => {
     }
   });
 });
+
+test("a digger row shows its dig rate per second and the time saved to the next layer", async ({
+  page,
+}) => {
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.money = 1_000_000;
+    s.earnedAllTime = 1_000_000;
+    buyMachines(s, CONTENT, "digger", "frontier", 1);
+  });
+  const row = page.locator('.hud-row[data-machine="digger"]');
+  await expect(row).toBeVisible();
+  await expect(row.locator("[data-effect]")).toHaveText(/^深さ \+[\d.]+(m|cm|mm)\/秒$/);
+  await expect(row.locator("[data-saved]")).toHaveText(/まで あと.+→.+/);
+});

@@ -72,6 +72,9 @@
         {#if row.effect && !away}
           <div class="effect {row.effect.tone}" data-effect>{row.effect.text}</div>
         {/if}
+        {#if row.saved && !away}
+          <div class="effect {row.saved.tone}" data-saved>{row.saved.text}</div>
+        {/if}
       </div>
       {#if row.home && away}
         <!-- ほかの層では買えない：置く層をその層へ切り替える -->
@@ -107,6 +110,9 @@
             <div class="label">{mg.label}</div>
             {#if mg.effect}
               <div class="effect {mg.effect.tone}" data-effect>{mg.effect.text}</div>
+            {/if}
+            {#if mg.saved}
+              <div class="effect {mg.saved.tone}" data-saved>{mg.saved.text}</div>
             {/if}
           </div>
           <button

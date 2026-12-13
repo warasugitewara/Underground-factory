@@ -71,6 +71,8 @@ export interface MergeRow {
   effect?: RowEffect;
   /** 払えないとき「あと12秒」。 */
   wait?: string;
+  /** 掘る速さが増えるとき：次の層までの時間の変わり方。 */
+  saved?: RowEffect;
 }
 
 export interface MachineRow {
@@ -94,6 +96,8 @@ export interface MachineRow {
   wait?: string;
   /** 置く層でまとめられるとき：改良型・上位型にまとめるボタン。 */
   merges?: MergeRow[];
+  /** 掘る速さが増えるとき：次の層までの時間の変わり方。 */
+  saved?: RowEffect;
 }
 
 /**
@@ -108,24 +112,36 @@ export function formatGain(n: number): string {
   return (Math.floor(n * p + 1e-9) / p).toFixed(digits);
 }
 
-/** 深さの増え方（m/秒）の単位を順に：値が 1 以上になる最初の単位を使う。 */
-const DIG_UNITS = [
-  ["sec", 1],
-  ["min", 60],
-  ["hour", 3_600],
-  ["cmHour", 360_000],
-] as const;
-
 /**
- * 「深さ +2.54cm/時」。m/秒 → m/分 → m/時 のうち 1 以上になる最初のもの、どれも 1 未満なら
- * cm/時、それも 1 未満なら mm/時。上から3桁で切り捨て。
+ * 「深さ +2.54cm/秒」。1 m/秒 以上は m/秒、1 cm/秒 以上は cm/秒、それより遅いものは mm/秒。
+ * 上から3桁で切り捨て。
  */
 export function digText(metersPerSec: number): string {
-  for (const [unit, k] of DIG_UNITS) {
-    const v = metersPerSec * k;
-    if (v >= 1) return t(`ui.gain.dig.${unit}`, { n: formatJa(v) });
-  }
-  return t("ui.gain.dig.mmHour", { n: formatGain(metersPerSec * 3_600_000) });
+  if (metersPerSec >= 1) return t("ui.gain.dig.sec", { n: formatJa(metersPerSec) });
+  if (metersPerSec >= 0.01) return t("ui.gain.dig.cmSec", { n: formatJa(metersPerSec * 100) });
+  return t("ui.gain.dig.mmSec", { n: formatGain(metersPerSec * 1000) });
+}
+
+/**
+ * 掘る速さが gainMeters（m/秒）増えると、次の層までの時間がどう縮むか「金鉱層まで あと30分→20分」。
+ * いまの速さ metersPerSec が 0 なら「あと20分」だけ。最後の層より下・増えない・前後が同じ文字なら undefined。
+ */
+export function digSaveEffect(
+  depth: number,
+  c: Content,
+  metersPerSec: number,
+  gainMeters: number,
+): RowEffect | undefined {
+  const next = c.layers.find((l) => l.startDepth > depth);
+  if (!next || !(gainMeters > 0)) return undefined;
+  const name = t(next.nameKey);
+  const left = next.startDepth - depth;
+  const after = waitTime(left / ((metersPerSec > 0 ? metersPerSec : 0) + gainMeters));
+  if (!(metersPerSec > 0))
+    return { text: t("ui.gain.dig.saveFirst", { name, after }), tone: "info" };
+  const before = waitTime(left / metersPerSec);
+  if (before === after) return undefined;
+  return { text: t("ui.gain.dig.save", { name, before, after }), tone: "info" };
 }
 
 function reasonText(r: GainReason, c: Content): string {
@@ -213,6 +229,12 @@ function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): Hom
   };
 }
 
+/** 掘る速さが増える買い方なら、次の層までの時間の変わり方（上のバーと同じ速さ rates.digMetersPerSec から）。 */
+function digSaved(s: GameState, c: Content, g: PurchaseGain): RowEffect | undefined {
+  if (!(g.meters > 0)) return undefined;
+  return digSaveEffect(s.depth, c, ratesFor(s, c).digMetersPerSec, g.meters);
+}
+
 const MERGE_TIERS: readonly MergeTier[] = [2, 3];
 
 /**
@@ -234,7 +256,9 @@ function mergeRows(
     const q = mergeQuote(s, c, def, where, tier, amount);
     const label = t(`ui.merge.t${tier}`);
     const costText = t("ui.moneyValue", { n: formatCount(q.total) });
-    const effect = gainEffect(mergeGain(s, c, def, where, tier, q.count), c, "merge");
+    const gain = mergeGain(s, c, def, where, tier, q.count);
+    const effect = gainEffect(gain, c, "merge");
+    const saved = digSaved(s, c, gain);
     const wait = q.affordable ? undefined : waitText(q.total, s.money, ratesFor(s, c).moneyPerSec);
     out.push({
       tier,
@@ -250,6 +274,7 @@ function mergeRows(
         cost: costText,
       }),
       ...(effect ? { effect } : {}),
+      ...(saved ? { saved } : {}),
       ...(wait ? { wait } : {}),
     });
   }
@@ -271,10 +296,10 @@ export function machineRow(
   const q = bulkQuote(s, c, def, where, amount);
   const bulk = amount !== 1 && (amount !== "max" || q.affordable);
   const placeable = canPlace(def, where);
-  const effect =
-    placeable && def.stage !== "cat"
-      ? gainEffect(machineGain(s, c, def, where, q.count), c)
-      : undefined;
+  const gain =
+    placeable && def.stage !== "cat" ? machineGain(s, c, def, where, q.count) : undefined;
+  const effect = gain ? gainEffect(gain, c) : undefined;
+  const saved = gain ? digSaved(s, c, gain) : undefined;
   const wait =
     placeable && !q.affordable ? waitText(q.total, s.money, ratesFor(s, c).moneyPerSec) : undefined;
   const merges = mergeRows(s, c, def, where, amount);
@@ -290,6 +315,7 @@ export function machineRow(
     ...(bulk ? { amountText: t("ui.bulkCount", { n: q.count }) } : {}),
     ...(def.homeLayer !== undefined ? { home: homeInfo(s, c, def, where) } : {}),
     ...(effect ? { effect } : {}),
+    ...(saved ? { saved } : {}),
     ...(wait ? { wait } : {}),
     ...(merges.length > 0 ? { merges } : {}),
   };
