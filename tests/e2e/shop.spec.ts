@@ -371,6 +371,36 @@ test.describe("on a phone", () => {
       "true",
     );
   });
+
+  test("past 50 m the six tabs (with 地底) fit the phone and each one can be tapped", async ({
+    page,
+  }) => {
+    await bootWith(page, (s) => {
+      quiet(s);
+      s.depth = 60;
+    });
+    const names = ["機械", "効果", "猫", "転生", "実績", "地底"];
+    await expect(page.getByRole("tab")).toHaveCount(names.length);
+    expect(await page.getByRole("tab").allInnerTexts()).toEqual(names);
+    for (const name of names) {
+      const tab = page.getByRole("tab", { name });
+      const b = (await tab.boundingBox())!;
+      expect(b.x, name).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390);
+      expect(b.height, name).toBeGreaterThanOrEqual(44);
+      // 真ん中を押すと、そのタブに当たる（ほかのものに隠れていない）
+      const hit = await tab.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!at && el.contains(at);
+      });
+      expect(hit, name).toBe(true);
+      await tab.tap();
+      await expect(tab, name).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator(".hud-shop"), name).toHaveClass(/\bopen\b/);
+    }
+    await expect(page.locator("#hud-shop-body")).toContainText("ワームの巣穴");
+  });
 });
 
 test("a digger row shows its dig rate per second and the time saved to the next layer", async ({
