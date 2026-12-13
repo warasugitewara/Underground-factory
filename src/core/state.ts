@@ -3,6 +3,7 @@ import { newGuide } from "./guide";
 import {
   BALANCE_REV,
   SAVE_VERSION,
+  type CityState,
   type CraftState,
   type GameState,
   type WormState,
@@ -51,6 +52,7 @@ export function newGame(now: number): GameState {
     worms: newWorms(now),
     seasons: { found: [], progress: 0 },
     craft: newCraft(),
+    city: newCity(),
   };
 }
 
@@ -70,4 +72,9 @@ export function newWorms(now: number): WormState {
 /** 工房の欄の既定値（まだ建てていない）。 */
 export function newCraft(): CraftState {
   return { level: 0, make: [], stock: {}, upgrades: [] };
+}
+
+/** 工場都市の欄の既定値（まだ何も建てていない）。 */
+export function newCity(): CityState {
+  return { built: 0, poured: 0, clearedAtPlayMs: null, bestClearMs: null };
 }

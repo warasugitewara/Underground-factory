@@ -2,6 +2,7 @@
   import "./hud.css";
   import { t } from "../content";
   import CatWidget from "./CatWidget.svelte";
+  import CityClear from "./CityClear.svelte";
   import EffectChips from "./EffectChips.svelte";
   import Guide from "./Guide.svelte";
   import MachineInfo from "./MachineInfo.svelte";
@@ -24,6 +25,7 @@
     <!-- おかえりはチップの下、上部中央 -->
     <div class="hud-top-center">
       <WelcomeBack {hud} />
+      <CityClear {hud} />
     </div>
   </div>
   <!-- お知らせは左下（猫の上）に積む：広間の真ん中と機械の説明カードを避ける -->

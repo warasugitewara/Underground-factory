@@ -23,8 +23,12 @@ describe("content integrity", () => {
   });
   it("collection sizes match the brief", () => {
     expect(c.layers).toHaveLength(7);
-    expect(c.upgrades.length).toBeGreaterThanOrEqual(30);
-    expect(c.upgrades.length).toBeLessThanOrEqual(45);
+    // 2周目からの高価な強化（Ruling AX：熟練 I..V ×4工程と工場の改革 I..V、どれも hidden）は
+    // はじめての遊びの一覧ではないので、この数（最初の取り決め）には入れない
+    const firstRun = c.upgrades.filter((u) => !u.unlock.hidden);
+    expect(firstRun.length).toBeGreaterThanOrEqual(30);
+    expect(firstRun.length).toBeLessThanOrEqual(45);
+    expect(c.upgrades.length - firstRun.length).toBe(25);
     expect(c.catUpgrades.length).toBeGreaterThanOrEqual(8);
     expect(c.catUpgrades.length).toBeLessThanOrEqual(12);
     expect(c.blueprintUpgrades.length).toBeGreaterThanOrEqual(8);
@@ -191,6 +195,7 @@ describe("content integrity", () => {
       worms: { popped: 0, goldenPopped: 0, list: [] },
       seasons: { found: [], progress: 0 },
       craft: { level: 0, make: [], stock: {}, upgrades: [] },
+      city: { built: 0, poured: 0, clearedAtPlayMs: null, bestClearMs: null },
     } as never;
     for (const a of c.achievements) expect(a.check(s, c), a.id).toBe(false);
   });

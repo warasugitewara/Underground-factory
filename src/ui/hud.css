@@ -388,6 +388,9 @@
 }
 .hud-tabs button {
   flex: 1;
+  /* 2周目はタブが7つ（都市）。スマホの幅に収まるよう、字の幅より狭くなってもよい */
+  min-width: 0;
+  padding-inline: 2px;
   height: 44px;
   background: transparent;
   border: 0;
@@ -484,13 +487,42 @@
 }
 /* 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり */
 .hud-layer-set {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  /* details は display: flex が効かないブラウザがあるので、すき間は子の margin で取る */
+  display: block;
   padding: 6px 8px;
   border: 1px dashed var(--line);
   border-radius: 8px;
   font-size: 12px;
+}
+.hud-layer-set > * + * {
+  margin-top: 6px;
+}
+.hud-layer-set > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-height: 28px;
+  align-content: center;
+  cursor: pointer;
+  list-style: none;
+}
+.hud-layer-set > summary::-webkit-details-marker {
+  display: none;
+}
+.hud-layer-set > summary::before {
+  content: "▸";
+  color: var(--sub);
+}
+.hud-layer-set[open] > summary::before {
+  content: "▾";
+}
+.hud-layer-set > summary .ttl {
+  font-weight: 700;
+  color: var(--amber);
+}
+.hud-layer-set > summary .sum {
+  color: var(--sub);
 }
 .hud-layer-set .oc {
   display: flex;

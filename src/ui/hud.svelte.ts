@@ -1,63 +1,31 @@
-import { BALANCE, t } from "../content";
-import type { Content, EffectTarget, Placement, Unlock } from "../content";
-import { machineLevelCost, ownedCount, type BuyAmount } from "../core/actions";
-import { canFeed, feedsToNextPoint } from "../core/cat";
-import { comboCount } from "../core/combo";
-import { specialChipText } from "../content/fever-text";
-import { isUnlocked, unlockedLayers } from "../core/dig";
-import { collectEffects, isCatHappy, mult, purchasedEffects } from "../core/effects";
+import { t } from "../content";
+import type { BuyAmount } from "../core/actions";
 import type { Game } from "../core/game";
-import {
-  guideFinished,
-  guideLine,
-  guideTarget,
-  secondLayerDepth,
-  type GuideLine,
-  type GuideTarget,
-} from "../core/guide";
-import { overclockedLayers } from "../core/layer-settings";
-import { formatCount, formatJa } from "../core/numbers";
+import { formatCount } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
-import { pendingBlueprints } from "../core/prestige";
-import type { NodeStage } from "../core/graph";
 import { newGame } from "../core/state";
 import { BALANCE_REV, type GameState } from "../core/types";
-import type { MachineHover, MapView } from "../render/map-view";
-import { layoutWorld, type Rect } from "../render/world";
-import type { SaveStatus } from "../save/autosave";
-import { downloadSaveFile, importText, toShareText } from "../save/transfer";
-import { slotIsAhead } from "../save/storage";
-import { achievementList, achievementPct, type AchievementList } from "./achievement-list";
-import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
-import { loadRateUnit, rateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
-import { loadMapNumbers, saveMapNumbers } from "./map-numbers";
-import { nextLayerText } from "./next-layer";
-import { recordList, type RecordList } from "./records";
-import { liveFor } from "../core/live";
 import { logFirstErrorPerStage } from "../loop";
-import { upgradeGain } from "../core/purchase-gain";
+import type { MachineHover, MapView } from "../render/map-view";
+import type { SaveStatus } from "../save/autosave";
+import { slotIsAhead } from "../save/storage";
+import { downloadSaveFile, importText, toShareText } from "../save/transfer";
+import { achievementPct } from "./achievement-list";
+import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
+import { buildView, type CameraInfo, type HudView, type ShopTab } from "./hud-view";
+import { focusOf, keyAction } from "./keys";
 import {
-  extraChips,
-  extrasUnlocked,
-  extrasView,
-  netMoneyPerSec,
-  type ExtrasView,
-} from "./extras-view";
-import {
-  gainEffect,
-  layerSettingsView,
-  machineRow,
-  processLineView,
-  waitText,
-  type HomeInfo,
-  type LayerSettingsView,
-  type ProcessLineView,
-  type MergeRow,
-  type RowEffect,
-} from "./shop-rows";
+  loadLayerSettingsOpen,
+  loadMapNumbers,
+  saveLayerSettingsOpen,
+  saveMapNumbers,
+} from "./map-numbers";
+import { loadRateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
 
-/** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
-const LOCKED_PREVIEW = 3;
+// 表示データ（hud-view.ts）とチップ（chips.ts）はここからも読めるようにしておく
+export * from "./chips";
+export * from "./hud-view";
+
 /** これより短い留守は「おかえり」を出さない（タブの切り替え程度）。 */
 const WELCOME_MIN_MS = 60_000;
 const TOAST_MS = 4_000;
@@ -67,522 +35,13 @@ export const MAX_TOASTS = 3;
 const TOAST_NAMES = 2;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
+/** キーの + / − で拡大・縮小する倍率（地図の「＋／−」ボタンと同じ）。 */
+const KEY_ZOOM_STEP = 1.25;
 /**
  * PC で画面の右がショップと拡大縮小の列に隠れる幅（px）：右の余白 16 + ショップ 300 + 16 +
  * 列 44 + 8。スマホではショップは下のシートで、列は小さいので 0。
  */
 export const MAP_INSET_RIGHT = 384;
-/** 効果チップはこれ以上並べず、残りを「+N」にまとめる。 */
-const MAX_CHIPS = 8;
-
-export type ChipTone = "amber" | "teal" | "warn" | "fever";
-export interface Chip {
-  key: string;
-  label: string;
-  tone: ChipTone;
-  /** まとめたチップ（「+N」）の中身。 */
-  title?: string;
-}
-export interface ShopRow {
-  id: string;
-  name: string;
-  desc: string;
-  /** 所持数（機械）またはレベル（機械のレベル上げ）。 */
-  count?: number;
-  costText: string;
-  affordable: boolean;
-  placement?: Placement;
-  /** 機械：押したときに買う台数と、まとめ買いの「×37」。 */
-  buyCount?: number;
-  amountText?: string;
-  /** 機械：その層にしか置けない（置く層が別なら買えない）。 */
-  home?: HomeInfo;
-  /** 機械・効果：買うと何が増えるか（増えないならそのわけ）。 */
-  effect?: RowEffect;
-  /** 機械・効果：買えないとき、いまの収入で買えるまでの時間「あと12秒」。 */
-  wait?: string;
-  /** 機械：置く層でまとめられるとき、改良型・上位型にまとめるボタン。 */
-  merges?: MergeRow[];
-}
-export interface LockedRow {
-  id: string;
-  text: string;
-}
-export interface LineView {
-  layer: string;
-  name: string;
-  bottleneck: NodeStage | null;
-}
-export interface HudView {
-  money: number;
-  moneyPerSec: number;
-  orePerSec: number;
-  powerUse: number;
-  powerGen: number;
-  catPoints: number;
-  depth: number;
-  /** 「鉄鉱層まで あと5分」（いちばん深い層まで来ていれば null）。 */
-  nextLayer: string | null;
-  mood: number;
-  catHappy: boolean;
-  canFeed: boolean;
-  feedCooldownMs: number;
-  /** 次の猫ポイントまでの進み（0..1）と、あと何回の餌か。 */
-  catPointProgress: number;
-  feedsToNextPoint: number;
-  chips: Chip[];
-  /** 置く層の選択肢。earn：その層のいまの稼ぎ「+1.2万/秒」（稼いでいない層は null。地図の「数値」と一緒に隠す）。 */
-  layers: { id: string; name: string; earn: string | null }[];
-  lines: LineView[];
-  /** 機械の値段と台数は、この層（置く層）に置くときのもの。 */
-  placeLayer: string;
-  /** 置く層の設定（オーバークロック・モジュールの枠）。50m より上・「機械」タブ以外では null。 */
-  layerSettings: LayerSettingsView | null;
-  /** 置く層の鉱石処理の一行。鉱石処理の研究が無い・「機械」タブ以外では null。 */
-  processLine: ProcessLineView | null;
-  machines: ShopRow[];
-  machinesLocked: LockedRow[];
-  /** 機械のまとめ買いの数（値段はその台数の合計）。 */
-  buyAmount: BuyAmount;
-  /** 速さを見せる単位（/秒 か /時）。 */
-  rateUnit: RateUnit;
-  upgrades: ShopRow[];
-  upgradesLocked: LockedRow[];
-  upgradesOwned: number;
-  catUpgrades: ShopRow[];
-  catUpgradesOwned: number;
-  levels: ShopRow[];
-  blueprints: { pending: number; unspent: number; total: number };
-  bpUpgrades: ShopRow[];
-  bpUpgradesLocked: LockedRow[];
-  feverSpot: { layer: string; v: number } | null;
-  /** はじめての案内の、いま出す一行と目印（隠している・終わったなら null）。 */
-  guide: GuideView | null;
-  /** 案内を×で隠している（終わってはいない）。「ガイドを表示」を出す。 */
-  guideHidden: boolean;
-  /** 「実績」タブ：すべての実績と特典。 */
-  achievements: AchievementList;
-  /** 「実績」タブのいちばん上の記録（プレイ時間と放置時間：Ruling BC）。 */
-  records: RecordList;
-  /** 「地底」タブ（ワーム・季節の鉱石・工房）を出すか。 */
-  extrasTab: boolean;
-  /** 「地底」タブの中身（ほかのタブを開いているときは null）。 */
-  extras: ExtrasView | null;
-}
-export type ShopTab = "machines" | "effects" | "cat" | "prestige" | "achievements" | "extras";
-export interface GuideView {
-  line: GuideLine;
-  target: GuideTarget;
-}
-
-/** "0:42" 形式。 */
-export function clock(ms: number): string {
-  const sec = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-}
-
-export { formatCount };
-const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
-
-/** 未解放の条件。もうそろっている設計図アップグレードは書かない（足りないものだけ）。 */
-function lockText(u: Unlock | undefined, s: GameState, c: Content): string {
-  const parts: string[] = [];
-  if (u?.depth) parts.push(t("ui.lock.depth", { depth: u.depth }));
-  if (u?.machine) {
-    const def = c.machines.find((m) => m.id === u.machine!.id);
-    parts.push(
-      t("ui.lock.machine", { name: def ? t(def.nameKey) : u.machine.id, count: u.machine.count }),
-    );
-  }
-  if (u?.blueprintUpgrade && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
-    const def = c.blueprintUpgrades.find((b) => b.id === u.blueprintUpgrade);
-    parts.push(t("ui.lock.blueprint", { name: def ? t(def.nameKey) : u.blueprintUpgrade }));
-  }
-  if (u?.achievements !== undefined) parts.push(t("ui.lock.achievements", { n: u.achievements }));
-  if (u?.relocations !== undefined) parts.push(t("ui.lock.relocations", { n: u.relocations }));
-  return t("ui.locked", { cond: parts.join(t("ui.lock.join")) });
-}
-
-/**
- * 未解放の見せる順：深さの近いものから。実績の数だけで開くもの（子猫）は深さで並べられないので
- * 後ろに回す（先頭に並ぶと、近い深さで開くものが見えなくなる）。
- */
-function previewOrder(u: Unlock | undefined): number {
-  if (u?.depth === undefined && u?.achievements !== undefined) return Number.MAX_VALUE;
-  return u?.depth ?? 0;
-}
-
-/**
- * まだ「？？？」の一覧にも出さないもの（unlock.hidden：エンドコンテンツ）。深さ以外の条件
- * （設計図アップグレード・移転の回数）がそろうまで隠す。そろえば、あとは深さを待つものとして見せる。
- */
-function secret(u: Unlock | undefined, s: GameState): boolean {
-  if (!u?.hidden) return false;
-  if (u.blueprintUpgrade !== undefined && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
-    return true;
-  }
-  return u.relocations !== undefined && !(s.stats.relocations >= u.relocations);
-}
-
-function lockedPreview<T extends { id: string; unlock?: Unlock }>(
-  defs: T[],
-  s: GameState,
-  c: Content,
-): LockedRow[] {
-  return defs
-    .filter((d) => !isUnlocked(d.unlock, s) && !secret(d.unlock, s))
-    .sort((a, b) => previewOrder(a.unlock) - previewOrder(b.unlock))
-    .slice(0, LOCKED_PREVIEW)
-    .map((d) => ({ id: d.id, text: lockText(d.unlock, s, c) }));
-}
-
-function targetKey(tg: EffectTarget): string {
-  if (tg.kind === "machine") return `machine:${tg.id}`;
-  if (tg.kind === "stage") return `stage:${tg.stage}`;
-  return tg.kind;
-}
-
-function targetName(tg: EffectTarget, c: Content): string {
-  if (tg.kind === "machine") {
-    const def = c.machines.find((m) => m.id === tg.id);
-    return def ? t(def.nameKey) : tg.id;
-  }
-  if (tg.kind === "stage") return t("ui.target.stage", { stage: t(`stage.${tg.stage}`) });
-  return t(`ui.target.${tg.kind}`);
-}
-
-/** 倍率を「+25%」「×2.5」「−10%」で表す。 */
-function mulLabel(name: string, m: number): string {
-  if (m < 1) return t("ui.chip.down", { name, pct: Math.round((1 - m) * 100) });
-  if (m >= 2) return t("ui.chip.times", { name, mul: Number(m.toFixed(2)) });
-  return t("ui.chip.up", { name, pct: Math.round((m - 1) * 100) });
-}
-
-export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
-  const eff = collectEffects(s, c);
-  const out: Chip[] = [];
-  // 2つ以上のフィーバーが同時に効いていればコンボの札を先頭に
-  const combo = comboCount(s);
-  if (combo >= 2)
-    out.push({ key: "combo", label: t("ui.chip.combo", { n: combo }), tone: "fever" });
-  for (const f of s.fever.active) {
-    if (f.endsAt <= s.now) continue;
-    out.push({
-      key: `fever-${f.kind}-${f.endsAt}`,
-      label: t("ui.chip.fever", {
-        label: t(`fever.${f.kind}.chip`),
-        time: clock(f.endsAt - s.now),
-      }),
-      tone: "fever",
-    });
-  }
-  for (const sp of s.fever.specials) {
-    if (sp.endsAt <= s.now) continue;
-    out.push({
-      key: `fever-special-${sp.stage}`,
-      label: t("ui.chip.fever", { label: specialChipText(sp), time: clock(sp.endsAt - s.now) }),
-      tone: "fever",
-    });
-  }
-  // 季節（C13）と地底のワーム（C6）
-  out.push(...extraChips(s, c));
-  if (isCatHappy(s)) {
-    // 猫ボーナスの強化（catBonus）はここに含めて出す
-    const bonus = BALANCE.catBonusPct * mult(eff, { kind: "catBonus" });
-    out.push({
-      key: "cat",
-      label: t("ui.chip.cat", { pct: Math.round(bonus * 100) }),
-      tone: "amber",
-    });
-  }
-  if (powerEfficiency < 1) {
-    out.push({
-      key: "powerShort",
-      label: t("ui.chip.powerShort", { pct: Math.floor(powerEfficiency * 100) }),
-      tone: "warn",
-    });
-  }
-  const oc = overclockedLayers(s, c);
-  if (oc > 0) {
-    out.push({ key: "overclock", label: t("ui.chip.overclock", { n: oc }), tone: "teal" });
-  }
-  // 買った効果を、対象ごとに倍率をまとめて1枚ずつ（子猫の強化＝ミルクに比例する分は別の1枚）
-  const byTarget = new Map<string, { target: EffectTarget; mul: number }>();
-  let kitten: number | null = null;
-  for (const e of purchasedEffects(s, c)) {
-    if (e.target.kind === "catBonus") continue;
-    if (e.perMilk !== undefined) {
-      kitten = (kitten ?? 1) * e.mul;
-      continue;
-    }
-    const k = targetKey(e.target);
-    const cur = byTarget.get(k);
-    if (cur) cur.mul *= e.mul;
-    else byTarget.set(k, { target: e.target, mul: e.mul });
-  }
-  for (const [k, { target, mul: m }] of byTarget) {
-    if (Math.abs(m - 1) < 1e-9) continue;
-    out.push({
-      key: k,
-      label: mulLabel(targetName(target, c), m),
-      tone: target.kind === "powerUse" ? "teal" : "amber",
-    });
-  }
-  if (kitten !== null) {
-    out.push({
-      key: "kitten",
-      label: t("ui.chip.kitten", { pct: Math.round((kitten - 1) * 100) }),
-      tone: "amber",
-    });
-  }
-  if (s.blueprints.total > 0) {
-    out.push({
-      key: "bp",
-      label: t("ui.chip.blueprints", { pct: s.blueprints.total }),
-      tone: "amber",
-    });
-  }
-  if (s.achievements.length > 0) {
-    out.push({
-      key: "ach",
-      label: t("ui.chip.achievements", { pct: achievementPct(s.achievements.length) }),
-      tone: "amber",
-    });
-  }
-  if (out.length <= MAX_CHIPS) return out;
-  // 実績のチップは押すと一覧が開くので、まとめずに最後に残す
-  const ach = out.find((x) => x.key === "ach");
-  const others = out.filter((x) => x !== ach);
-  const keep = MAX_CHIPS - 1 - (ach ? 1 : 0);
-  const shown = others.slice(0, keep);
-  const rest = others.slice(keep);
-  shown.push({
-    key: "more",
-    label: t("ui.chip.more", { n: rest.length }),
-    tone: "amber",
-    title: rest.map((x) => x.label).join("\n"),
-  });
-  if (ach) shown.push(ach);
-  return shown;
-}
-
-/**
- * ゲームの今の状態から HUD に出すものをまとめる（純粋。DOM に触らない）。
- * placeLayer は機械を置く層（解放済みでなければ、いちばん深い解放済みの層）。
- * buyAmount は機械のまとめ買いの数。tab を渡すと、ショップはそのタブの行だけを作り、
- * ほかのタブの行は空にする（毎秒10回作り直すので、見ていないタブは作らない）。省けば全部。
- */
-export function buildView(
-  game: Game,
-  placeLayer?: string | null,
-  buyAmount: BuyAmount = 1,
-  tab?: ShopTab,
-): HudView {
-  const s = game.state;
-  const c = game.content;
-  const r = game.rates();
-  const live = liveFor(s, c, r);
-  const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
-  const open = unlockedLayers(s, c);
-  const place = open.some((l) => l.id === placeLayer) ? placeLayer! : (open.at(-1)?.id ?? "");
-
-  let orePerSec = 0;
-  for (const l of r.lines) orePerSec += l.ore + l.ingot;
-
-  const shows = (which: ShopTab) => tab === undefined || tab === which;
-
-  const machines: ShopRow[] = !shows("machines")
-    ? []
-    : c.machines
-        .filter((d) => isUnlocked(d.unlock, s))
-        .map((d) => machineRow(s, c, d, place, buyAmount));
-
-  const upgrades: ShopRow[] = !shows("effects")
-    ? []
-    : c.upgrades
-        .filter((u) => !s.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-        .sort((a, b) => a.cost - b.cost)
-        .map((u) => {
-          const effect = gainEffect(upgradeGain(s, c, u.id), c);
-          const wait = waitText(u.cost, s.money, r.moneyPerSec);
-          return {
-            id: u.id,
-            name: t(u.nameKey),
-            desc: t(u.descKey),
-            costText: money(u.cost),
-            affordable: s.money >= u.cost,
-            ...(effect ? { effect } : {}),
-            ...(wait ? { wait } : {}),
-          };
-        });
-
-  const catUpgrades: ShopRow[] = !shows("cat")
-    ? []
-    : c.catUpgrades
-        .filter((u) => !s.cat.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-        .sort((a, b) => a.cost - b.cost)
-        .map((u) => ({
-          id: u.id,
-          name: t(u.nameKey),
-          desc: t(u.descKey),
-          costText: t("ui.cost.catPoints", { n: formatCount(u.cost) }),
-          affordable: s.cat.points >= u.cost,
-        }));
-
-  const levels: ShopRow[] = !shows("cat")
-    ? []
-    : c.machines
-        .filter((d) => ownedCount(s, d.id) > 0)
-        .map((d) => {
-          const lv = s.machineLevels[d.id] ?? 0;
-          const cost = machineLevelCost(lv);
-          return {
-            id: d.id,
-            name: t(d.nameKey),
-            desc: t("ui.level.desc", { pct: lv }),
-            count: lv,
-            costText: t("ui.cost.catPoints", { n: formatCount(cost) }),
-            affordable: s.cat.points >= cost,
-          };
-        });
-
-  const bpUpgrades: ShopRow[] = !shows("prestige")
-    ? []
-    : c.blueprintUpgrades
-        .filter((u) => !s.blueprints.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-        .sort((a, b) => a.cost - b.cost)
-        .map((u) => ({
-          id: u.id,
-          name: t(u.nameKey),
-          desc: t(u.descKey),
-          costText: t("ui.cost.blueprints", { n: formatCount(u.cost) }),
-          affordable: s.blueprints.unspent >= u.cost,
-        }));
-
-  const fedAgo = s.now - s.cat.lastFedAt;
-  return {
-    money: s.money,
-    // ワームが吸う分・部品に回す延べ棒の分は引いて出す（どちらも無ければ r.moneyPerSec のまま）
-    moneyPerSec: netMoneyPerSec(s, c, r),
-    orePerSec,
-    powerUse: r.powerUse,
-    powerGen: r.powerGen,
-    catPoints: s.cat.points,
-    depth: s.depth,
-    nextLayer: nextLayerText(s.depth, c, r.digMetersPerSec),
-    mood: s.cat.mood,
-    catHappy: isCatHappy(s),
-    canFeed: canFeed(s),
-    feedCooldownMs: canFeed(s) ? 0 : BALANCE.catFeedCooldownMs - fedAgo,
-    catPointProgress: Math.max(0, Math.min(1, s.cat.pointProgress)),
-    feedsToNextPoint: feedsToNextPoint(s, c),
-    chips: chips(s, c, r.powerEfficiency),
-    layers: open.map((l) => {
-      const money = live.layers.get(l.id)?.money;
-      return {
-        id: l.id,
-        name: t(l.nameKey),
-        earn: money !== undefined && money > 0 ? t("ui.perSec", { rate: formatJa(money) }) : null,
-      };
-    }),
-    placeLayer: place,
-    layerSettings: shows("machines") ? layerSettingsView(s, c, place) : null,
-    processLine: shows("machines") ? processLineView(s, c, place) : null,
-    lines: r.lines.map((l) => ({
-      layer: l.layer,
-      name: layerName.get(l.layer) ?? l.layer,
-      bottleneck: l.bottleneck,
-    })),
-    machines,
-    machinesLocked: shows("machines") ? lockedPreview(c.machines, s, c) : [],
-    buyAmount,
-    rateUnit: rateUnit(),
-    upgrades,
-    upgradesLocked: shows("effects")
-      ? lockedPreview(
-          c.upgrades.filter((u) => !s.upgrades.includes(u.id)),
-          s,
-          c,
-        )
-      : [],
-    upgradesOwned: s.upgrades.length,
-    catUpgrades,
-    catUpgradesOwned: s.cat.upgrades.length,
-    levels,
-    blueprints: {
-      pending: pendingBlueprints(s),
-      unspent: s.blueprints.unspent,
-      total: s.blueprints.total,
-    },
-    bpUpgrades,
-    bpUpgradesLocked: shows("prestige")
-      ? lockedPreview(
-          c.blueprintUpgrades.filter((u) => !s.blueprints.upgrades.includes(u.id)),
-          s,
-          c,
-        )
-      : [],
-    feverSpot: s.fever.spot ? { layer: s.fever.spot.layer, v: s.fever.spot.v } : null,
-    guide: guideView(s),
-    guideHidden: s.guide.hidden && !guideFinished(s),
-    achievements: shows("achievements") ? achievementList(s, c) : NO_ACHIEVEMENTS,
-    records: shows("achievements") ? recordList(s) : NO_RECORDS,
-    extrasTab: extrasUnlocked(s),
-    extras: shows("extras") ? extrasView(s, c, r) : null,
-  };
-}
-
-/** 「実績」タブを開いていないときの空の一覧。 */
-const NO_ACHIEVEMENTS: AchievementList = { header: "", done: 0, total: 0, rows: [] };
-/** 「実績」タブを開いていないときの空の記録。 */
-const NO_RECORDS: RecordList = { title: "", rows: [] };
-
-function guideView(s: GameState): GuideView | null {
-  const line = guideLine(s);
-  return line ? { line, target: guideTarget(s) } : null;
-}
-
-/** 案内の一行の文言。label は「次にやること 2/8」（締めの一行には無い）。 */
-export function guideText(
-  line: GuideLine,
-  mobile: boolean,
-  c: Content,
-): { label: string | null; text: string } {
-  if (line.kind === "closing") return { label: null, text: t("ui.guide.closing") };
-  return {
-    label: t("ui.guide.label", { n: line.index + 1, total: line.total }),
-    text: t(`ui.guide.step.${line.id}`, {
-      verb: t(mobile ? "ui.guide.verb.tap" : "ui.guide.verb.click"),
-      shop: t(mobile ? "ui.guide.shop.sheet" : "ui.guide.shop.side"),
-      depth: secondLayerDepth(c),
-    }),
-  };
-}
-
-/** 掘削面の画面上の四角（マップの canvas 座標。HUD と同じ）。 */
-export function faceOnScreen(s: GameState, c: Content, cam: CameraInfo): Rect {
-  const f = layoutWorld(s, c).digFace;
-  return {
-    x: (f.x - cam.x) * cam.zoom + cam.viewW / 2,
-    y: (f.y - cam.y) * cam.zoom + cam.viewH / 2,
-    w: f.w * cam.zoom,
-    h: f.h * cam.zoom,
-  };
-}
-
-/** 2 つの四角が重なるか（辺が触れるだけなら重ならない）。 */
-export function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-}
-
-/** 「いまのボトルネック：表土の運搬」の {stage} 部分。出荷は全層共通なので層名を付けない。 */
-export function bottleneckText(line: LineView | undefined): string | null {
-  if (!line?.bottleneck) return null;
-  const stage = t(`stage.${line.bottleneck}`);
-  return t("ui.bottleneck", {
-    stage: line.bottleneck === "ship" ? stage : t("ui.bottleneck.at", { layer: line.name, stage }),
-  });
-}
 
 export interface Toast {
   id: number;
@@ -593,13 +52,6 @@ export interface Toast {
   /** 実績のお知らせは、出ているあいだに来た分を 1 つにまとめる。 */
   kind?: "achievement";
   names?: string[];
-}
-export interface CameraInfo {
-  x: number;
-  y: number;
-  zoom: number;
-  viewW: number;
-  viewH: number;
 }
 export type ImportOutcome = { ok: true } | { ok: false; message: string };
 /** HUD が使う保存の操作。 */
@@ -622,6 +74,8 @@ export interface HudModel {
   /** 保存の操作をしてよいか（別のタブで開かれていたら false。書き出しはいつでもできる）。 */
   readonly canSave: boolean;
   readonly welcome: OfflineReport | null;
+  /** 工場都市をはじめて完成させたときの「完成！」（そのときのプレイ時間）。閉じれば null。 */
+  readonly cityClear: number | null;
   readonly toasts: Toast[];
   readonly camera: CameraInfo | null;
   /** マップでカーソルを合わせた（タップした）機械。説明のカードを出す。 */
@@ -640,6 +94,9 @@ export interface HudModel {
   /** 地図の「数値」を出しているか（この端末に覚えておく。はじめは出す）。 */
   readonly showNumbers: boolean;
   setShowNumbers(show: boolean): void;
+  /** 機械タブの「層の設定」を開いているか（この端末に覚えておく。はじめは閉じる）。 */
+  readonly layerSettingsOpen: boolean;
+  setLayerSettingsOpen(open: boolean): void;
   /** ショップで開いているタブ。 */
   shopTab: ShopTab;
   /** スマホのシートが開いているか（PC では常に開いて見える）。 */
@@ -651,6 +108,7 @@ export interface HudModel {
   /** ゲームを操作して、すぐに表示を更新する。 */
   act<T>(f: (g: Game) => T): T;
   dismissWelcome(): void;
+  dismissCityClear(): void;
   /** 上中央に数秒だけお知らせを出す。 */
   toast(text: string): void;
   exportText(): string;
@@ -694,12 +152,14 @@ class Hud implements HudModel {
   shopOpen: boolean = $state(false);
   saveStatus: SaveStatus | null = $state.raw(null);
   welcome: OfflineReport | null = $state.raw(null);
+  cityClear: number | null = $state(null);
   toasts: Toast[] = $state.raw([]);
   camera: CameraInfo | null = $state.raw(null);
   machineHover: MachineHover | null = $state.raw(null);
   now: number = $state(0);
   mobile: boolean = $state(false);
   showNumbers: boolean = $state(loadMapNumbers());
+  layerSettingsOpen: boolean = $state(loadLayerSettingsOpen());
   readonly canSave: boolean = $derived(this.saveStatus?.kind !== "otherTab");
   balanceNotice: boolean = $state(false);
   resetConfirm: boolean = $state(false);
@@ -738,11 +198,18 @@ class Hud implements HudModel {
         if (a) this.achievementToast(t(a.nameKey));
       }),
       game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
-      game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(Number(n)) }))),
-      game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n: Number(n) }))),
+      game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(n) }))),
+      game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n }))),
       game.on("seasonOre", (id) =>
-        this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${String(id)}`) })),
+        this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${id}`) })),
       ),
+      // 工場都市（Ruling AW）：段階の完成はお知らせ、全部の完成は一度だけの「完成！」
+      game.on("cityStage", (i) =>
+        this.toast(t("ui.city.built", { name: t(`city.${i + 1}.name`) })),
+      ),
+      game.on("cityClear", (playMs) => {
+        this.cityClear = playMs;
+      }),
       map.onCameraChange((cam, v) => {
         this.camera = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: v.w, viewH: v.h };
       }),
@@ -759,6 +226,18 @@ class Hud implements HudModel {
       sync();
       mq.addEventListener("change", sync);
       this.offs.push(() => mq.removeEventListener("change", sync));
+    }
+    // キーボード：Space で掘る、+ / − で拡大・縮小（ボタンや入力欄・ダイアログのキーは横取りしない）
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      const onKey = (e: KeyboardEvent) => {
+        const a = keyAction(e, focusOf(document.activeElement));
+        if (!a) return;
+        e.preventDefault();
+        if (a === "dig") this.act((g) => g.click());
+        else map.zoomBy(a === "zoomIn" ? KEY_ZOOM_STEP : 1 / KEY_ZOOM_STEP);
+      };
+      document.addEventListener("keydown", onKey);
+      this.offs.push(() => document.removeEventListener("keydown", onKey));
     }
     // タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）。作り直しの例外は記録して、
     // 次の回でまた試す（HUD の不具合でゲームのループは止まらない：ループとは別のタイマー）
@@ -816,6 +295,12 @@ class Hud implements HudModel {
     this.map.setNumbers(show);
   }
 
+  setLayerSettingsOpen(open: boolean): void {
+    if (open === this.layerSettingsOpen) return;
+    this.layerSettingsOpen = open;
+    saveLayerSettingsOpen(open);
+  }
+
   openShopTab(tab: ShopTab): void {
     this.shopTab = tab;
     this.shopOpen = true;
@@ -842,6 +327,10 @@ class Hud implements HudModel {
 
   dismissWelcome(): void {
     this.welcome = null;
+  }
+
+  dismissCityClear(): void {
+    this.cityClear = null;
   }
 
   toast(text: string): void {

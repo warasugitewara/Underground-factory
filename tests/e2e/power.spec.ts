@@ -56,6 +56,17 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   await bootWith(page, factory);
   const block = page.locator('[data-layer-settings="bedrock"]');
   await expect(block).toBeVisible();
+  // はじめは閉じて一行の要約だけ（機械の行を上に出す）。開くとこの端末に覚える
+  await expect(block).not.toHaveAttribute("open");
+  await expect(block.locator("summary")).toHaveText(
+    "岩盤の設定オーバークロック 切・モジュールの枠なし",
+  );
+  await expect(block.getByRole("button", { name: "オーバークロック" })).toBeHidden();
+  await block.locator("summary").click();
+  await expect(block).toHaveAttribute("open");
+  await expect
+    .poll(() => page.evaluate(() => localStorage.getItem("ugf.ui.layerSettingsOpen")))
+    .toBe("open");
   await expect(block).toContainText("電動の機械が速さ×1.25・電力×5");
   const income = page.locator(".hud-resources .money .sub");
   await expect(income).toHaveText(/^\+[\d.,]+\/秒$/);
@@ -108,6 +119,7 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   await expect
     .poll(() => page.evaluate(() => window.__ugf!.game.state.achievements))
     .toEqual(expect.arrayContaining(["overclock-1", "module-1"]));
+  await expect(block.locator("summary")).toContainText("オーバークロック 入・モジュール 1/1");
 });
 
 test("before 50 m there is no settings block", async ({ page }) => {

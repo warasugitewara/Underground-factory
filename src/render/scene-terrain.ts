@@ -227,6 +227,11 @@ export class Terrain {
     this.life.setWorkshop(level, crafting);
   }
 
+  /** 工場都市の完成した段階の数（Ruling AW）。地上に建物を出す。見せている数を返す。 */
+  setCity(built: number): number {
+    return this.life.setCity(built);
+  }
+
   /** 掘った（クリック）：つるはしを岩に当てる。 */
   strike(): void {
     this.strikeAt = this.lastTime;

@@ -120,6 +120,22 @@ export interface GameState {
   seasons: SeasonState;
   /** 部品と自動クラフト（I6）。あとで足した欄。移転で消える。core/craft.ts。 */
   craft: CraftState;
+  /**
+   * 工場都市（Ruling AW）。あとで足した欄（古いセーブには無い。読み込みで既定値にする）。
+   * 移転しても残る（どの版の移転も、この欄には触らない：Ruling AW のセーブの決め事）。core/city.ts。
+   */
+  city: CityState;
+}
+/** 工場都市の進み具合。 */
+export interface CityState {
+  /** 完成した段階の数（0..段階の数）。 */
+  built: number;
+  /** いま建てている段階に注ぎ込んだお金（完成すると 0 に戻る）。 */
+  poured: number;
+  /** はじめて全部の段階を完成させたときの、全体のプレイ時間（stats.playMs）。まだなら null。 */
+  clearedAtPlayMs: number | null;
+  /** 完成までのプレイ時間のいちばん短い記録（まだなら null）。 */
+  bestClearMs: number | null;
 }
 /**
  * 地底のワーム。layer・u・v は付いている場所（鉱脈と同じ、層の中の 0..1）。eaten はお腹にためたお金、

@@ -105,6 +105,9 @@ export const GRID_TOP = 72;
 
 /** 地上の地面の高さ（建物と地上の機械の足もと）。 */
 export const GROUND_Y = SURFACE_H - 12;
+/** 工場都市の建物の並びの左端と間隔（CITY_SPOTS）。 */
+const CITY_X0 = 168;
+const CITY_STEP = 84;
 /** 地上の固定の建物（32x32 を 2 倍＝64px）。 */
 const spot = (x: number): Rect => ({ x, y: GROUND_Y - 64, w: 64, h: 64 });
 export const SURFACE_SPOTS = {
@@ -117,6 +120,17 @@ export const SURFACE_SPOTS = {
  * 猫小屋のあいだ。右の少しは猫小屋の後ろに隠れる。
  */
 export const SURFACE_WORKSHOP: Rect = { ...spot(CAT_HOUSE.x - 24), w: 48 };
+/**
+ * 工場都市（Ruling AW）の5つの建物の場所（飾りだけ）。本社の列の後ろに、縦穴のやぐらの旗より右から
+ * 左→右へ並べる。どれも工房（猫小屋の左どなり）と猫小屋より左で、縦穴にはかからない。
+ * 絵は幅 40 を 2 倍（80px）、高さは建物ごと（下は地面にそろえる）。下のほうは本社の列に隠れる。
+ */
+export const CITY_SPOTS: readonly Rect[] = [0, 1, 2, 3, 4].map((i) => ({
+  x: CITY_X0 + i * CITY_STEP,
+  y: 0,
+  w: 80,
+  h: GROUND_Y,
+}));
 
 interface Grid {
   x: number;
@@ -304,7 +318,17 @@ export function machinePlacement(s: GameState, c: Content): MachinePlacement {
   return placement;
 }
 
-export function layoutWorld(s: GameState, c: Content): WorldLayout {
+/** 深さだけで決まる世界の枠（機械の並べ方を読まない。HUD が毎秒10回読んでも軽い）。 */
+export interface WorldFrame {
+  height: number;
+  frontierY: number;
+  /** いちばん下の層の高さ（最前線に合わせて伸びる）。 */
+  lastH: number;
+  digFace: Rect;
+  digChamber: Rect;
+}
+
+export function worldFrame(s: GameState, c: Content): WorldFrame {
   const frontierY = depthToY(s.depth, c);
   const lastTop = SURFACE_H + (c.layers.length - 1) * LAYER_H;
   const lastH = Math.max(LAYER_H, frontierY - lastTop + LAYER_H);
@@ -312,6 +336,11 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
   const faceBottom = Math.max(frontierY, FACE_MIN_BOTTOM);
   const digFace: Rect = { x: SHAFT_X - FACE_W / 2, y: faceBottom - FACE_H, w: FACE_W, h: FACE_H };
   const digChamber: Rect = { x: digFace.x, y: digFace.y - CHAMBER_H, w: FACE_W, h: CHAMBER_H };
+  return { height, frontierY, lastH, digFace, digChamber };
+}
+
+export function layoutWorld(s: GameState, c: Content): WorldLayout {
+  const { height, frontierY, lastH, digFace, digChamber } = worldFrame(s, c);
 
   // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
   const placement = machinePlacement(s, c);

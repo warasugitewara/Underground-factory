@@ -43,5 +43,13 @@ export function isUnlocked(u: Unlock | undefined, s: GameState): boolean {
   }
   if (u.achievements !== undefined && s.achievements.length < u.achievements) return false;
   if (u.relocations !== undefined && !(s.stats.relocations >= u.relocations)) return false;
+  if (u.stageUnits && stageUnits(s, u.stageUnits.types) < u.stageUnits.count) return false;
   return true;
+}
+
+/** 種類 types の機械の台数分の合計（機械の索引から）。 */
+export function stageUnits(s: GameState, types: readonly string[]): number {
+  let n = 0;
+  for (const id of types) n += countOf(s, id);
+  return n;
 }

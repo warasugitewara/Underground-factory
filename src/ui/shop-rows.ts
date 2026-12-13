@@ -365,6 +365,8 @@ export interface LayerSettingsView {
   layer: string;
   /** 「岩盤の設定」（まとまりの読み上げ）。 */
   label: string;
+  /** 閉じているときの一行「オーバークロック 切・モジュール 1/2」。 */
+  summary: string;
   overclock: {
     on: boolean;
     /** 入れる（切る）と何が増えるか（減るか）。 */
@@ -431,9 +433,17 @@ export function layerSettingsView(
       ...(wait ? { wait } : {}),
     };
   }
+  const used = cur.modules.slice(0, cur.slots).filter(Boolean).length;
+  const summary = [
+    t(cur.overclock ? "ui.layer.summary.ocOn" : "ui.layer.summary.ocOff"),
+    cur.slots > 0
+      ? t("ui.layer.summary.mods", { used, slots: Math.min(cur.slots, MAX_SLOTS) })
+      : t("ui.layer.summary.noSlot"),
+  ].join(t("ui.layer.summary.join"));
   return {
     layer,
     label: t("ui.layer.aria", { layer: name }),
+    summary,
     overclock: { on: cur.overclock, ...(ocEffect ? { effect: ocEffect } : {}) },
     slots,
     modules: MODULE_KINDS.map((kind) => ({

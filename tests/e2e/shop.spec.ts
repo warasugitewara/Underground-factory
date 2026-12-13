@@ -401,6 +401,34 @@ test.describe("on a phone", () => {
     }
     await expect(page.locator("#hud-shop-body")).toContainText("ワームの巣穴");
   });
+
+  test("in the second run the seven tabs (with 都市) fit the phone and each one can be tapped", async ({
+    page,
+  }) => {
+    await bootWith(page, (s) => {
+      quiet(s);
+      s.depth = 60;
+      s.stats.relocations = 1;
+    });
+    const names = ["機械", "効果", "猫", "転生", "都市", "実績", "地底"];
+    await expect(page.getByRole("tab")).toHaveCount(names.length);
+    expect(await page.getByRole("tab").allInnerTexts()).toEqual(names);
+    for (const name of names) {
+      const tab = page.getByRole("tab", { name });
+      const b = (await tab.boundingBox())!;
+      expect(b.x, name).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390);
+      expect(b.height, name).toBeGreaterThanOrEqual(44);
+      await tab.tap();
+      await expect(tab, name).toHaveAttribute("aria-selected", "true");
+    }
+    await page.getByRole("tab", { name: "都市" }).tap();
+    for (const id of ["10", "50", "all"]) {
+      const b = (await page.locator(`[data-city-pour="${id}"]`).boundingBox())!;
+      expect(b.x + b.width, id).toBeLessThanOrEqual(390);
+      expect(b.height, id).toBeGreaterThanOrEqual(44);
+    }
+  });
 });
 
 test("a digger row shows its dig rate per second and the time saved to the next layer", async ({

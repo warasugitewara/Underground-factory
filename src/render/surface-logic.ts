@@ -8,6 +8,12 @@ export function workshopStage(level: number): 0 | 1 | 2 | 3 {
   return 3;
 }
 
+/** 工場都市の完成した段階の数 → 地上に描く建物の数（0..5。おかしい値は 0、多すぎれば 5）。 */
+export function cityBuildings(built: number): number {
+  if (!(built > 0)) return 0;
+  return Math.min(5, Math.floor(built));
+}
+
 /** 工房の絵（24x32）の煙突の先（絵の中の位置）。段階 1..3。 */
 export const WORKSHOP_CHIMNEY: Readonly<Record<1 | 2 | 3, { x: number; y: number }>> = {
   1: { x: 16.5, y: 7 },

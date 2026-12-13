@@ -86,6 +86,32 @@ test("clicking the dig face earns money", async ({ page }) => {
   expect(await page.evaluate(() => window.__ugf!.game.state.stats.clicks)).toBe(5);
 });
 
+test("Space digs and + / − zoom from the keyboard; the shop tabs move with the arrow keys", async ({
+  page,
+}) => {
+  await boot(page);
+  const clicks = () => page.evaluate(() => window.__ugf!.game.state.stats.clicks);
+  const before = await clicks();
+  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Space");
+  await expect.poll(clicks).toBe(before + 1);
+  const zoom = () => page.evaluate(() => window.__ugf!.map.camera().zoom);
+  const z0 = await zoom();
+  await page.keyboard.press("+");
+  await expect.poll(zoom).toBeGreaterThan(z0);
+  await page.keyboard.press("-");
+  await expect.poll(zoom).toBeCloseTo(z0);
+  // タブ：←→ で隣のタブが開き、フォーカスも移る
+  await page.getByRole("tab", { name: "機械" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "効果" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "効果" })).toHaveAttribute("aria-selected", "true");
+  // ボタンにフォーカスがあるときの Space はそのボタンのもの（掘らない）
+  await page.keyboard.press("Space");
+  expect(await clicks()).toBe(before + 1);
+});
+
 test("buying a machine shows it on the map and in the shop count", async ({ page }) => {
   await boot(page);
   const buy = page.getByRole("button", { name: /^採掘ドリルを.*で買う$/ });

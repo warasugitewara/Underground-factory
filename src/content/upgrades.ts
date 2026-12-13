@@ -1,4 +1,54 @@
-import type { UpgradeDef } from "./types";
+import { machines } from "./machines";
+import type { Stage, UpgradeDef } from "./types";
+
+/** 熟練の強化を出す工程（Ruling AX）。 */
+export const MASTERY_STAGES = [
+  "mine",
+  "transport",
+  "smelt",
+  "ship",
+] as const satisfies readonly Stage[];
+/** 熟練 I..V の、その工程の機械の台数分（機械の索引から）と値段。 */
+const MASTERY_UNITS = [50, 100, 200, 400, 800] as const;
+const MASTERY_COSTS = [1e9, 1e11, 1e13, 1e15, 1e17] as const;
+/** 工場の改革 I..V（global-4..8）の値段。 */
+const REFORM_COSTS = [1e11, 1e13, 1e15, 1e17, 1e19] as const;
+
+/**
+ * Cookie Clicker 型の高価な倍率の強化（Ruling AX）。どれも2周目から（移転1回）で、それまでは
+ * 「？？？」の一覧にも出さない（hidden）。はじめの72時間のバランスには入らない。
+ * - 熟練 I..V（<工程>-master-1..5）：その工程の機械 ×1.5。その工程の機械が 50/100/200/400/800 台で開く。
+ * - 工場の改革 I..V（global-4..8）：全体 ×1.1。深さ 1200 m で開く。
+ */
+function expensiveUpgrades(): UpgradeDef[] {
+  const out: UpgradeDef[] = [];
+  for (const stage of MASTERY_STAGES) {
+    const types = machines.filter((m) => m.stage === stage).map((m) => m.id);
+    MASTERY_UNITS.forEach((count, i) => {
+      const id = `${stage}-master-${i + 1}`;
+      out.push({
+        id,
+        nameKey: `upgrade.${id}.name`,
+        descKey: `upgrade.${id}.desc`,
+        cost: MASTERY_COSTS[i]!,
+        unlock: { relocations: 1, stageUnits: { stage, types, count }, hidden: true },
+        effects: [{ target: { kind: "stage", stage }, mul: 1.5 }],
+      });
+    });
+  }
+  REFORM_COSTS.forEach((cost, i) => {
+    const id = `global-${i + 4}`;
+    out.push({
+      id,
+      nameKey: `upgrade.${id}.name`,
+      descKey: `upgrade.${id}.desc`,
+      cost,
+      unlock: { relocations: 1, depth: 1200, hidden: true },
+      effects: [{ target: { kind: "global" }, mul: 1.1 }],
+    });
+  });
+  return out;
+}
 
 export const upgrades: UpgradeDef[] = [
   {
@@ -353,4 +403,5 @@ export const upgrades: UpgradeDef[] = [
     unlock: { depth: 1200, blueprintUpgrade: "bp-alloy-lab" },
     effects: [{ target: { kind: "global" }, mul: 1.5 }],
   },
+  ...expensiveUpgrades(),
 ];
