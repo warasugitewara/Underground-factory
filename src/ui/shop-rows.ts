@@ -119,7 +119,16 @@ export function formatGain(n: number): string {
 export function digText(metersPerSec: number): string {
   if (metersPerSec >= 1) return t("ui.gain.dig.sec", { n: formatJa(metersPerSec) });
   if (metersPerSec >= 0.01) return t("ui.gain.dig.cmSec", { n: formatJa(metersPerSec * 100) });
-  return t("ui.gain.dig.mmSec", { n: formatGain(metersPerSec * 1000) });
+  return t("ui.gain.dig.mmSec", { n: threeDigits(metersPerSec * 1000) });
+}
+
+/** 上から3桁（切り捨て・末尾の 0 も残す）：5.60、0.210、0.0138、0.000123。1 以上は formatJa。 */
+function threeDigits(n: number): string {
+  if (n >= 1) return formatJa(n);
+  if (!(n > 0)) return "0";
+  const digits = Math.min(12, 2 - Math.floor(Math.log10(n)));
+  const p = 10 ** digits;
+  return (Math.floor(n * p + 1e-9) / p).toFixed(digits);
 }
 
 /**

@@ -158,7 +158,7 @@ describe("machineRow: what buying adds", () => {
     s.cat.mood = 0;
     const row = machineRow(s, c, def("digger"), "topsoil", 1);
     expect(row.effect).toEqual({ text: "深さ +5.00mm/秒", tone: "info" });
-    expect(row.saved?.text).toMatch(/まで あと\d+(秒|分|時間)$/); // 速さ 0 から
+    expect(row.saved?.text).toBe(`${t(CONTENT.layers[1]!.nameKey)}まで あと3時間`); // 速さ 0 から
     const ten = machineRow(s, c, def("digger"), "topsoil", 10);
     expect(ten.effect?.text).toBe("深さ +5.00cm/秒");
     const has = game(0, 0);
@@ -295,8 +295,10 @@ describe("digText: per-second only, unit by size, floored to 3 digits", () => {
     [0.005, "深さ +5.00mm/秒"],
     [0.0138, "深さ +1.38cm/秒"],
     [0.00138, "深さ +1.38mm/秒"],
-    [3e-4, "深さ +0.30mm/秒"],
-    [8.83e-5, "深さ +0.08mm/秒"],
+    [3e-4, "深さ +0.300mm/秒"],
+    [8.83e-5, "深さ +0.0883mm/秒"],
+    [1.38e-5, "深さ +0.0138mm/秒"],
+    [1.23e-7, "深さ +0.000123mm/秒"],
     [1e-6, "深さ +0.00100mm/秒"],
   ])("%d m/秒 → %s", (mps, text) => {
     expect(digText(mps)).toBe(text);

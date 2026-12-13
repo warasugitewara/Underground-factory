@@ -360,6 +360,7 @@ test.describe("on a phone", () => {
 test("a digger row shows its dig rate per second and the time saved to the next layer", async ({
   page,
 }) => {
+  // 掘削機を1台持たせる：速さ 0 だと「→」は出ない（あと◯だけ）。
   await bootWith(page, (s) => {
     quiet(s);
     s.money = 1_000_000;
