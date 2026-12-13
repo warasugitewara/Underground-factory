@@ -2,6 +2,7 @@ import type { Content } from "../content";
 import * as actions from "./actions";
 import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
+import { pourCity, type PourResult } from "./city";
 import * as craft from "./craft";
 import { claimFever } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
@@ -33,6 +34,10 @@ export interface GameEvents {
   catPoints: number;
   wormSpawn: undefined;
   seasonOre: string;
+  /** 完成した工場都市の段階（0 から）。 */
+  cityStage: number;
+  /** 工場都市をはじめて全部完成させた（クリア）。そのときの全体のプレイ時間。 */
+  cityClear: number;
 }
 export type GameEvent = keyof GameEvents;
 type Listener = (payload?: unknown) => void;
@@ -250,6 +255,17 @@ export class Game {
   /** 部品の強化を買う。 */
   buyPartUpgrade(id: string): boolean {
     return this.mutate(craft.buyPartUpgrade(this.state, this.content, id));
+  }
+
+  /** 工場都市のいまの段階に、お金を amount だけ注ぎ込む（Ruling AW）。 */
+  pourCity(amount: number): PourResult | null {
+    const r = pourCity(this.state, this.content, amount);
+    if (r) {
+      if (r.completed !== null) this.emit("cityStage", r.completed);
+      if (r.cleared) this.emit("cityClear", this.state.stats.playMs);
+    }
+    this.mutate(r !== null);
+    return r;
   }
 
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */

@@ -43,6 +43,11 @@ export interface Unlock {
   /** 移転した回数がこれ以上。 */
   relocations?: number;
   /**
+   * 工程 stage の機械（types に並べた種類）の台数分の合計がこれ以上（熟練の強化：Ruling AX）。
+   * 台数は機械の索引から読む（改良型は10台、上位型は100台）。
+   */
+  stageUnits?: { stage: Stage; types: readonly string[]; count: number };
+  /**
    * 開くまでは未解放の一覧（「？？？」）にも出さない（エンドコンテンツ：はじめて遊ぶ人には見せない）。
    */
   hidden?: true;
@@ -159,6 +164,14 @@ export interface PartUpgradeDef {
   unlock: Unlock;
   effects: Effect[];
 }
+/**
+ * 工場都市の段階（Ruling AW）。お金を cost まで注ぎ込むと完成し、effects がずっと効く（移転しても残る）。
+ * 文言は city.<n>.name・city.<n>.desc（n は 1 から）。
+ */
+export interface CityStageDef {
+  cost: number;
+  effects: Effect[];
+}
 export interface Content {
   layers: LayerDef[];
   machines: MachineDef[];
@@ -169,4 +182,6 @@ export interface Content {
   seasons: SeasonDef[];
   parts: PartDef[];
   partUpgrades: PartUpgradeDef[];
+  /** 工場都市の段階（順に建てる）。 */
+  city: CityStageDef[];
 }

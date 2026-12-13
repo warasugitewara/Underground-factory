@@ -388,6 +388,9 @@
 }
 .hud-tabs button {
   flex: 1;
+  /* 2周目はタブが7つ（都市）。スマホの幅に収まるよう、字の幅より狭くなってもよい */
+  min-width: 0;
+  padding-inline: 2px;
   height: 44px;
   background: transparent;
   border: 0;

@@ -105,6 +105,9 @@ export const GRID_TOP = 72;
 
 /** 地上の地面の高さ（建物と地上の機械の足もと）。 */
 export const GROUND_Y = SURFACE_H - 12;
+/** 工場都市の建物の並びの左端と間隔（CITY_SPOTS）。 */
+const CITY_X0 = 168;
+const CITY_STEP = 84;
 /** 地上の固定の建物（32x32 を 2 倍＝64px）。 */
 const spot = (x: number): Rect => ({ x, y: GROUND_Y - 64, w: 64, h: 64 });
 export const SURFACE_SPOTS = {
@@ -117,6 +120,17 @@ export const SURFACE_SPOTS = {
  * 猫小屋のあいだ。右の少しは猫小屋の後ろに隠れる。
  */
 export const SURFACE_WORKSHOP: Rect = { ...spot(CAT_HOUSE.x - 24), w: 48 };
+/**
+ * 工場都市（Ruling AW）の5つの建物の場所（飾りだけ）。本社の列の後ろに、縦穴のやぐらの旗より右から
+ * 左→右へ並べる。どれも工房（猫小屋の左どなり）と猫小屋より左で、縦穴にはかからない。
+ * 絵は幅 40 を 2 倍（80px）、高さは建物ごと（下は地面にそろえる）。下のほうは本社の列に隠れる。
+ */
+export const CITY_SPOTS: readonly Rect[] = [0, 1, 2, 3, 4].map((i) => ({
+  x: CITY_X0 + i * CITY_STEP,
+  y: 0,
+  w: 80,
+  h: GROUND_Y,
+}));
 
 interface Grid {
   x: number;

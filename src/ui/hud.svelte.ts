@@ -74,6 +74,8 @@ export interface HudModel {
   /** 保存の操作をしてよいか（別のタブで開かれていたら false。書き出しはいつでもできる）。 */
   readonly canSave: boolean;
   readonly welcome: OfflineReport | null;
+  /** 工場都市をはじめて完成させたときの「完成！」（そのときのプレイ時間）。閉じれば null。 */
+  readonly cityClear: number | null;
   readonly toasts: Toast[];
   readonly camera: CameraInfo | null;
   /** マップでカーソルを合わせた（タップした）機械。説明のカードを出す。 */
@@ -106,6 +108,7 @@ export interface HudModel {
   /** ゲームを操作して、すぐに表示を更新する。 */
   act<T>(f: (g: Game) => T): T;
   dismissWelcome(): void;
+  dismissCityClear(): void;
   /** 上中央に数秒だけお知らせを出す。 */
   toast(text: string): void;
   exportText(): string;
@@ -149,6 +152,7 @@ class Hud implements HudModel {
   shopOpen: boolean = $state(false);
   saveStatus: SaveStatus | null = $state.raw(null);
   welcome: OfflineReport | null = $state.raw(null);
+  cityClear: number | null = $state(null);
   toasts: Toast[] = $state.raw([]);
   camera: CameraInfo | null = $state.raw(null);
   machineHover: MachineHover | null = $state.raw(null);
@@ -199,6 +203,13 @@ class Hud implements HudModel {
       game.on("seasonOre", (id) =>
         this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${id}`) })),
       ),
+      // 工場都市（Ruling AW）：段階の完成はお知らせ、全部の完成は一度だけの「完成！」
+      game.on("cityStage", (i) =>
+        this.toast(t("ui.city.built", { name: t(`city.${i + 1}.name`) })),
+      ),
+      game.on("cityClear", (playMs) => {
+        this.cityClear = playMs;
+      }),
       map.onCameraChange((cam, v) => {
         this.camera = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: v.w, viewH: v.h };
       }),
@@ -316,6 +327,10 @@ class Hud implements HudModel {
 
   dismissWelcome(): void {
     this.welcome = null;
+  }
+
+  dismissCityClear(): void {
+    this.cityClear = null;
   }
 
   toast(text: string): void {

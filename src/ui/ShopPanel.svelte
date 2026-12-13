@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../content";
+  import CityPanel from "./CityPanel.svelte";
   import ExtrasPanel from "./ExtrasPanel.svelte";
   import SaveStatus from "./SaveStatus.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
@@ -10,6 +11,7 @@
     bottleneckText,
     focusDialog,
     formatCount,
+    shopTabs,
     type HudModel,
     type LockedRow,
     type ShopRow,
@@ -18,9 +20,8 @@
 
   let { hud }: { hud: HudModel } = $props();
 
-  const BASE_TABS: ShopTab[] = ["machines", "effects", "cat", "prestige", "achievements"];
-  /** 「地底」タブ（ワーム・工房・季節の鉱石）は、使えるようになってから出す。 */
-  const TABS = $derived<ShopTab[]>(hud.view.extrasTab ? [...BASE_TABS, "extras"] : BASE_TABS);
+  /** 「都市」（2周目から）と「地底」（ワーム・工房・季節の鉱石）は、使えるようになってから出す。 */
+  const TABS = $derived<ShopTab[]>(shopTabs(hud.view.cityTab, hud.view.extrasTab));
 
   /** タブとスマホのシートの開閉は HUD が持つ（実績のチップからも開くため）。 */
   const tab = $derived(hud.shopTab);
@@ -316,6 +317,10 @@
     {:else if tab === "extras"}
       {#if v.extras}
         <ExtrasPanel {hud} x={v.extras} />
+      {/if}
+    {:else if tab === "city"}
+      {#if v.city}
+        <CityPanel {hud} city={v.city} />
       {/if}
     {:else if tab === "achievements"}
       <section class="hud-records" aria-labelledby="hud-records-title">

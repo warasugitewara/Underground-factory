@@ -64,13 +64,17 @@ describe("ore processing is invisible before its blueprint upgrade", () => {
     const ach = buildView(game(s), null, 1, "achievements").achievements;
     expect(ids(ach.rows)).not.toContain("process-1");
     expect(ids(ach.rows)).not.toContain("process-5");
-    const firstRun = CONTENT.achievements.filter((a) => !a.id.startsWith("process-")).length;
+    // 工場都市の実績（Ruling AW）も2周目まで出さない
+    const firstRun = CONTENT.achievements.filter(
+      (a) => !a.id.startsWith("process-") && !a.id.startsWith("city-"),
+    ).length;
     expect(ach.total).toBe(firstRun);
     expect(ach.header).toContain(`/${firstRun}・`);
     expect(JSON.stringify(ach)).not.toMatch(/処理はじめ|純度100%|鉱石処理/);
   });
   it("the processing achievements are listed once the lab is owned, or once earned", () => {
-    const all = CONTENT.achievements.length;
+    // 工場都市の実績（Ruling AW）は2周目まで出さない（このセーブは1周目）
+    const all = CONTENT.achievements.filter((a) => !a.id.startsWith("city-")).length;
     const lab = state((x) => (x.blueprints.upgrades = ["bp-ore-lab"]));
     const v = buildView(game(lab), null, 1, "achievements").achievements;
     expect(v.total).toBe(all);

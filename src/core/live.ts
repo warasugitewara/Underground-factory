@@ -26,6 +26,7 @@ export type MulPartKey =
   | "achievement"
   | "blueprint"
   | "season"
+  | "city"
   | "fever";
 export const MUL_PARTS: readonly MulPartKey[] = [
   "upgrade",
@@ -36,6 +37,7 @@ export const MUL_PARTS: readonly MulPartKey[] = [
   "achievement",
   "blueprint",
   "season",
+  "city",
   "fever",
 ];
 export interface MulPart {
@@ -81,6 +83,7 @@ export function breakdownOf(
     achievement: 1,
     blueprint: 1,
     season: 1,
+    city: 1,
     fever: 1,
   };
   let speed = 1;

@@ -415,6 +415,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   let live: LiveView | null = null;
   // 通しテスト用：地図の数字を出しているか・いちばん上の層の採掘の行（canvas の中は DOM から見えない）
   let numbersAttr: string | null | undefined;
+  let cityAttr = -1;
   const updateNumbersAttr = () => {
     const text = terrain.firstMineText();
     if (text === numbersAttr) return;
@@ -447,6 +448,12 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     const vr = viewRect(cam, view, 32);
     terrain.still = reducedMotion?.matches ?? false;
     terrain.setWorkshop(s.craft.level, s.craft.make.length > 0);
+    const city = terrain.setCity(s.city.built);
+    if (city !== cityAttr) {
+      cityAttr = city;
+      // 通しテスト用：地上に描いている工場都市の建物の数
+      canvas.dataset.cityBuildings = String(city);
+    }
     terrain.update(layout, time, belts, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
     // 同じ live なら何もしない（層を作り直した直後だけ、新しい文字に書き直す）
     if (live) {

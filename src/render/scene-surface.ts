@@ -5,6 +5,7 @@ import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { PX, beltFrame, type BeltClock } from "./scene-logic";
 import {
   WORKSHOP_CHIMNEY,
+  cityBuildings,
   puffAt,
   workerAt,
   workshopStage,
@@ -12,6 +13,7 @@ import {
 } from "./surface-logic";
 import type { SpriteTextures } from "./textures";
 import {
+  CITY_SPOTS,
   GROUND_Y,
   SHAFT_X,
   SURFACE_GRID,
@@ -64,6 +66,9 @@ export class SurfaceLife {
   private hq: Sprite;
   private depot: Sprite;
   private workshop: Sprite;
+  /** 工場都市の建物（Ruling AW）。完成した段階まで見せる。 */
+  private city: Sprite[];
+  private cityShown = 0;
   private workers: Sprite[];
   private hqSmoke: Smoke;
   private shopSmoke: Smoke;
@@ -91,6 +96,17 @@ export class SurfaceLife {
       this.stars.push({ s, speed: 1.2 + rnd() * 2, phase: rnd() * 6.28, base });
       this.behind.addChild(s);
     }
+
+    // 工場都市の建物（星より前、やぐらの旗と本社の列より後ろ）。完成するまで出さない
+    this.city = CITY_SPOTS.map((at, i) => {
+      const sp = this.sprite(`city-${i + 1}`);
+      sp.position.set(at.x, GROUND_Y + 4 - sp.height);
+      // 本社の列より奥に見えるよう、少しだけ暗く
+      sp.tint = 0xd6cdbf;
+      sp.visible = false;
+      return sp;
+    });
+    this.behind.addChild(...this.city);
 
     // やぐらの巻き上げ車輪（地上へ上がる流れの速さで回る）と、横木の右端の旗
     this.wheel = this.sprite("headframe-wheel");
@@ -163,6 +179,16 @@ export class SurfaceLife {
     this.shopSmoke.y = this.workshop.y + c.y * PX;
   }
 
+  /** 工場都市の完成した段階の数（Ruling AW）。完成した建物だけ見せる。見せている数を返す。 */
+  setCity(built: number): number {
+    const n = cityBuildings(built);
+    if (n !== this.cityShown) {
+      this.cityShown = n;
+      this.city.forEach((sp, i) => (sp.visible = i < n));
+    }
+    return n;
+  }
+
   /**
    * 毎フレーム。visible は画面に見えている世界の四角（地上が見えていなければ何もしない）。
    * still：動きを減らす設定。
@@ -185,6 +211,8 @@ export class SurfaceLife {
     this.hq.texture = this.tex.at("hq", t);
     this.depot.texture = this.tex.at("ship-depot", t);
     if (this.stage > 0) this.workshop.texture = this.tex.at(`workshop-${this.stage}`, t);
+    for (let i = 0; i < this.cityShown; i++)
+      this.city[i]!.texture = this.tex.at(`city-${i + 1}`, t);
 
     for (const st of this.stars) {
       st.s.alpha = still ? st.base : st.base + 0.3 * Math.sin(t * st.speed + st.phase);

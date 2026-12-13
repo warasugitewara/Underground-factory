@@ -55,6 +55,7 @@ const upgrades = (s: GameState) => s.upgrades.length;
 const ore = (s: GameState) => s.oreMinedAllTime;
 const playMs = (s: GameState) => s.stats.playMs;
 const ORE_LAB: Unlock = { blueprintUpgrade: ORE_LAB_ID };
+const SECOND_RUN: Unlock = { relocations: 1 };
 /**
  * 鉱石処理の機械（stage "process"）がどこかにあるか（索引から）。鉱石処理の研究が無ければ置けないので、
  * 研究の前は索引を引かない（毎ティックの判定を軽く）。
@@ -127,6 +128,9 @@ export const achievements: AchievementDef[] = [
   ),
   once("craft-1", (s) => Object.values(s.craft.stock).some((n) => n >= 1)),
   once("craft-upgrade", (s) => s.craft.upgrades.length >= 1),
+  // 工場都市（Ruling AW）：2周目からなので、それまでは一覧にも出さない
+  once("city-1", (s) => s.city.built >= 1, SECOND_RUN),
+  once("city-5", (s, c) => c.city.length > 0 && s.city.built >= c.city.length, SECOND_RUN),
   reach("upgrade-1", upgrades, 1, "items"),
   reach("upgrade-10", upgrades, 10, "items"),
   reach("upgrade-25", upgrades, 25, "items"),
