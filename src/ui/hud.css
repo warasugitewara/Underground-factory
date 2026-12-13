@@ -1427,3 +1427,34 @@
     bottom: calc(62vh + 8px);
   }
 }
+
+/* 「その他」の中の、案内のページへのリンク */
+.hud-dialog .site-links {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.hud-dialog .site-links h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sub);
+}
+.hud-dialog .site-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.hud-dialog .site-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--teal-soft);
+  text-underline-offset: 3px;
+}
+.hud-dialog .site-links a:focus-visible {
+  outline: 2px solid var(--amber-soft);
+  outline-offset: 2px;
+}
