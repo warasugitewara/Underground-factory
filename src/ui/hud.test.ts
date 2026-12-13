@@ -55,6 +55,8 @@ const stubMap = (): MapView => ({
   viewHint: () => null,
   onMachineHover: () => () => {},
   setInsetRight: vi.fn(),
+  setInsetTop: vi.fn(),
+  setNumbers: vi.fn(),
   destroy: () => {},
 });
 
@@ -69,7 +71,9 @@ describe("buildView", () => {
     expect(drill.count).toBe(0);
     expect(v.machines.find((m) => m.id === "belt")!.affordable).toBe(drillCost >= beltCost);
     // 深さ0で解放されるものだけが並び、残りは近い順に「？？？」
-    const open = CONTENT.machines.filter((m) => !m.unlock.depth && !m.unlock.machine);
+    const open = CONTENT.machines.filter(
+      (m) => !m.unlock.depth && !m.unlock.machine && !m.unlock.blueprintUpgrade,
+    );
     expect(v.machines.map((m) => m.id)).toEqual(open.map((m) => m.id));
     const nearest = Math.min(
       ...CONTENT.machines.filter((m) => m.unlock.depth).map((m) => m.unlock.depth!),
@@ -347,7 +351,21 @@ describe("buildView", () => {
     expect(drill.buyCount).toBe(10);
     expect(drill.amountText).toBe("×10");
     expect(buildView(g).buyAmount).toBe(1);
-    expect(v.achievements.rows).toHaveLength(CONTENT.achievements.length);
+    expect(v.achievements.rows).toHaveLength(
+      CONTENT.achievements.filter((a) => !a.requires).length,
+    );
+    // Ruling BC：実績タブのいちばん上の記録
+    expect(v.records.title).toBe("記録");
+    expect(v.records.rows.map((r) => r.id)).toEqual([
+      "play",
+      "away",
+      "awayEarned",
+      "awayLongest",
+      "runPlay",
+      "runAway",
+    ]);
+    expect(buildView(g, null, 1, "machines").records.rows).toEqual([]);
+    expect(buildView(g, null, 1, "achievements").records.rows).toHaveLength(6);
   });
 
   it("reports feeding cooldown", () => {
@@ -582,6 +600,26 @@ describe("createHud shop tab", () => {
       hud.setBuyAmount(1);
       expect(hud.view.machines.find((m) => m.id === "drill")!.buyCount).toBe(1);
     } finally {
+      hud.destroy();
+    }
+  });
+
+  it("rate unit switches the digger's text between /秒 and /時 (starts at /秒)", () => {
+    const hud = createHud(
+      game((s) => (s.money = 1e6)),
+      stubMap(),
+      stubSaver(),
+      () => null,
+    );
+    const digger = () => hud.view.machines.find((m) => m.id === "digger")!.effect?.text ?? "";
+    try {
+      expect(hud.view.rateUnit).toBe("sec");
+      expect(digger()).toMatch(/\/秒$/);
+      hud.setRateUnit("hour");
+      expect(hud.view.rateUnit).toBe("hour");
+      expect(digger()).toMatch(/\/時$/);
+    } finally {
+      hud.setRateUnit("sec");
       hud.destroy();
     }
   });
@@ -1014,8 +1052,9 @@ describe("first-play guide in the HUD", () => {
     const step = (index: number, id: string) => ({ kind: "step" as const, index, total: 8, id });
     expect(guideText(step(0, "dig"), false, CONTENT)).toEqual({
       label: "次にやること 1/8",
-      text: "掘削面をクリックして掘ろう",
+      text: "掘削面をクリックして掘ろう（Space でも）",
     });
+    expect(guideText(step(0, "dig"), false, CONTENT).text.length).toBeLessThanOrEqual(24);
     expect(guideText(step(0, "dig"), true, CONTENT).text).toBe("掘削面をタップして掘ろう");
     expect(guideText(step(1, "drill"), false, CONTENT).text).toBe(
       "右のショップで採掘ドリルを買おう",
@@ -1066,5 +1105,48 @@ describe("first-play guide in the HUD", () => {
     expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 9, y: 9, w: 5, h: 5 })).toBe(true);
     expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 5, h: 5 })).toBe(false);
     expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 11, w: 5, h: 5 })).toBe(false);
+  });
+});
+
+describe("createHud keyboard", () => {
+  it("digs once per Space press and zooms with + and −, and stops listening after destroy", () => {
+    const handlers = new Set<(e: KeyboardEvent) => void>();
+    vi.stubGlobal("document", {
+      hidden: false,
+      activeElement: null,
+      addEventListener: (_: string, h: (e: KeyboardEvent) => void) => handlers.add(h),
+      removeEventListener: (_: string, h: (e: KeyboardEvent) => void) => handlers.delete(h),
+    });
+    try {
+      const g = new Game({ content: CONTENT, state: newGame(T0) });
+      const zoomBy = vi.fn();
+      const map = { ...stubMap(), zoomBy };
+      const hud = createHud(g, map, stubSaver(), () => null);
+      const press = (key: string, repeat = false) => {
+        const e = {
+          key,
+          repeat,
+          ctrlKey: false,
+          metaKey: false,
+          altKey: false,
+          preventDefault: vi.fn(),
+        };
+        for (const h of handlers) h(e as unknown as KeyboardEvent);
+        return e;
+      };
+      const before = g.state.stats.clicks;
+      expect(press(" ").preventDefault).toHaveBeenCalled();
+      press(" ", true);
+      expect(g.state.stats.clicks).toBe(before + 1);
+      expect(hud.view.money).toBe(g.state.money);
+      press("+");
+      press("-");
+      expect(zoomBy).toHaveBeenNthCalledWith(1, 1.25);
+      expect(zoomBy).toHaveBeenNthCalledWith(2, 1 / 1.25);
+      hud.destroy();
+      expect(handlers.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

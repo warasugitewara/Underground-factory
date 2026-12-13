@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "../content";
-  import { formatJa } from "../core/numbers";
+  import { formatDepth, formatJa } from "../core/numbers";
   import { formatCount, type HudModel } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
@@ -36,6 +36,9 @@
   </span>
   <span class="res depth">
     <span class="label">{t("ui.depth")}</span>
-    <b>{t("ui.depthValue", { n: formatJa(v.depth) })}</b>
+    <b class="depth-value">{t("ui.depthValue", { n: formatDepth(v.depth) })}</b>
+    {#if v.nextLayer}
+      <span class="sub next" data-testid="next-layer">{v.nextLayer}</span>
+    {/if}
   </span>
 </section>

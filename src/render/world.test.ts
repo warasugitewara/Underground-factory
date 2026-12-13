@@ -3,6 +3,7 @@ import { CONTENT } from "../content";
 import { buyMachines, mergeMachines } from "../core/actions";
 import { newGame } from "../core/state";
 import {
+  beltReach,
   SURFACE_H,
   LAYER_H,
   GROUND_Y,
@@ -19,6 +20,7 @@ import {
   yToDepth,
   layoutWorld,
   machineAt,
+  machinePlacement,
 } from "./world";
 
 const withMachines = (list: Array<[string, string]>, depth = 0) => {
@@ -41,7 +43,12 @@ describe("world layout", () => {
   it("the overflow label counts units: a hidden 改良型 counts 10, a 上位型 100", () => {
     const L = CONTENT.layers[0]!.id;
     const cap = ZONES.mine.cols * ROWS;
-    const s = withMachines(Array.from({ length: cap + 2 }, () => ["drill", L] as [string, string]));
+    // 上位から並ぶので、グリッドを高速ドリルで埋めると、ふつうのドリルはまとめたものでもあふれる
+    const s = withMachines([
+      ...Array.from({ length: cap }, () => ["drill-fast", L] as [string, string]),
+      ["drill", L],
+      ["drill", L],
+    ]);
     s.machines.forEach((m, i) => (m.slot = i));
     s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 2, tier: 2 });
     s.machines.push({ id: s.nextMachineId++, type: "drill", layer: L, slot: cap + 3, tier: 3 });
@@ -56,6 +63,26 @@ describe("world layout", () => {
       front.machines.push({ id: i + 2, type: "drill", layer: L, slot: i + 1 });
     }
     expect(layoutWorld(front, CONTENT).overflow[0]).toMatchObject({ count: 1 });
+  });
+
+  it("places the higher machines first, not in buying order", () => {
+    const L = CONTENT.layers[0]!.id;
+    // 買った順：ドリル、高速ドリル、ドリル（まとめた上位型）、ドリル（改良型）
+    const s = withMachines([
+      ["drill", L],
+      ["drill-fast", L],
+      ["drill", L],
+      ["drill", L],
+    ]);
+    s.machines[2]!.tier = 3;
+    s.machines[3]!.tier = 2;
+    const lay = layoutWorld(s, CONTENT);
+    const at = (id: number) => lay.slots.get(id)!;
+    const order = [2, 3, 4, 1]; // 高速ドリル → 上位型 → 改良型 → ふつう
+    const first = at(order[0]!);
+    order.forEach((id, i) => {
+      expect(at(id).x, `id ${id}`).toBe(first.x + (i % ZONES.mine.cols) * at(id).w);
+    });
   });
 
   it("machines get stable slots per layer and stage; overflow beyond the zone's grid", () => {
@@ -269,5 +296,73 @@ describe("world layout: merged machines", () => {
     const merged = s.machines.find((m) => m.tier === 2)!;
     expect(after.slots.get(merged.id)).toEqual(first);
     expect(machineAt(after, s, { x: first.x + 4, y: first.y + 4 })).toBe(merged);
+  });
+});
+
+describe("world layout: ore processing (I1)", () => {
+  it("process machines share the smelt zone and material machines the power zone", () => {
+    const s = withMachines(
+      [
+        ["smelter", "lake"],
+        ["crusher", "lake"],
+        ["gen-hydro", "lake"],
+        ["pump", "lake"],
+        ["washer", "lake"],
+      ],
+      600,
+    );
+    const lay = layoutWorld(s, CONTENT);
+    const inZone = (id: number, z: { x0: number; x1: number }) => {
+      const r = lay.slots.get(id)!;
+      return r.x >= z.x0 && r.x + r.w <= z.x1;
+    };
+    expect(inZone(1, ZONES.smelt)).toBe(true);
+    expect(inZone(2, ZONES.smelt)).toBe(true);
+    expect(inZone(5, ZONES.smelt)).toBe(true);
+    expect(inZone(3, ZONES.power)).toBe(true);
+    expect(inZone(4, ZONES.power)).toBe(true);
+    // 同じグリッドの別の場所（重ならない）
+    const rects = [...lay.slots.values()].map((r) => `${r.x},${r.y}`);
+    expect(new Set(rects).size).toBe(5);
+    expect(
+      machineAt(lay, s, { x: lay.slots.get(2)!.x + 4, y: lay.slots.get(2)!.y + 4 })?.type,
+    ).toBe("crusher");
+  });
+});
+
+describe("belt reach per layer (Ruling AY 5)", () => {
+  it("none without line machines, transport without smelters, smelt with smelters or process machines", () => {
+    const s = newGame(0);
+    s.depth = 400;
+    const add = (type: string, layer: string) =>
+      s.machines.push({ id: s.nextMachineId++, type, layer, slot: s.machines.length });
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("none");
+    add("gen-coal", "topsoil");
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("none");
+    add("drill", "topsoil");
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("transport");
+    add("smelter", "topsoil");
+    expect(beltReach(s, CONTENT, "topsoil")).toBe("smelt");
+    add("belt", "bedrock");
+    add("crusher", "bedrock");
+    expect(beltReach(s, CONTENT, "bedrock")).toBe("smelt");
+    const layout = layoutWorld(s, CONTENT);
+    expect(layout.layers.map((l) => l.reach).slice(0, 3)).toEqual(["smelt", "smelt", "none"]);
+  });
+  it("is worked out when the machines change, not on every depth change", () => {
+    const s = newGame(0);
+    s.money = 1e12;
+    s.depth = 400;
+    buyMachines(s, CONTENT, "drill", "topsoil", 1);
+    const reach = machinePlacement(s, CONTENT).reach;
+    expect(reach.get("topsoil")).toBe("transport");
+    s.depth = 450;
+    expect(layoutWorld(s, CONTENT).layers[0]!.reach).toBe("transport");
+    expect(machinePlacement(s, CONTENT).reach).toBe(reach);
+    buyMachines(s, CONTENT, "smelter", "topsoil", 1);
+    const next = machinePlacement(s, CONTENT).reach;
+    expect(next).not.toBe(reach);
+    expect(next.get("topsoil")).toBe("smelt");
+    expect(layoutWorld(s, CONTENT).layers[0]!.reach).toBe("smelt");
   });
 });

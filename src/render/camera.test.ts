@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vite-plus/test";
 import {
   clampCamera,
+  followTopStop,
   panBy,
   screenToWorld,
   zoomAt,
@@ -77,6 +78,64 @@ describe("camera", () => {
   it("clampCamera centers vertically when the world is shorter than the view", () => {
     const cy = clampCamera({ x: 0, y: 0, zoom: 0.5 }, { w: 800, h: 9000 }, world);
     expect(cy.y).toBe(world.h / 2);
+  });
+  it("clampCamera lets the world's top edge come down below a top HUD (insetTop)", () => {
+    const v = { w: 1280, h: 800 };
+    const w = { w: 1792, h: 5000 };
+    const top = clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 125);
+    // いちばん上まで動かすと、世界の上端（y=0）は画面の 125px に来る
+    expect(screenToWorld(top, { x: 0, y: 125 }, v).y).toBeCloseTo(0, 9);
+    for (const zoom of [0.5, 1, 1.5357, 2]) {
+      const c = clampCamera({ x: 0, y: -1e9, zoom }, v, w, 384, 125);
+      expect(screenToWorld(c, { x: 0, y: 125 }, v).y).toBeCloseTo(0, 9);
+    }
+    // 下の端はこれまでどおり（insetTop で変わらない）
+    const bottom = clampCamera({ x: 0, y: 1e9, zoom: 1 }, v, w, 384, 125);
+    expect(bottom.y).toBe(clampCamera({ x: 0, y: 1e9, zoom: 1 }, v, w, 384).y);
+    // 0 なら前と同じ
+    expect(clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 0).y).toBe(v.h / 2);
+  });
+  it("clampCamera centers a short world in the part below the top HUD", () => {
+    const v = { w: 800, h: 1000 };
+    const c = clampCamera({ x: 0, y: 0, zoom: 1 }, v, { w: 800, h: 400 }, 0, 200);
+    // 見える部分は 200..1000（中央 600）。世界の中央 200 がそこに来る
+    expect((200 - c.y) * c.zoom + v.h / 2).toBeCloseTo(600, 9);
+  });
+  describe("followTopStop: the top HUD grows or shrinks", () => {
+    const v = { w: 1280, h: 800 };
+    const w = { w: 1792, h: 5000 };
+    /** 世界の上端（y=0）が画面の何 px に出ているか。 */
+    const worldTopOnScreen = (c: { y: number; zoom: number }) => (0 - c.y) * c.zoom + v.h / 2;
+    for (const zoom of [0.5, 1, 1.5357]) {
+      it(`at the top stop it stays at the top stop (zoom ${zoom})`, () => {
+        const parked = clampCamera({ x: 0, y: -1e9, zoom }, v, w, 384, 99);
+        expect(worldTopOnScreen(parked)).toBeCloseTo(99, 9);
+        // 帯が2段に折り返して HUD が伸びた：古い位置は新しい範囲の中でも、上の端へ下ろす
+        const grown = followTopStop(parked, v, w, 384, 99, 125);
+        expect(worldTopOnScreen(grown)).toBeCloseTo(125, 9);
+        expect(grown.x).toBe(parked.x);
+        // 縮んだときも上の端に付いていく
+        expect(worldTopOnScreen(followTopStop(grown, v, w, 384, 125, 99))).toBeCloseTo(99, 9);
+        // 0 から（はじめて測った）でも
+        const first = clampCamera({ x: 0, y: -1e9, zoom }, v, w, 384, 0);
+        expect(worldTopOnScreen(followTopStop(first, v, w, 384, 0, 125))).toBeCloseTo(125, 9);
+      });
+    }
+    it("within a pixel of the top stop counts as the top stop", () => {
+      const parked = clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 99);
+      const nearly = { ...parked, y: parked.y + 0.9 };
+      expect(worldTopOnScreen(followTopStop(nearly, v, w, 384, 99, 125))).toBeCloseTo(125, 9);
+    });
+    it("away from the top stop the camera is left where it is", () => {
+      const deep = clampCamera({ x: 0, y: 2000, zoom: 1 }, v, w, 384, 99);
+      expect(followTopStop(deep, v, w, 384, 99, 125)).toEqual(deep);
+      const near = { ...clampCamera({ x: 0, y: -1e9, zoom: 1 }, v, w, 384, 99) };
+      near.y += 10; // 10px 下を見ている
+      expect(followTopStop(near, v, w, 384, 99, 125).y).toBe(near.y);
+      // ただし縮んだ範囲の外になれば、これまでどおり収め直す
+      const shrink = followTopStop(near, v, w, 384, 99, 0);
+      expect(worldTopOnScreen(shrink)).toBeCloseTo(0, 9);
+    });
   });
   it("panBy moves the camera opposite to the drag, scaled by zoom", () => {
     expect(panBy({ x: 100, y: 100, zoom: 2 }, 20, -10)).toEqual({ x: 90, y: 105, zoom: 2 });
@@ -162,16 +221,19 @@ describe("fit zoom (Ruling AD)", () => {
     expect(snapZoom(1.6, stops)).toBe(f);
     expect(snapZoom(1.45, stops)).toBe(f);
   });
-  it("zooming out at the smallest stop goes back to the fit zoom (the way back to fit)", () => {
-    const f = 1376 / 896;
-    const stops = zoomStops(f);
-    expect(stepZoom(1, -1, stops, f)).toBe(0.5);
-    expect(stepZoom(0.5, -1, stops, f)).toBe(f);
-    // 合わせた倍率が下限（1）のときも同じ：0.5 からもう一度縮小で 1 に戻る
-    expect(stepZoom(0.5, -1, zoomStops(1), 1)).toBe(1);
-    // 合わせる先を渡さなければ、これまでどおり端で止まる
-    expect(stepZoom(0.5, -1, stops)).toBe(0.5);
-    // 拡大側の端は止まるだけ
-    expect(stepZoom(4, 1, stops, f)).toBe(4);
+  it("縮小を続けても途中で拡大に戻らない（いちばん小さい段で止まる）", () => {
+    // 不具合：縮小を続けると、いちばん小さい段（0.5）の次にいきなり画面に合わせた倍率（1 など）へ戻っていた
+    for (const f of [1, 1376 / 896, 2.5]) {
+      const stops = zoomStops(f);
+      let z = f;
+      for (let i = 0; i < 10; i++) {
+        const next = stepZoom(z, -1, stops);
+        expect(next).toBeLessThanOrEqual(z);
+        z = next;
+      }
+      expect(z).toBe(0.5);
+    }
+    // 拡大側の端も止まるだけ
+    expect(stepZoom(4, 1, zoomStops(1))).toBe(4);
   });
 });

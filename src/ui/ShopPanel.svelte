@@ -1,12 +1,17 @@
 <script lang="ts">
   import { t } from "../content";
+  import CityPanel from "./CityPanel.svelte";
+  import ExtrasPanel from "./ExtrasPanel.svelte";
   import SaveStatus from "./SaveStatus.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
+  import { rovingTab, tabKey } from "./keys";
+  import { RATE_UNITS } from "./rate-unit";
   import type { MergeRow } from "./shop-rows";
   import {
     bottleneckText,
     focusDialog,
     formatCount,
+    shopTabs,
     type HudModel,
     type LockedRow,
     type ShopRow,
@@ -15,10 +20,13 @@
 
   let { hud }: { hud: HudModel } = $props();
 
-  const TABS: ShopTab[] = ["machines", "effects", "cat", "prestige", "achievements"];
+  /** 「都市」（2周目から）と「地底」（ワーム・工房・季節の鉱石）は、使えるようになってから出す。 */
+  const TABS = $derived<ShopTab[]>(shopTabs(hud.view.cityTab, hud.view.extrasTab));
 
   /** タブとスマホのシートの開閉は HUD が持つ（実績のチップからも開くため）。 */
   const tab = $derived(hud.shopTab);
+  /** Tab キーで止まるタブ（開いているタブが並びに無ければ、いちばん前）。 */
+  const focusTab = $derived(rovingTab(TABS, tab));
   const open = $derived(hud.shopOpen);
   let confirming = $state(false);
 
@@ -32,6 +40,15 @@
   function selectTab(next: ShopTab) {
     hud.shopOpen = !(hud.mobile && open && tab === next);
     hud.shopTab = next;
+  }
+  /** タブの並びの矢印キー：隣のタブを開いて、そのタブにフォーカスを移す（スマホではシートも開く）。 */
+  function onTabKey(e: KeyboardEvent) {
+    const onTab = e.target instanceof Element && e.target.getAttribute("role") === "tab";
+    const next = tabKey(TABS, tab, e, onTab);
+    if (!next) return;
+    e.preventDefault();
+    hud.openShopTab(next);
+    document.getElementById(`hud-tab-${next}`)?.focus();
   }
   function buyMachine(row: ShopRow) {
     const where = row.placement === "layer" || !row.placement ? layer : row.placement;
@@ -72,6 +89,9 @@
         {#if row.effect && !away}
           <div class="effect {row.effect.tone}" data-effect>{row.effect.text}</div>
         {/if}
+        {#if row.saved && !away}
+          <div class="effect {row.saved.tone}" data-saved>{row.saved.text}</div>
+        {/if}
       </div>
       {#if row.home && away}
         <!-- ほかの層では買えない：置く層をその層へ切り替える -->
@@ -108,6 +128,9 @@
             {#if mg.effect}
               <div class="effect {mg.effect.tone}" data-effect>{mg.effect.text}</div>
             {/if}
+            {#if mg.saved}
+              <div class="effect {mg.saved.tone}" data-saved>{mg.saved.text}</div>
+            {/if}
           </div>
           <button
             class="price"
@@ -134,11 +157,12 @@
 
 <aside class="hud-shop" class:open aria-label={t("ui.shop")}>
   <SaveStatus {hud} />
-  <div class="hud-tabs" role="tablist">
+  <div class="hud-tabs" role="tablist" tabindex="-1" onkeydown={onTabKey}>
     {#each TABS as id (id)}
       <button
         role="tab"
         id="hud-tab-{id}"
+        tabindex={focusTab === id ? 0 : -1}
         aria-selected={tab === id && (open || !hud.mobile)}
         class:guide-target={id === "machines" &&
           guideMachine !== null &&
@@ -166,20 +190,46 @@
           >
         {/each}
       </div>
+      <div class="hud-amount" role="group" aria-label={t("ui.rateUnit")} data-rate-unit={v.rateUnit}>
+        <span class="label">{t("ui.rateUnit")}</span>
+        {#each RATE_UNITS as u (u)}
+          <button aria-pressed={v.rateUnit === u} onclick={() => hud.setRateUnit(u)}
+            >{t(`ui.rateUnit.${u}`)}</button
+          >
+        {/each}
+      </div>
       {#if bottleneck}
         <div class="hud-bottleneck">{bottleneck}</div>
       {/if}
       <div class="hud-layers" role="group" aria-label={t("ui.placeLayer")}>
         <span class="label">{t("ui.placeLayer")}</span>
         {#each v.layers as l (l.id)}
-          <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}>{l.name}</button>
+          <button aria-pressed={l.id === layer} onclick={() => hud.setPlaceLayer(l.id)}
+            >{l.name}{#if l.earn && hud.showNumbers}<small class="earn" data-earn>{l.earn}</small>{/if}</button
+          >
         {/each}
       </div>
+      {#if v.processLine}
+        <!-- 鉱石処理（鉱石処理の研究のあと）：置く層の品物の値段の倍率と、材料が足りない段 -->
+        <div class="hud-process" data-process-line={v.processLine.layer}>
+          <div class="mul">{v.processLine.text}</div>
+          {#each v.processLine.short as line (line)}
+            <div class="short">{line}</div>
+          {/each}
+        </div>
+      {/if}
       {#if v.layerSettings}
         {@const ls = v.layerSettings}
         {@const slotWait = ls.buySlot && !ls.buySlot.affordable ? ls.buySlot.wait : undefined}
-        <!-- 置く層の設定（50m から）：オーバークロック（無料で入り切り）とモジュールの枠（買って、はめるのは無料） -->
-        <section class="hud-layer-set" aria-label={ls.label} data-layer-settings={ls.layer}>
+        <!-- 置く層の設定（50m から）：オーバークロック（無料で入り切り）とモジュールの枠（買って、はめるのは無料）。
+             はじめは閉じて一行の要約だけ（機械の行を上に出す）。開き具合はこの端末に覚える -->
+        <details
+          class="hud-layer-set"
+          aria-label={ls.label}
+          data-layer-settings={ls.layer}
+          bind:open={() => hud.layerSettingsOpen, (open) => hud.setLayerSettingsOpen(open)}
+        >
+          <summary><span class="ttl">{ls.label}</span><span class="sum">{ls.summary}</span></summary>
           <div class="oc">
             <button
               class="switch"
@@ -237,7 +287,7 @@
               >
             {/if}
           </div>
-        </section>
+        </details>
       {/if}
       {@render rows(v.machines, buyMachine, (n) => t("ui.owned", { n }), guideMachine)}
       {@render locked(v.machinesLocked)}
@@ -266,7 +316,26 @@
         (row) => hud.act((g) => g.levelMachine(row.id)),
         (n) => t("ui.level.value", { n }),
       )}
+    {:else if tab === "extras"}
+      {#if v.extras}
+        <ExtrasPanel {hud} x={v.extras} />
+      {/if}
+    {:else if tab === "city"}
+      {#if v.city}
+        <CityPanel {hud} city={v.city} />
+      {/if}
     {:else if tab === "achievements"}
+      <section class="hud-records" aria-labelledby="hud-records-title">
+        <h3 id="hud-records-title">{v.records.title}</h3>
+        <dl>
+          {#each v.records.rows as r (r.id)}
+            <div data-record={r.id}>
+              <dt>{r.label}</dt>
+              <dd>{r.value}</dd>
+            </div>
+          {/each}
+        </dl>
+      </section>
       <p class="hud-ach-head">{v.achievements.header}</p>
       <ul class="hud-ach">
         {#each v.achievements.rows as a (a.id)}

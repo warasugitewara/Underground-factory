@@ -12,9 +12,10 @@ type Pt = { x: number; y: number };
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 
 /**
- * 1 軸ぶん。endInset は画面の終わり側（右・下）でパネルに隠れる長さ（画面 px）。
- * 世界が見える部分（viewLen − endInset）に収まる軸は、start なら世界の端を画面の端にそろえ、
- * そうでなければ中央に置く。収まらなければ、世界の終わりがパネルの手前に来るところまで動かせる。
+ * 1 軸ぶん。startInset・endInset は画面の始まり側（左・上）と終わり側（右・下）で HUD に隠れる長さ（画面 px）。
+ * 世界が見える部分（viewLen − startInset − endInset）に収まる軸は、start なら世界の端を見える部分の端に
+ * そろえ、そうでなければ見える部分の中央に置く。収まらなければ、世界の始まりは HUD のすぐ下（右）まで、
+ * 世界の終わりは HUD の手前まで動かせる。
  */
 function clampAxis(
   c: number,
@@ -23,29 +24,54 @@ function clampAxis(
   worldLen: number,
   start: boolean,
   endInset = 0,
+  startInset = 0,
 ): number {
-  const half = viewLen / 2 / zoom;
-  if ((viewLen - endInset) / zoom >= worldLen) return start ? half : worldLen / 2;
-  return Math.min(worldLen - (viewLen / 2 - endInset) / zoom, Math.max(half, c));
+  const lo = (viewLen / 2 - startInset) / zoom;
+  const hi = worldLen - (viewLen / 2 - endInset) / zoom;
+  if ((viewLen - startInset - endInset) / zoom >= worldLen)
+    return start ? lo : worldLen / 2 - (startInset - endInset) / 2 / zoom;
+  return Math.min(hi, Math.max(lo, c));
 }
 
 /**
  * 画面が世界からはみ出さないようにする。insetRight は画面の右で HUD（ショップと拡大縮小の列）に
- * 隠れる幅（画面 px）：世界の右端はその手前まで動かせる。世界が見える幅より狭いとき、横は左寄せ
- * （世界の左端を画面の左端に）、縦は中央。
+ * 隠れる幅（画面 px）：世界の右端はその手前まで動かせる。insetTop は画面の上で HUD（お金の帯と
+ * 効果チップ）に隠れる高さ（画面 px）：いちばん上まで動かすと、世界の上端（地上のやぐらの先）が
+ * その下に来る。世界が見える幅より狭いとき、横は左寄せ（世界の左端を画面の左端に）、縦は見える部分の中央。
  */
 export function clampCamera(
   cam: Camera,
   view: View,
   world: { w: number; h: number },
   insetRight = 0,
+  insetTop = 0,
 ): Camera {
   const zoom = clampZoom(cam.zoom);
+  const fit = (px: number, len: number) => Math.max(0, Math.min(len, px));
+  const top = fit(insetTop, view.h);
   return {
-    x: clampAxis(cam.x, view.w, zoom, world.w, true, Math.max(0, Math.min(view.w, insetRight))),
-    y: clampAxis(cam.y, view.h, zoom, world.h, false),
+    x: clampAxis(cam.x, view.w, zoom, world.w, true, fit(insetRight, view.w)),
+    y: clampAxis(cam.y, view.h, zoom, world.h, false, 0, top),
     zoom,
   };
+}
+
+/**
+ * 上の HUD の高さが oldTop → newTop に変わったときのカメラ。いちばん上（oldTop での上の端）から
+ * 1px 以内にいたなら、newTop での上の端へ動かす（帯が2段に折り返して HUD が伸びても、地上が
+ * HUD の下に隠れない。縮んだときも上の端に付いていく）。それ以外は newTop で収め直すだけ。
+ */
+export function followTopStop(
+  cam: Camera,
+  view: View,
+  world: { w: number; h: number },
+  insetRight: number,
+  oldTop: number,
+  newTop: number,
+): Camera {
+  const oldStop = clampCamera({ ...cam, y: -Infinity }, view, world, insetRight, oldTop);
+  const atTop = Math.abs(cam.y - oldStop.y) * oldStop.zoom <= 1;
+  return clampCamera(atTop ? { ...cam, y: -Infinity } : cam, view, world, insetRight, newTop);
 }
 
 /** ドラッグ量(画面px)だけ内容を動かす（カメラは逆方向へ）。 */
@@ -120,21 +146,15 @@ export function snapZoom(z: number, stops: readonly number[] = ZOOM_STEPS): numb
 }
 
 /**
- * dir の向きに 1 段。段の間にいるときは、その向きの次の段へ。拡大側の端ではそのまま。
- * fit を渡すと、いちばん小さい段からさらに縮小したときは fit（画面に合わせた倍率）へ戻る：
- * 「縮小を押し続ければ、いつでも元の見え方に戻れる」（ボタンとホイール）。
+ * dir の向きに 1 段。段の間にいるときは、その向きの次の段へ。両端ではそのまま止まる。
+ * 縮小の端でも止まる（以前はいちばん小さい段からさらに縮小すると画面に合わせた倍率へ戻していたが、
+ * 「縮小を続けるといきなり 1x に戻る」と不具合に見えたのでやめた。合わせた倍率は段に入っているので、
+ * 拡大していけば通る）。
  */
-export function stepZoom(
-  z: number,
-  dir: 1 | -1,
-  stops: readonly number[] = ZOOM_STEPS,
-  fit?: number,
-): number {
+export function stepZoom(z: number, dir: 1 | -1, stops: readonly number[] = ZOOM_STEPS): number {
   const eps = 1e-9;
   if (dir > 0) return stops.find((s) => s > z + eps) ?? stops[stops.length - 1]!;
-  const lower = [...stops].reverse().find((s) => s < z - eps);
-  if (lower !== undefined) return lower;
-  return fit ?? stops[0]!;
+  return [...stops].reverse().find((s) => s < z - eps) ?? stops[0]!;
 }
 
 /** ホイールの量を溜め、1 ノッチぶんで 1 段。step: +1 拡大 / -1 縮小 / 0 まだ。 */

@@ -14,10 +14,18 @@
   let cardW = $state(0);
   let cardH = $state(0);
 
+  /** カードを出しているあいだ、数字を作り直す間隔（4Hz まで）。 */
+  const REFRESH_MS = 250;
+
   const target = $derived(hud.machineHover);
-  // HUD の表示（10Hz）に合わせて数字も作り直す
+  let tick = $state(0);
+  $effect(() => {
+    if (!target) return;
+    const id = setInterval(() => tick++, REFRESH_MS);
+    return () => clearInterval(id);
+  });
   const info = $derived.by(() => {
-    void hud.view;
+    void tick;
     return target ? machineInfo(hud.game.state, hud.game.content, target) : null;
   });
   const bounds = $derived<Bounds>({
@@ -59,6 +67,16 @@
         <li class:warn={line.tone === "warn"}>{line.text}</li>
       {/each}
     </ul>
+    {#if info.total}
+      <div class="mul" data-breakdown>
+        {#if info.breakdown.length > 0}
+          <p class="parts">{t("info.breakdown")}：{info.breakdown.join("・")}</p>
+        {/if}
+        <p class="sum">
+          <b>{info.total}</b>{#if info.live}<span class="now">{info.live}</span>{/if}
+        </p>
+      </div>
+    {/if}
     {#if info.bottleneck}
       <p class="bottleneck">{info.bottleneck}</p>
     {/if}

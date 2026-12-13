@@ -1,10 +1,12 @@
 import { BALANCE } from "../content";
 import type { Content } from "../content";
 import { accrueCatPoints, addPointProgress, hasAutoFeeder } from "./cat";
+import { runCraft } from "./craft";
 import { advanceDepth } from "./dig";
 import { collectEffects, mult } from "./effects";
 import { computeRates } from "./rates";
 import type { GameState } from "./types";
+import { feedWorms } from "./worm";
 
 const HOUR_MS = 3_600_000;
 
@@ -74,7 +76,10 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
       if (!(ms > 0)) return;
       const sec = ms / 1000;
       const r = computeRates(s, c);
-      const gain = r.moneyPerSec * sec;
+      let gain = r.moneyPerSec * sec;
+      // 留守中も部品を作り（使った延べ棒は売らない）、ワームは吸う（新しくは出ない）
+      gain -= runCraft(s, c, r, sec);
+      gain -= feedWorms(s, gain);
       s.money += gain;
       s.earnedThisRun += gain;
       s.earnedAllTime += gain;
@@ -110,6 +115,11 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
     }
     report.meters = s.depth - startDepth;
   }
+  // 放置の記録（Ruling BC）：上限で切る前の、実際に閉じていた時間
+  s.stats.awayMs += elapsed;
+  s.stats.runAwayMs += elapsed;
+  s.stats.awayLongestMs = Math.max(s.stats.awayLongestMs, elapsed);
+  s.stats.awayEarned += report.money;
   s.now += elapsed;
   // 猫が見つけてくるのは遊んでいるあいだだけ。予定は留守の分だけ後ろへずらす
   s.cat.nextFindAt += elapsed;

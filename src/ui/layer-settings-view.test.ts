@@ -148,3 +148,17 @@ describe("the overclock chip", () => {
     expect(chips(s, c, 1).find((x) => x.key === "overclock")?.label).toBe("オーバークロック 1層");
   });
 });
+
+describe("layerSettingsView summary (the one line shown while the block is closed)", () => {
+  it("says whether overclock is on and how many bought slots hold a module", () => {
+    const s = line();
+    expect(layerSettingsView(s, c, "bedrock")!.summary).toBe(
+      "オーバークロック 切・モジュールの枠なし",
+    );
+    setOverclock(s, c, "bedrock", true);
+    expect(buySlot(s, c, "bedrock")).toBe(true);
+    expect(layerSettingsView(s, c, "bedrock")!.summary).toBe("オーバークロック 入・モジュール 0/1");
+    setModule(s, c, "bedrock", 0, "speed");
+    expect(layerSettingsView(s, c, "bedrock")!.summary).toBe("オーバークロック 入・モジュール 1/1");
+  });
+});

@@ -8,12 +8,15 @@ function window(c: Canvas, x: number, y: number, w: number, h: number): void {
   c.vline(x + Math.floor(w / 2), y, h, "b");
 }
 
-const hq = make("hq", 32, 32, 1, 0, (c) => {
+// 本社：アンテナの先の灯りが点滅する（1こま目は元の絵のまま）
+const hq = make("hq", 32, 32, 2, 1.5, (c, i) => {
   // 屋根と煙突
   c.bevel(24, 2, 4, 6, STONE);
   c.line(7, 0, 7, 0, "M");
   c.vline(6, 1, 5, "M");
-  c.px(5, 1, "T").px(7, 1, "T").px(6, 0, "t");
+  c.px(5, 1, "T")
+    .px(7, 1, "T")
+    .px(6, 0, i ? "R" : "t");
   c.bevel(2, 7, 28, 5, ["m", "n", "q"]);
   c.hline(4, 9, 24, "q");
   // 壁
@@ -67,11 +70,15 @@ const catHouse = make("cat-house", 32, 32, 1, 0, (c) => {
   c.px(16, 2, "M");
 });
 
-const shipDepot = make("ship-depot", 32, 32, 1, 0, (c) => {
+// 出荷所：波が流れ、船が上下に揺れ、クレーンのかぎが上がり下がりする（1こま目は元の絵のまま）
+const SHIP_BOB = [0, 0, 1, 1];
+const SHIP_HOOK = [7, 8, 9, 8];
+const shipDepot = make("ship-depot", 32, 32, 4, 3, (c, i) => {
+  const dy = SHIP_BOB[i]!;
   // 水面
   c.rect(0, 26, 32, 6, "l");
   c.hline(0, 26, 32, "L");
-  for (let x = 1; x < 32; x += 5) c.px(x, 28, "L").px(x + 2, 30, "L");
+  for (let x = 1 - 5 + i; x < 32; x += 5) c.px(x, 28, "L").px(x + 2 - 2 * i, 30, "L");
   // 桟橋
   c.bevel(1, 21, 14, 5, WOOD);
   for (let x = 4; x < 14; x += 4) c.vline(x, 22, 4, "v");
@@ -85,18 +92,20 @@ const shipDepot = make("ship-depot", 32, 32, 1, 0, (c) => {
   c.vline(16, 2, 20, "M");
   c.hline(16, 2, 12, "M");
   c.hline(16, 3, 12, "m");
-  c.vline(27, 3, 7, "n");
-  c.rect(26, 10, 3, 2, "a");
+  const hook = SHIP_HOOK[i]!;
+  c.vline(27, 3, hook, "n");
+  c.rect(26, 3 + hook, 3, 2, "a");
   c.px(15, 22, "n").px(16, 22, "n").px(17, 22, "n");
-  // 船体と帆
-  c.rect(17, 19, 14, 6, "R");
-  c.hline(17, 19, 14, "p");
-  c.hline(17, 23, 14, "r").hline(19, 24, 10, "D");
-  c.hline(17, 21, 14, "h");
-  c.vline(23, 7, 12, "W");
-  for (let r = 0; r < 10; r++) c.hline(24, 8 + r, Math.max(1, 6 - Math.floor(r / 2)), "h");
-  c.px(23, 6, "A");
-  c.bevel(19, 17, 4, 2, WOOD);
+  // 船体と帆（dy だけ沈む）
+  c.rect(17, 19 + dy, 14, 6 - dy, "R");
+  c.hline(17, 19 + dy, 14, "p");
+  c.hline(17, 23 + dy, 14, "r");
+  if (!dy) c.hline(19, 24, 10, "D");
+  c.hline(17, 21 + dy, 14, "h");
+  c.vline(23, 7 + dy, 12, "W");
+  for (let r = 0; r < 10; r++) c.hline(24, 8 + dy + r, Math.max(1, 6 - Math.floor(r / 2)), "h");
+  c.px(23, 6 + dy, "A");
+  c.bevel(19, 17 + dy, 4, 2, WOOD);
 });
 
 const blastFurnace = make("blast-furnace", 32, 32, 2, 5, (c, i) => {

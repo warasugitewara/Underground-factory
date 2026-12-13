@@ -3,7 +3,11 @@ import { CONTENT, t } from "../content";
 import { formatJa } from "../core/numbers";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
+import { machineNow } from "../core/live";
+import { ratesFor } from "../core/rates";
 import { machineInfo, placeCard } from "./machine-info";
+import { setRateUnit } from "./rate-unit";
+import { digRate } from "./shop-rows";
 
 const out = (id: string) => CONTENT.machines.find((m) => m.id === id)!.output;
 const powerUse = (id: string) => CONTENT.machines.find((m) => m.id === id)!.powerUse;
@@ -37,16 +41,24 @@ describe("machineInfo", () => {
     expect(smelter).toContain("層の設定：オーバークロック・速度");
     // 1台 2 × 5（オーバークロック）× 1.6（速度）= 16、5台で 80
     expect(smelter).toContain(t("info.power.use", { total: formatJa(80), each: formatJa(16) }));
-    expect(smelter).toContain("効果 ×1.56"); // 1.25 × 1.25
+    // 1.25（オーバークロック）× 1.25（速度）
+    const sm = machineInfo(s, CONTENT, { type: "smelter", layer: "bedrock" })!;
+    expect(sm.breakdown).toEqual(["層の設定 ×1.56"]);
+    expect(sm.total).toBe("合計 ×1.56");
     s.layerSettings = { bedrock: { overclock: true, slots: 1, modules: ["prod"] } };
     const drill = texts(machineInfo(s, CONTENT, { type: "drill", layer: "bedrock" }));
     expect(drill).toContain("層の設定：オーバークロック・生産性");
     expect(drill).toContain("電力は使わない");
-    expect(drill).toContain("効果 ×0.9"); // 電動でないのでオーバークロックは効かない
+    // 電動でないのでオーバークロックは効かない：速さ ×0.9、品物の値段 ×1.15
+    expect(machineInfo(s, CONTENT, { type: "drill", layer: "bedrock" })!.breakdown).toEqual([
+      "層の設定 ×1.03",
+    ]);
     // 発電機には効かない
     const gen = texts(machineInfo(s, CONTENT, { type: "gen-coal", layer: "bedrock" }));
     expect(gen.some((x) => x.startsWith("層の設定"))).toBe(false);
-    expect(gen).toContain("効果 ×1");
+    const g = machineInfo(s, CONTENT, { type: "gen-coal", layer: "bedrock" })!;
+    expect(g.breakdown).toEqual([]);
+    expect(g.total).toBe("合計 ×1");
   });
 
   it("names the machine, its layer, its stage in the line and what it acts on", () => {
@@ -69,7 +81,9 @@ describe("machineInfo", () => {
       `処理能力 ${formatJa(3 * out("drill"))}/秒・実際 ${formatJa(moved)}/秒`,
     );
     expect(texts(v)).toContain("電力は使わない");
-    expect(texts(v)).toContain("効果 ×1");
+    expect(v.breakdown).toEqual([]);
+    expect(v.total).toBe("合計 ×1");
+    expect(v.live).toBe("いま 0/秒");
   });
 
   it("each kind of machine says what it acts on", () => {
@@ -93,6 +107,26 @@ describe("machineInfo", () => {
     expect(machineInfo(s, CONTENT, { type: "digger", layer: "frontier" })!.count).toBe(
       "最前線に 2台",
     );
+  });
+
+  it("a digger's 「いま」 and 掘る速さ use the one dig-rate formatter and follow /秒 ⇄ /時", () => {
+    const s = game(SECOND.startDepth + 1);
+    add(s, "digger", "frontier", 3);
+    const now = machineNow(s, CONTENT, "digger", "frontier", ratesFor(s, CONTENT))!;
+    expect(now).toBeGreaterThan(0);
+    expect(now).toBeLessThan(0.01); // formatJa なら「0.00」になる小ささ
+    const v = machineInfo(s, CONTENT, { type: "digger", layer: "frontier" })!;
+    expect(v.live).toBe(`いま ${digRate(now, "sec")}`);
+    expect(v.live).toMatch(/^いま [1-9][\d.]*mm\/秒$|^いま 0\.0*[1-9]\d{2}mm\/秒$/);
+    expect(texts(v).some((x) => x.includes(digRate(now, "sec")))).toBe(true);
+    setRateUnit("hour");
+    try {
+      const h = machineInfo(s, CONTENT, { type: "digger", layer: "frontier" })!;
+      expect(h.live).toBe(`いま ${digRate(now, "hour")}`);
+      expect(h.live).toMatch(/\/時$/);
+    } finally {
+      setRateUnit("sec");
+    }
   });
 
   it("reports power use, generation and shortage", () => {
@@ -120,8 +154,36 @@ describe("machineInfo", () => {
     const s = game();
     add(s, "drill", "topsoil", 1);
     s.machineLevels.drill = 50; // +50%
-    expect(texts(machineInfo(s, CONTENT, { type: "drill", layer: "topsoil" }))).toContain(
-      "効果 ×1.5",
+    const v = machineInfo(s, CONTENT, { type: "drill", layer: "topsoil" })!;
+    expect(v.breakdown).toEqual(["レベル ×1.5"]);
+    expect(v.total).toBe("合計 ×1.5");
+  });
+
+  it("lists the multiplier parts in order, with the total and what runs now", () => {
+    const s = game(60);
+    s.now = 1000;
+    s.upgrades.push("drill-1");
+    s.machineLevels.drill = 10;
+    s.achievements = ["a", "b", "c"];
+    s.fever.active.push({ kind: "frenzy", endsAt: 9000 });
+    add(s, "drill", "topsoil", 4);
+    add(s, "belt", "topsoil", 20);
+    add(s, "ship-depot", "surface", 20);
+    s.machines.push({ id: s.nextMachineId++, type: "drill", layer: "topsoil", slot: 9, tier: 2 });
+    const v = machineInfo(s, CONTENT, { type: "drill", layer: "topsoil", tier: 2 })!;
+    expect(v.breakdown).toEqual([
+      "強化 ×2",
+      "レベル ×1.1",
+      "改良型 ×1.2",
+      "実績 ×1.03",
+      "フィーバー ×7",
+    ]);
+    expect(v.total).toBe(`合計 ×${Number((2 * 1.1 * 1.2 * 1.03 * 7).toFixed(2))}`);
+    // 4台 + 改良型（10台分 × 1.2）＝ 16台分、1台 1 × 2 × 1.1、採掘が律速なので全部流れる
+    expect(v.live).toBe(`いま ${formatJa(16 * 2 * 1.1)}/秒`);
+    // ふつうの機械のカードにはティアの分は出さない
+    expect(machineInfo(s, CONTENT, { type: "drill", layer: "topsoil" })!.breakdown).not.toContain(
+      "改良型 ×1.2",
     );
   });
 

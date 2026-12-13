@@ -52,6 +52,44 @@ export const BALANCE = {
     prod: { out: 0.9, plainOut: 0.9, power: 1.3, value: 1.15 },
     eff: { out: 1, plainOut: 1, power: 0.7, value: 1 },
   },
+  /**
+   * 地底のワーム（C6、Cookie Clicker の Wrinkler から）。depth の深さから、巣穴を nestCost で開けると
+   * 呼べる（呼ぶのはいつでも止められる）。遊んでいるあいだ spawnMs ごとに1匹、最大 max 匹まで、
+   * 着いた層のうち depth より深い層に出る。1匹ごとに収入の suck を吸ってお腹にためる（留守中も）。
+   * 押して倒すと、ためた分の returnBase 倍が返る。付いていた時間1時間ごとに +returnPerHour、最大
+   * returnMax 倍。goldenChance で金色のワーム（返る倍率がさらに goldenMul 倍）。
+   * 元の Wrinkler は1匹で −5%、倒すと吸った分の 1.1 倍（光るものは 3.3 倍）。時間で増える分はこのゲームの独自。
+   */
+  worm: {
+    depth: 150,
+    nestCost: 1_000_000,
+    max: 5,
+    suck: 0.05,
+    returnBase: 1.1,
+    returnPerHour: 0.1,
+    returnMax: 2,
+    goldenChance: 0.01,
+    goldenMul: 3,
+    spawnMs: [60_000, 180_000],
+  },
+  /**
+   * 季節の鉱石（C13）。depth の深さから、季節のあいだに鉱脈を oreEvery 回つかまえるごとに、
+   * その季節のまだ見つけていない鉱石が1つ見つかる。1つにつき全体の生産 +oreBonus（移転しても残る）。
+   */
+  season: { depth: 50, oreEvery: 3, oreBonus: 0.01 },
+  /**
+   * 部品と自動クラフト（I6）。depth の深さから工房を建てられる。工房のレベル L で1秒に
+   * L × ratePerLevel 回作る（部品1つ = 1回。下の部品もその場で作ればそのぶん回数を使う）。
+   * レベル L → L+1 の値段は levelCost × levelCostGrowth^L。延べ棒は、その層で売る分の ingotShare までしか使わない。
+   */
+  craft: {
+    depth: 150,
+    ratePerLevel: 0.5,
+    maxLevel: 10,
+    levelCost: 1_000_000,
+    levelCostGrowth: 8,
+    ingotShare: 0.5,
+  },
   offlineCapHours: 8,
   blueprintDivisor: 5e12,
   /** 実績1つごとの全体の生産の上乗せ（0.01 = +1%）。 */

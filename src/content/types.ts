@@ -1,6 +1,17 @@
 import type { GameState } from "../core/types";
 
-export type Stage = "mine" | "transport" | "smelt" | "ship" | "power" | "dig" | "cat";
+export type Stage =
+  | "mine"
+  | "transport"
+  | "smelt"
+  | "ship"
+  | "power"
+  | "dig"
+  | "cat"
+  /** 鉱石処理（I1）：運搬と精錬のあいだで鉱石を処理して、品物の値段を上げる。 */
+  | "process"
+  /** 鉱石処理の材料（水・薬品・触媒）を作る。作った分は全層で分ける。 */
+  | "material";
 export type Placement = "layer" | "surface" | "frontier";
 export type EffectTarget =
   | { kind: "machine"; id: string }
@@ -29,6 +40,17 @@ export interface Unlock {
   blueprintUpgrade?: string;
   /** 持っている実績の数がこれ以上。 */
   achievements?: number;
+  /** 移転した回数がこれ以上。 */
+  relocations?: number;
+  /**
+   * 工程 stage の機械（types に並べた種類）の台数分の合計がこれ以上（熟練の強化：Ruling AX）。
+   * 台数は機械の索引から読む（改良型は10台、上位型は100台）。
+   */
+  stageUnits?: { stage: Stage; types: readonly string[]; count: number };
+  /**
+   * 開くまでは未解放の一覧（「？？？」）にも出さない（エンドコンテンツ：はじめて遊ぶ人には見せない）。
+   */
+  hidden?: true;
 }
 export interface LayerDef {
   id: string;
@@ -93,9 +115,62 @@ export interface AchievementDef {
   id: string;
   nameKey: string;
   descKey: string;
-  check: (s: GameState) => boolean;
+  /** c は内容（鉱石処理の実績のように、レートを見る実績が使う）。 */
+  check: (s: GameState, c: Content) => boolean;
+  /**
+   * これがそろうまで（または取るまで）「実績」タブの一覧に出さず、数にも入れない（エンドコンテンツの
+   * 実績を、はじめて遊ぶ人に見せない）。取った実績の効果は、ほかの実績と同じ。
+   */
+  requires?: Unlock;
   /** 数で測れる実績の目標（check は value(s) >= need と同じ）。一覧に進み具合を出す。 */
   goal?: { value: (s: GameState) => number; need: number; unit: AchievementUnit };
+}
+/**
+ * 季節（C13）。実際の日付（ゲームの時計 s.now の、その端末の暦）で from から to まで（両端を含む。
+ * 年をまたいでもよい）。季節のあいだ、鉱脈から季節の鉱石（ores）が見つかる。
+ */
+export interface SeasonDef {
+  id: string;
+  nameKey: string;
+  /** [月, 日]（1月 = 1）。 */
+  from: [number, number];
+  to: [number, number];
+  /** 季節の鉱石の id（見つかる順）。文言は seasonOre.<id>.name。 */
+  ores: string[];
+  /** 鉱脈の光の色。 */
+  color: number;
+}
+/**
+ * 部品（I6）。その層の延べ棒（インゴット）ingots 個と、sub があれば下の部品 sub.n 個から1つ作る。
+ * 下の部品が足りなければ、自動クラフトがその場で下の部品から作る。
+ */
+export interface PartDef {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  /** 延べ棒を取る層。 */
+  layer: string;
+  ingots: number;
+  sub?: { part: string; n: number };
+}
+/** 部品で作る強化（I6）：お金と部品の両方で買う。移転で消える。 */
+export interface PartUpgradeDef {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  cost: number;
+  /** 部品の id → 個数。 */
+  parts: Record<string, number>;
+  unlock: Unlock;
+  effects: Effect[];
+}
+/**
+ * 工場都市の段階（Ruling AW）。お金を cost まで注ぎ込むと完成し、effects がずっと効く（移転しても残る）。
+ * 文言は city.<n>.name・city.<n>.desc（n は 1 から）。
+ */
+export interface CityStageDef {
+  cost: number;
+  effects: Effect[];
 }
 export interface Content {
   layers: LayerDef[];
@@ -104,4 +179,9 @@ export interface Content {
   catUpgrades: PointUpgradeDef[];
   blueprintUpgrades: PointUpgradeDef[];
   achievements: AchievementDef[];
+  seasons: SeasonDef[];
+  parts: PartDef[];
+  partUpgrades: PartUpgradeDef[];
+  /** 工場都市の段階（順に建てる）。 */
+  city: CityStageDef[];
 }

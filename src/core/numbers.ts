@@ -60,6 +60,17 @@ export function formatJa(n: number): string {
   return fixed3(n / size) + name;
 }
 
+/**
+ * 深さ（m）を cm まで：「123.45」「1,234.56」。切り捨て（まだ掘っていない深さは出さない）。
+ * 小数は常に 2 桁なので、掘っているあいだ数字の幅が変わらない。100万m 以上は formatJa に任せる。
+ */
+export function formatDepth(m: number): string {
+  if (!(m > 0)) return "0.00";
+  if (m >= 1e6) return formatJa(m);
+  const cm = Math.floor(m * 100 + 1e-6);
+  return (cm / 100).toLocaleString("ja-JP", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function formatDuration(ms: number): string {
   const total = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
   const h = Math.floor(total / 3600);
@@ -68,4 +79,10 @@ export function formatDuration(ms: number): string {
   if (h > 0) return m > 0 ? `${h}時間${m}分` : `${h}時間`;
   if (m > 0) return s > 0 ? `${m}分${s}秒` : `${m}分`;
   return `${s}秒`;
+}
+
+/** 倍率（×の後ろ）：小数1桁（1 は 1.0）。1000 以上は formatJa。 */
+export function formatMul(m: number): string {
+  if (!Number.isFinite(m) || m <= 0) return "0.0";
+  return m < 1000 ? m.toFixed(1) : formatJa(m);
 }

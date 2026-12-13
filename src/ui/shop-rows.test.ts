@@ -4,7 +4,8 @@ import { buyMachine, bulkQuote, machinePrice } from "../core/actions";
 import { formatCount, formatJa } from "../core/numbers";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
-import { digText, formatGain, gainEffect, machineRow, waitText } from "./shop-rows";
+import { rateUnit, setRateUnit } from "./rate-unit";
+import { digSaveEffect, digText, formatGain, gainEffect, machineRow, waitText } from "./shop-rows";
 
 const c = CONTENT;
 const def = (id: string) => c.machines.find((m) => m.id === id)!;
@@ -153,19 +154,25 @@ describe("machineRow: what buying adds", () => {
     expect(row.effect).toEqual({ text: "出荷が上限", tone: "flat" });
   });
 
-  it("gives diggers in meters per second", () => {
+  it("gives diggers in meters per second, with the time saved to the next layer", () => {
     const s = game(0, 0);
     s.cat.mood = 0;
     const row = machineRow(s, c, def("digger"), "topsoil", 1);
-    // 0.005 m/秒 → m/時
-    expect(row.effect).toEqual({ text: "深さ +18.0m/時", tone: "info" });
+    // 0.005 m/秒（既定は /秒）
+    expect(row.effect).toEqual({ text: "深さ +5.00mm/秒", tone: "info" });
+    expect(row.saved?.text).toBe(`${t(CONTENT.layers[1]!.nameKey)}まで あと3時間`); // 速さ 0 から
     const ten = machineRow(s, c, def("digger"), "topsoil", 10);
-    expect(ten.effect?.text).toBe("深さ +3.00m/分");
-    // 硬い層では cm/時・mm/時
+    expect(ten.effect?.text).toBe("深さ +5.00cm/秒");
+    const has = game(0, 0);
+    has.cat.mood = 0;
+    put(has, "digger", "topsoil", 1);
+    expect(machineRow(has, c, def("digger"), "topsoil", 1).saved?.text).toMatch(/まで あと.+→.+/);
+    // 硬い層では小さな mm/秒
     s.depth = 3_000;
     expect(machineRow(s, c, def("digger"), "topsoil", 1).effect?.text).toMatch(
-      /^深さ \+\d[\d.]*(cm|mm)\/時$/,
+      /^深さ \+0\.\d+mm\/秒$/,
     );
+    expect(machineRow(s, c, def("drill"), "topsoil", 1).saved).toBeUndefined();
   });
 
   it("gives generators their power and the money it unlocks", () => {
@@ -256,7 +263,7 @@ describe("gainEffect: one-off upgrades", () => {
     expect(gainEffect({ ...g, money: 1234 }, c)).toEqual({ text: "買うと +1,234/秒", tone: "up" });
     expect(gainEffect({ ...g, click: 2 }, c)).toEqual({ text: "クリック1回 +2.00 G", tone: "up" });
     expect(gainEffect({ ...g, meters: 0.5, reason: { kind: "dig" } }, c)).toEqual({
-      text: "深さ +30.0m/分",
+      text: "深さ +50.0cm/秒",
       tone: "info",
     });
     expect(gainEffect({ ...g, reason: { kind: "powerSpare" } }, c)).toEqual({
@@ -282,26 +289,81 @@ describe("gainEffect: one-off upgrades", () => {
   });
 });
 
-describe("digText: depth gain in a readable unit, floored to 3 digits", () => {
+describe("digText in /秒 (default): unit by size, floored to 3 digits", () => {
   it.each([
     [2, "深さ +2.00m/秒"],
     [1, "深さ +1.00m/秒"],
-    [0.5, "深さ +30.0m/分"],
-    [1 / 60, "深さ +1.00m/分"],
-    [0.005, "深さ +18.0m/時"],
-    [3e-4, "深さ +1.08m/時"],
-    [8.83e-5, "深さ +31.7cm/時"],
-    [7.07e-6, "深さ +2.54cm/時"],
-    [1e-6, "深さ +3.60mm/時"],
-    [6.3e-7, "深さ +2.26mm/時"],
-    [1e-8, "深さ +0.03mm/時"], // ここまで遅いものは無い：formatJa の小数2桁
+    [0.999, "深さ +99.9cm/秒"],
+    [0.01, "深さ +1.00cm/秒"],
+    [0.005, "深さ +5.00mm/秒"],
+    [0.0138, "深さ +1.38cm/秒"],
+    [0.00138, "深さ +1.38mm/秒"],
+    [3e-4, "深さ +0.300mm/秒"],
+    [8.83e-5, "深さ +0.0883mm/秒"],
+    [1.38e-5, "深さ +0.0138mm/秒"],
+    [1.23e-7, "深さ +0.000123mm/秒"],
+    [1e-6, "深さ +0.00100mm/秒"],
   ])("%d m/秒 → %s", (mps, text) => {
     expect(digText(mps)).toBe(text);
   });
 
   it("never rounds up", () => {
-    // 0.0019999… m/秒 × 3600 = 7.19999… m/時
-    expect(digText(0.0019999999)).toBe("深さ +7.19m/時");
+    expect(digText(0.0099999)).toBe("深さ +9.99mm/秒");
+  });
+});
+
+describe("digText: depth gain in the chosen time unit, floored to 3 digits", () => {
+  it.each([
+    [2, "深さ +2.00m/秒", "深さ +7,200m/時"],
+    [1, "深さ +1.00m/秒", "深さ +3,600m/時"],
+    [0.5, "深さ +50.0cm/秒", "深さ +1,800m/時"],
+    [0.005, "深さ +5.00mm/秒", "深さ +18.0m/時"],
+    [3e-4, "深さ +0.300mm/秒", "深さ +1.08m/時"],
+    [8.83e-5, "深さ +0.0883mm/秒", "深さ +31.7cm/時"],
+    [7.07e-6, "深さ +0.00707mm/秒", "深さ +2.54cm/時"],
+    [1e-6, "深さ +0.00100mm/秒", "深さ +3.60mm/時"],
+    [6.3e-7, "深さ +0.000630mm/秒", "深さ +2.26mm/時"],
+  ])("%d m/秒 → %s / %s", (mps, sec, hour) => {
+    expect(digText(mps, "sec")).toBe(sec);
+    expect(digText(mps, "hour")).toBe(hour);
+  });
+
+  it("defaults to /秒 and follows the chosen unit", () => {
+    expect(rateUnit()).toBe("sec");
+    expect(digText(0.005)).toBe("深さ +5.00mm/秒");
+    setRateUnit("hour");
+    try {
+      expect(digText(0.005)).toBe("深さ +18.0m/時");
+    } finally {
+      setRateUnit("sec");
+    }
+  });
+
+  it("never rounds up", () => {
+    // 0.0019999… m/秒 × 3600 = 7.19999… m/時、×1000 = 1.99999… mm/秒
+    expect(digText(0.0019999999, "hour")).toBe("深さ +7.19m/時");
+    expect(digText(0.0019999999, "sec")).toBe("深さ +1.99mm/秒");
+  });
+});
+
+describe("digSaveEffect: time to the next layer, before to after", () => {
+  const next = CONTENT.layers[1]!;
+  const name = t(next.nameKey);
+  const D = next.startDepth;
+  it("shows before to after with the top bar's time format", () => {
+    expect(digSaveEffect(0, c, D / 1800, D / 1800)?.text).toBe(`${name}まで あと30分→15分`);
+    expect(digSaveEffect(0, c, D / 1800, D / 1800)?.tone).toBe("info");
+  });
+  it("rate 0: only the after time", () => {
+    expect(digSaveEffect(0, c, 0, D / 600)?.text).toBe(`${name}まで あと10分`);
+  });
+  it("hidden when both format to the same text", () => {
+    expect(digSaveEffect(0, c, D / 36_000, D / 1e9)).toBeUndefined();
+  });
+  it("hidden past the last layer or without a dig gain", () => {
+    const last = CONTENT.layers[CONTENT.layers.length - 1]!;
+    expect(digSaveEffect(last.startDepth, c, 1, 1)).toBeUndefined();
+    expect(digSaveEffect(0, c, 1, 0)).toBeUndefined();
   });
 });
 

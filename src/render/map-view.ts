@@ -35,6 +35,13 @@ export interface MapView {
   viewHint(cover?: ScreenCover): FeverViewHint | null;
   /** 画面の右で HUD に隠れる幅（画面 px）。世界の右端をその手前まで動かせるようにする。 */
   setInsetRight(px: number): void;
+  /**
+   * 画面の上で HUD（お金の帯と効果チップ）に隠れる高さ（画面 px）。いちばん上まで動かしたとき、
+   * 世界の上端（地上のやぐらの先）がその下に来るようにする。
+   */
+  setInsetTop(px: number): void;
+  /** 地図の「数値」（いまの速さ・倍率・稼ぎ）を出すか。機械とベルトの動く速さはいつも本当の流れ。 */
+  setNumbers(show: boolean): void;
   /** 機械の上にカーソルが来た／機械をタップした（null：離れた・ほかをタップ・マップを動かした）。 */
   onMachineHover(cb: (info: MachineHover | null) => void): () => void;
   destroy(): void;
@@ -132,6 +139,8 @@ export interface GameLike {
   rates(): Rates;
   click(): ClickResult;
   claimFever(): FeverClaim | null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  on(ev: string, cb: (...a: any[]) => void): () => void;
+  /** 地底のワーム id を倒す（C6。無ければワームは押せない）。 */
+  popWorm?(id: number): { money: number; golden: boolean } | null;
+  /** マップが聞くのは掘ったとき（HUD など別の場所からのクリックも、最前線から数字を出すため）だけ。 */
+  on(ev: "click", cb: (r: ClickResult) => void): () => void;
 }

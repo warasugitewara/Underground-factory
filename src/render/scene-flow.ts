@@ -10,21 +10,19 @@ import {
   layerGeometry,
   PX,
   zoneX,
+  type BeltClock,
   type JamStage,
 } from "./scene-logic";
 import { SURFACE_BELT } from "./scene-terrain";
 import type { SpriteTextures } from "./textures";
 import { GROUND_Y, SHAFT_X, SURFACE_SPOTS, type Rect, type WorldLayout } from "./world";
 
-/** ベルトの速さ（ワールド px/秒） */
-const BELT_SPEED = 42;
-const LIFT_SPEED = 120;
+/** 縦穴の昇降は地上のベルトのこの倍の速さ。 */
+const LIFT_FACTOR = 3;
 /** 品物（8x8 を 2 倍）の中心を、ベルトの上面に載る高さへ */
 const ON_BELT = -2;
 const SURFACE_LANE = { x0: SURFACE_BELT.x0 - 8, x1: SURFACE_BELT.x1 - 8, y: GROUND_Y - 10 };
 const DEPOT = SURFACE_SPOTS.depot;
-/** 警告マークを工程の見出しの中心からどれだけ右に置くか。 */
-const WARN_DX = 34;
 
 /** 毎フレーム使い回すスプライトの置き場。 */
 class Pool {
@@ -61,13 +59,19 @@ export class Flow {
 
   constructor(private tex: SpriteTextures) {}
 
-  update(layout: WorldLayout, lines: LayerLine[], view: Rect, time: number): void {
+  update(
+    layout: WorldLayout,
+    lines: LayerLine[],
+    view: Rect,
+    time: number,
+    clock: BeltClock,
+  ): void {
     const items = this.items;
     const marks = this.marks;
     items.begin();
     marks.begin();
     const pad: Rect = { x: view.x - 16, y: view.y - 16, w: view.w + 32, h: view.h + 32 };
-    const rects = new Map(layout.layers.map((l) => [l.id, l.rect]));
+    const rects = new Map(layout.layers.map((l) => [l.id, l]));
 
     let total = 0;
     let deepestOut = GROUND_Y;
@@ -75,25 +79,26 @@ export class Flow {
     const flowing: LayerLine[] = [];
 
     for (const line of lines) {
-      const rect = rects.get(line.layer);
-      if (!rect) continue;
-      const geo = layerGeometry(rect.y);
+      const placed = rects.get(line.layer);
+      if (!placed) continue;
+      const geo = layerGeometry(placed.rect.y, placed.reach);
+      const dist = clock.distOf(line.layer);
       const flow = line.ore + line.ingot;
       const ore = this.tex.item("ore", line.layer);
       const ingot = this.tex.item("ingot", line.layer);
 
-      if (flow > 0) {
+      if (flow > 0 && geo.reach !== "none") {
         total += flow;
         flowing.push(line);
         deepestOut = Math.max(deepestOut, geo.laneOut.y);
         const n = itemCount(flow);
         const inn = geo.laneIn;
-        for (const x of lanePositions(n, (time * BELT_SPEED) / (inn.x1 - inn.x0), inn.x0, inn.x1)) {
+        for (const x of lanePositions(n, dist / (inn.x1 - inn.x0), inn.x0, inn.x1)) {
           items.put(ore, x, inn.y + ON_BELT, pad);
         }
         const out = geo.laneOut;
         const ingots = Math.round((n * line.ingot) / flow);
-        const xs = lanePositions(n, (time * BELT_SPEED) / (out.x1 - out.x0), out.x1, out.x0);
+        const xs = lanePositions(n, dist / (out.x1 - out.x0), out.x1, out.x0);
         xs.forEach((x, i) => items.put(i < ingots ? ingot : ore, x, out.y + ON_BELT, pad));
       }
 
@@ -104,10 +109,9 @@ export class Flow {
       }
       if (jam.warn === "ship") shipJam = true;
       else if (jam.warn) {
-        // 工程の見出し（2 文字）の右隣
-        const z = zoneX(jam.warn);
+        // 詰まった工程の手前の、ベルトの上の鉱石の山の上（見出しの横には「ボトルネック」の文字）
         const bob = Math.round(Math.sin(time * 4) * 3);
-        marks.put(this.tex.first("warn"), (z.x0 + z.x1) / 2 + WARN_DX, geo.warnY + bob, pad);
+        marks.put(this.tex.first("warn"), pileX(jam.warn), geo.warnY + bob, pad);
       }
     }
 
@@ -117,11 +121,16 @@ export class Flow {
       const n = itemCount(total);
       const lift =
         liftBottom > GROUND_Y
-          ? lanePositions(n, (time * LIFT_SPEED) / (liftBottom - GROUND_Y), liftBottom, GROUND_Y)
+          ? lanePositions(
+              n,
+              (clock.surface * LIFT_FACTOR) / (liftBottom - GROUND_Y),
+              liftBottom,
+              GROUND_Y,
+            )
           : [];
       const surf = lanePositions(
         n,
-        (time * BELT_SPEED) / (SURFACE_LANE.x1 - SURFACE_LANE.x0),
+        clock.surface / (SURFACE_LANE.x1 - SURFACE_LANE.x0),
         SURFACE_LANE.x0,
         SURFACE_LANE.x1,
       );

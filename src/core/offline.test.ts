@@ -143,3 +143,39 @@ describe("applyOffline", () => {
     expect(s.cat.lastFedAt).toBe(50 * 60_000);
   });
 });
+
+// Ruling BC：留守の記録（プレイと放置の統計）
+describe("applyOffline records the time away (Ruling BC)", () => {
+  it("starts at zero in a new game", () => {
+    expect(newGame(0).stats).toMatchObject({
+      awayMs: 0,
+      awayLongestMs: 0,
+      awayEarned: 0,
+      runPlayMs: 0,
+      runAwayMs: 0,
+    });
+  });
+  it("adds the real away time (not only the capped part), the longest absence and the money", () => {
+    const s = withLine();
+    const a = applyOffline(s, CONTENT, 20 * H);
+    expect(a.appliedMs).toBe(8 * H);
+    expect(s.stats.awayMs).toBe(20 * H);
+    expect(s.stats.runAwayMs).toBe(20 * H);
+    expect(s.stats.awayLongestMs).toBe(20 * H);
+    expect(a.money).toBeGreaterThan(0);
+    expect(s.stats.awayEarned).toBe(a.money);
+    const b = applyOffline(s, CONTENT, 2 * H);
+    expect(s.stats.awayMs).toBe(22 * H);
+    expect(s.stats.runAwayMs).toBe(22 * H);
+    expect(s.stats.awayLongestMs).toBe(20 * H);
+    expect(s.stats.awayEarned).toBeCloseTo(a.money + b.money, 6);
+    // 遊んだ時間は増えない
+    expect(s.stats.playMs).toBe(0);
+    expect(s.stats.runPlayMs).toBe(0);
+  });
+  it("a negative or broken elapsed adds nothing", () => {
+    const s = withLine();
+    for (const ms of [-5_000, NaN, Infinity]) applyOffline(s, CONTENT, ms);
+    expect(s.stats).toMatchObject({ awayMs: 0, awayLongestMs: 0, awayEarned: 0, runAwayMs: 0 });
+  });
+});

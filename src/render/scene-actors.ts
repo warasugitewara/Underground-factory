@@ -22,7 +22,8 @@ export class FeverSpotView {
     this.view.visible = false;
   }
 
-  update(s: GameState, layout: WorldLayout, time: number): void {
+  /** glow は光の色（季節のあいだは季節の色：C13）。 */
+  update(s: GameState, layout: WorldLayout, time: number, glow = 0xffd98a): void {
     const spot = s.fever.spot;
     const rect = spot && spot.expiresAt > s.now && layout.layers.find((l) => l.id === spot.layer);
     if (!spot || !rect) {
@@ -40,7 +41,7 @@ export class FeverSpotView {
     this.glow
       .clear()
       .circle(0, 0, 30 + pulse * 10)
-      .fill({ color: 0xffd98a, alpha: 0.12 + pulse * 0.12 })
+      .fill({ color: glow, alpha: 0.12 + pulse * 0.12 })
       .circle(0, 0, 20)
       .fill({ color: 0xf2a33a, alpha: 0.25 });
   }

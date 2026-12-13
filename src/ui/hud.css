@@ -147,6 +147,11 @@
   color: var(--amber);
   font-size: 20px;
 }
+/* 深さは cm まで毎回動くので、数字の幅をそろえ、4 桁（9,999.99 m）までは場所を取っておく */
+.hud-resources .depth-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 10ch;
+}
 .hud-resources .power b {
   color: var(--teal);
 }
@@ -383,6 +388,9 @@
 }
 .hud-tabs button {
   flex: 1;
+  /* 2周目はタブが7つ（都市）。スマホの幅に収まるよう、字の幅より狭くなってもよい */
+  min-width: 0;
+  padding-inline: 2px;
   height: 44px;
   background: transparent;
   border: 0;
@@ -450,15 +458,77 @@
   color: var(--amber-soft);
   background: var(--amber-bg);
 }
-/* 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり */
-.hud-layer-set {
+/* 層のいまの稼ぎ（地図の「数値」と一緒に隠す）：名前の下の小さな 2 行目 */
+.hud-layers button:has(.earn) {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  padding: 2px 10px;
+}
+.hud-layers .earn {
+  font-family: var(--num);
+  font-size: 10px;
+  color: var(--sub);
+}
+/* 鉱石処理の一行（置く層の品物の値段の倍率と、材料が足りない段） */
+.hud-process {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
+  font-size: 12px;
+}
+.hud-process .mul {
+  color: var(--amber-soft);
+  font-weight: 700;
+}
+.hud-process .short {
+  color: var(--warn);
+}
+/* 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり */
+.hud-layer-set {
+  /* details は display: flex が効かないブラウザがあるので、すき間は子の margin で取る */
+  display: block;
   padding: 6px 8px;
   border: 1px dashed var(--line);
   border-radius: 8px;
   font-size: 12px;
+}
+.hud-layer-set > * + * {
+  margin-top: 6px;
+}
+.hud-layer-set > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-height: 28px;
+  align-content: center;
+  cursor: pointer;
+  list-style: none;
+}
+.hud-layer-set > summary::-webkit-details-marker {
+  display: none;
+}
+.hud-layer-set > summary::before {
+  content: "▸";
+  color: var(--sub);
+}
+.hud-layer-set[open] > summary::before {
+  content: "▾";
+}
+.hud-layer-set > summary .ttl {
+  font-weight: 700;
+  color: var(--amber);
+}
+.hud-layer-set > summary .sum {
+  color: var(--sub);
+}
+@media (max-width: 767px) {
+  /* スマホ：開け閉めする見出しも、ほかのボタンと同じく指で押せる高さに */
+  .hud-layer-set > summary {
+    min-height: 44px;
+  }
 }
 .hud-layer-set .oc {
   display: flex;
@@ -735,6 +805,36 @@
   color: var(--amber-soft);
   background: var(--amber-bg);
 }
+/* 実績タブのいちばん上の記録（Ruling BC） */
+.hud-records h3 {
+  margin: 0 0 4px;
+}
+.hud-records dl {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hud-records dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hud-records dt {
+  font-size: 12px;
+  color: var(--sub);
+}
+.hud-records dd {
+  margin: 0;
+  font-family: var(--num);
+  font-size: 13px;
+  white-space: nowrap;
+}
 /* 実績の一覧 */
 .hud-ach-head {
   margin: 0;
@@ -886,6 +986,15 @@
 }
 .hud-mapctl .frontier {
   background: var(--amber-bg);
+  border-color: var(--amber);
+}
+/* 地図の「数値」：押しているあいだ（出している）は琥珀の縁 */
+.hud-mapctl .numbers {
+  font-size: 12px;
+  color: var(--sub);
+}
+.hud-mapctl .numbers[aria-pressed="true"] {
+  color: var(--amber-soft);
   border-color: var(--amber);
 }
 .hud-minimap {
@@ -1081,6 +1190,28 @@
 }
 .hud-machine-info li.warn {
   color: #ffb39c;
+}
+/* 倍率の内訳・合計・いま（Ruling AY） */
+.hud-machine-info .mul {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.hud-machine-info .mul .parts {
+  color: var(--sub);
+}
+.hud-machine-info .mul .sum {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-family: var(--num);
+}
+.hud-machine-info .mul .sum b {
+  font-weight: 400;
+  color: var(--amber-soft);
+}
+.hud-machine-info .mul .now {
+  color: var(--text);
 }
 .hud-machine-info .bottleneck {
   margin-top: 8px;

@@ -50,7 +50,8 @@ test("the achievement chip opens the achievement tab with every achievement and 
   await page.getByRole("button", { name: "実績 +3%" }).click();
   await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
   const body = page.locator("#hud-shop-body");
-  const total = CONTENT.achievements.length;
+  // はじめて遊ぶ人に見せる実績（エンドコンテンツの実績は、そろうまで出さない）
+  const total = CONTENT.achievements.filter((a) => !a.requires).length;
   await expect(body).toContainText(`実績 3/${total}・1つにつき全体の生産 +1%（いま +3%）`);
   await expect(body.locator("[data-ach]")).toHaveCount(total);
   const got = body.locator('[data-ach="depth-50"]');
@@ -61,6 +62,43 @@ test("the achievement chip opens the achievement tab with every achievement and 
   await expect(next).toContainText("腕ならし");
   await expect(next).toContainText("100回クリックする。");
   await expect(next).toContainText("40/100回");
+});
+
+test("the achievement tab starts with the play and away records, and time away is added (Ruling BC)", async ({
+  page,
+}) => {
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.achievements = ["earn-1k"];
+    // 2時間と30秒前に閉じた工場（開くと留守の分が足される）
+    s.now -= 2 * HOUR + 30_000;
+    s.savedAt = s.now;
+    Object.assign(s.stats, {
+      playMs: 26 * HOUR + 3 * MIN + 1_000,
+      awayMs: 10 * HOUR,
+      awayLongestMs: HOUR,
+      awayEarned: 0,
+      runPlayMs: 20_000,
+      runAwayMs: 0,
+    });
+  });
+  await page.getByRole("button", { name: "受け取る" }).click();
+  await page.getByRole("tab", { name: "実績" }).click();
+  const body = page.locator("#hud-shop-body");
+  const records = body.locator(".hud-records");
+  await expect(records.getByRole("heading", { name: "記録" })).toBeVisible();
+  // 実績の一覧より上
+  const top = async (sel: string) => (await body.locator(sel).first().boundingBox())!.y;
+  expect(await top(".hud-records")).toBeLessThan(await top(".hud-ach-head"));
+  const row = (id: string) => records.locator(`[data-record="${id}"]`);
+  await expect(row("play")).toHaveText(/プレイ時間\s*26時間3分/);
+  await expect(row("away")).toHaveText(/放置時間\s*12時間0分/);
+  await expect(row("awayLongest")).toHaveText(/いちばん長い放置\s*2時間0分/);
+  await expect(row("runPlay")).toHaveText(/この移転のプレイ時間\s*1分未満/);
+  await expect(row("runAway")).toHaveText(/この移転の放置時間\s*2時間0分/);
+  await expect(row("awayEarned")).toHaveText(/放置中の稼ぎ\s*0 G/);
 });
 
 test("buying ×10 adds ten machines and takes the total shown on the button", async ({ page }) => {
@@ -302,7 +340,7 @@ test.describe("on a phone", () => {
     await chip.tap();
     await expect(page.getByRole("tab", { name: "実績" })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#hud-shop-body")).toContainText(
-      `実績 1/${CONTENT.achievements.length}`,
+      `実績 1/${CONTENT.achievements.filter((a) => !a.requires).length}`,
     );
     for (const name of ["機械", "効果", "猫", "転生", "実績"]) {
       const tab = (await page.getByRole("tab", { name }).boundingBox())!;
@@ -316,5 +354,100 @@ test.describe("on a phone", () => {
       expect(b.x + b.width, name).toBeLessThanOrEqual(390);
       expect(b.height, name).toBeGreaterThanOrEqual(44);
     }
+    // 速さの単位（/秒 と /時）も同じ大きさで押せ、押すと掘削機の行の単位が変わる
+    const units = page.getByRole("group", { name: "速さの単位" });
+    for (const name of ["/秒", "/時"]) {
+      const b = (await units.getByRole("button", { name, exact: true }).boundingBox())!;
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390);
+      expect(b.height, name).toBeGreaterThanOrEqual(44);
+    }
+    await expect(units.getByRole("button", { name: "/秒", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await units.getByRole("button", { name: "/時", exact: true }).tap();
+    await expect(units.getByRole("button", { name: "/時", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
+
+  test("past 50 m the six tabs (with 地底) fit the phone and each one can be tapped", async ({
+    page,
+  }) => {
+    await bootWith(page, (s) => {
+      quiet(s);
+      s.depth = 60;
+    });
+    const names = ["機械", "効果", "猫", "転生", "実績", "地底"];
+    await expect(page.getByRole("tab")).toHaveCount(names.length);
+    expect(await page.getByRole("tab").allInnerTexts()).toEqual(names);
+    for (const name of names) {
+      const tab = page.getByRole("tab", { name });
+      const b = (await tab.boundingBox())!;
+      expect(b.x, name).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390);
+      expect(b.height, name).toBeGreaterThanOrEqual(44);
+      // 真ん中を押すと、そのタブに当たる（ほかのものに隠れていない）
+      const hit = await tab.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!at && el.contains(at);
+      });
+      expect(hit, name).toBe(true);
+      await tab.tap();
+      await expect(tab, name).toHaveAttribute("aria-selected", "true");
+      await expect(page.locator(".hud-shop"), name).toHaveClass(/\bopen\b/);
+    }
+    await expect(page.locator("#hud-shop-body")).toContainText("ワームの巣穴");
+    // シートを閉じる ▾ はタブの並びの中にあるが、タブではない：←→ でタブは動かない
+    await page.getByRole("button", { name: "ショップを閉じる" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("Home");
+    await expect(page.getByRole("tab", { name: "地底" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("in the second run the seven tabs (with 都市) fit the phone and each one can be tapped", async ({
+    page,
+  }) => {
+    await bootWith(page, (s) => {
+      quiet(s);
+      s.depth = 60;
+      s.stats.relocations = 1;
+    });
+    const names = ["機械", "効果", "猫", "転生", "都市", "実績", "地底"];
+    await expect(page.getByRole("tab")).toHaveCount(names.length);
+    expect(await page.getByRole("tab").allInnerTexts()).toEqual(names);
+    for (const name of names) {
+      const tab = page.getByRole("tab", { name });
+      const b = (await tab.boundingBox())!;
+      expect(b.x, name).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.width, name).toBeLessThanOrEqual(390);
+      expect(b.height, name).toBeGreaterThanOrEqual(44);
+      await tab.tap();
+      await expect(tab, name).toHaveAttribute("aria-selected", "true");
+    }
+    await page.getByRole("tab", { name: "都市" }).tap();
+    for (const id of ["10", "50", "all"]) {
+      const b = (await page.locator(`[data-city-pour="${id}"]`).boundingBox())!;
+      expect(b.x + b.width, id).toBeLessThanOrEqual(390);
+      expect(b.height, id).toBeGreaterThanOrEqual(44);
+    }
+  });
+});
+
+test("a digger row shows its dig rate per second and the time saved to the next layer", async ({
+  page,
+}) => {
+  // 掘削機を1台持たせる：速さ 0 だと「→」は出ない（あと◯だけ）。
+  await bootWith(page, (s) => {
+    quiet(s);
+    s.money = 1_000_000;
+    s.earnedAllTime = 1_000_000;
+    buyMachines(s, CONTENT, "digger", "frontier", 1);
+  });
+  const row = page.locator('.hud-row[data-machine="digger"]');
+  await expect(row).toBeVisible();
+  await expect(row.locator("[data-effect]")).toHaveText(/^深さ \+[\d.]+(m|cm|mm)\/秒$/);
+  await expect(row.locator("[data-saved]")).toHaveText(/まで あと.+→.+/);
 });

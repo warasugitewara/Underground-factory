@@ -6,11 +6,14 @@ import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { ClickResult } from "../core/actions";
 import { formatJa } from "../core/numbers";
+import { liveFor, type LiveView } from "../core/live";
 import type { LayerLine, Rates } from "../core/rates";
+import { activeSeason } from "../core/season";
 import type { GameState } from "../core/types";
 import {
   centerOn,
   clampCamera,
+  followTopStop,
   fitZoom,
   panBy,
   screenToWorld,
@@ -32,11 +35,12 @@ import {
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
-import { contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
+import { BeltClock, contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
 import { depthToY, layoutWorld, machineAt, SHAFT_X, WORLD_W, type WorldLayout } from "./world";
+import { WormsView } from "./worms-view";
 
 export type { GameLike, MachineHover, MapView } from "./map-view";
 
@@ -85,7 +89,9 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const terrain = new Terrain(c, tex);
   const machines = new Machines(c, tex);
   const flow = new Flow(tex);
+  const belts = new BeltClock();
   const fever = new FeverSpotView(tex);
+  const worms = new WormsView(tex);
   const cat = new CatView(tex);
   const fx = new Fx();
 
@@ -93,6 +99,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   world.addChild(
     terrain.back,
     terrain.dug,
+    terrain.live,
     terrain.belts,
     // 最前線より下の暗がりは広間やベルトも覆う。機械とその品物はその上（買った機械は見える）
     terrain.dark,
@@ -102,6 +109,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     terrain.face,
     machines.labels,
     flow.marks.view,
+    worms.view,
     fever.view,
     cat.sprite,
     fx.world,
@@ -133,6 +141,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const worldSize = () => ({ w: layout.width, h: layout.height });
   // 右に浮かぶショップなどに隠れる幅（HUD が setInsetRight で知らせる）
   let insetRight = 0;
+  // 上に浮かぶお金の帯と効果チップに隠れる高さ（HUD の大きさから main.ts が setInsetTop で知らせる）
+  let insetTop = 0;
   // 既定の拡大率は「画面に合わせる」（Ruling AD）：世界の幅が、ショップの左の見えている幅にちょうど収まる。
   // 手で拡大縮小するまでは、画面の大きさが変わるたびに合わせ直す
   let fit = fitZoom(view.w, insetRight, WORLD_W);
@@ -164,7 +174,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     );
   };
   const setCamera = (next: Camera, force = false) => {
-    const clamped = clampCamera(next, view, worldSize(), insetRight);
+    const clamped = clampCamera(next, view, worldSize(), insetRight, insetTop);
     const changed =
       clamped.x !== cam.x || clamped.y !== cam.y || clamped.zoom !== cam.zoom || force;
     cam = clamped;
@@ -195,8 +205,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
   /**
    * 拡大率は段（zoomStops：ZOOM_STEPS と画面に合わせた倍率）の値ちょうどにする。at（画面座標）の下の点は
-   * 動かさない。合わせた倍率に戻ったら、また画面の大きさに合わせて付いていく。いちばん小さい段から
-   * さらに縮小すると合わせた倍率へ戻る（stepZoom の fit）。
+   * 動かさない。合わせた倍率に戻ったら、また画面の大きさに合わせて付いていく。縮小・拡大とも端の段で止まる。
    */
   const zoomTo = (z: number, at: Pt) => {
     autoFit = Math.abs(z - fit) < 1e-9;
@@ -222,8 +231,9 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     fx.float(t("map.gain", { money: formatJa(r.money) }), at);
   };
   // HUD など別の場所からのクリックも、最前線から数字を出す（自分のタップは二重にしない）
-  const offClick = game.on("click", (r: unknown) => {
-    if (r && typeof r === "object") showClick(r as ClickResult, tapAt ?? faceCenter());
+  const offClick = game.on("click", (r) => {
+    terrain.strike(); // つるはしを岩に当てる
+    showClick(r, tapAt ?? faceCenter());
   });
 
   /** 画面の点の下の機械（「×N」にまとめた分は無し）。 */
@@ -237,6 +247,18 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const tap = (screen: Pt) => {
     const w = screenToWorld(cam, screen, view);
     const spot = fever.hit(w);
+    // 地底のワーム（C6）：押したら倒して、返ったお金を出す（鉱脈が重なっていれば鉱脈が先）
+    const worm = !spot && game.popWorm ? worms.hit(w) : null;
+    if (worm) {
+      emitHover(null);
+      const r = game.popWorm!(worm.id);
+      if (r) {
+        const color = r.golden ? 0xffe27a : 0xe89a9a;
+        fx.float(t("map.gain", { money: formatJa(r.money) }), worm, color, r.golden ? 26 : 20);
+        if (!reducedMotion?.matches) fx.chipsAt(worm, color);
+      }
+      return;
+    }
     // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
     emitHover(spot || contains(layout.digFace, w) ? null : machineHit(screen));
     if (spot) {
@@ -293,7 +315,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const updateHover = (p: Pt | null) => {
     const w = p && screenToWorld(cam, p, view);
     const overFace = !!w && contains(layout.digFace, w);
-    const over = overFace || (!!w && !!fever.hit(w));
+    const over = overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w)));
     terrain.setHover(overFace);
     // ドラッグ中は説明を出さない
     const machine = p && !over && tracker.active === 0 ? machineHit(p) : null;
@@ -341,7 +363,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     // Ctrl＋ホイールは 1 ノッチで 1 段
     const r = wheelZoomStep(wheelAcc, deltaY);
     wheelAcc = r.acc;
-    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step, stops, fit), g.at);
+    if (r.step !== 0) zoomTo(stepZoom(cam.zoom, r.step, stops), g.at);
   };
   let wheelAcc = 0;
   canvas.addEventListener("pointerdown", onDown);
@@ -389,7 +411,19 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   let time = 0;
   let ratesAge = Infinity;
   let lines: LayerLine[] = [];
-  let lineMap = new Map<string, LayerLine>();
+  let rates: Rates | null = null;
+  let ratesOf: GameState | null = null;
+  let live: LiveView | null = null;
+  // 通しテスト用：地図の数字を出しているか・いちばん上の層の採掘の行（canvas の中は DOM から見えない）
+  let numbersAttr: string | null | undefined;
+  let cityAttr = -1;
+  const updateNumbersAttr = () => {
+    const text = terrain.firstMineText();
+    if (text === numbersAttr) return;
+    numbersAttr = text;
+    if (text) canvas.dataset.liveMine = text;
+    else delete canvas.dataset.liveMine;
+  };
   const frame = (ticker: Ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000);
     time += dt;
@@ -401,15 +435,37 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     if (ratesAge >= RATES_EVERY_S) {
       ratesAge = 0;
       const r: Rates = game.rates();
-      lines = r.lines;
-      lineMap = new Map(lines.map((l) => [l.layer, l]));
+      if (r !== rates || s !== ratesOf) {
+        // レートが変わったときだけ：いまの数字・機械の動く速さ・ベルトの速さ
+        rates = r;
+        ratesOf = s;
+        lines = r.lines;
+        live = liveFor(s, c, r);
+        belts.setRates(lines, r.powerEfficiency);
+      }
     }
+    belts.advance(dt);
 
     const vr = viewRect(cam, view, 32);
-    terrain.update(layout, lineMap, time, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
-    machines.update(s, layout, vr, time);
-    flow.update(layout, lines, vr, time);
-    fever.update(s, layout, time);
+    terrain.still = reducedMotion?.matches ?? false;
+    terrain.setWorkshop(s.craft.level, s.craft.make.length > 0);
+    const city = terrain.setCity(s.city.built);
+    if (city !== cityAttr) {
+      cityAttr = city;
+      // 通しテスト用：地上に描いている工場都市の建物の数
+      canvas.dataset.cityBuildings = String(city);
+    }
+    terrain.update(layout, time, belts, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
+    // 同じ live なら何もしない（層を作り直した直後だけ、新しい文字に書き直す）
+    if (live) {
+      machines.setLive(live);
+      terrain.setLive(live);
+    }
+    machines.update(s, layout, vr, dt);
+    flow.update(layout, lines, vr, time, belts);
+    updateNumbersAttr();
+    worms.update(s, layout, time);
+    fever.update(s, layout, time, activeSeason(s, c)?.color);
     cat.update(s, time, dt);
     fx.update(dt, toScreen);
     updateHint();
@@ -432,7 +488,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     /** 段を 1 つ動かす（f > 1 で拡大、f < 1 で縮小）。 */
     zoomBy(f) {
       if (f === 1) return;
-      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1, stops, fit), { x: view.w / 2, y: view.h / 2 });
+      zoomTo(stepZoom(cam.zoom, f > 1 ? 1 : -1, stops), { x: view.w / 2, y: view.h / 2 });
     },
     viewHint(cover) {
       refreshLayout();
@@ -449,6 +505,17 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       if (px === insetRight) return;
       insetRight = px;
       refit();
+    },
+    setInsetTop(px) {
+      if (px === insetTop) return;
+      // いちばん上にいたら、新しい高さでもいちばん上に（伸びた HUD の下に地上を出す）
+      const next = followTopStop(cam, view, worldSize(), insetRight, insetTop, px);
+      insetTop = px;
+      setCamera(next, true);
+    },
+    setNumbers(show) {
+      terrain.setNumbers(show);
+      canvas.dataset.numbers = show ? "on" : "off";
     },
     onMachineHover(cb) {
       hoverListeners.add(cb);

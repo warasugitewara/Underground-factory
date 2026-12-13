@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { newGame } from "../core/state";
+import type { GameState } from "../core/types";
 import { CONTENT } from "./index";
 
-const check = (id: string) => CONTENT.achievements.find((a) => a.id === id)!.check;
+const check = (id: string) => (s: GameState) =>
+  CONTENT.achievements.find((a) => a.id === id)!.check(s, CONTENT);
 
 describe("fever achievements", () => {
   it("come right after fever-10", () => {

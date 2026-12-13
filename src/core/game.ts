@@ -2,6 +2,8 @@ import type { Content } from "../content";
 import * as actions from "./actions";
 import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
+import { pourCity, type PourResult } from "./city";
+import * as craft from "./craft";
 import { claimFever } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
 import * as layerSettings from "./layer-settings";
@@ -10,21 +12,34 @@ import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
 import type { MergeTier } from "./tier";
 import { tick } from "./tick";
-import type { FeverClaim, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
+import type { FeverClaim, FeverSpot, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
+import * as worm from "./worm";
 
 /**
+ * イベントと、受け取る値。
  * 'change' は状態が変わるたび（advance 1回につき最大1回）。'click' は click() の戻り値そのもの。
  * 'catFind' は猫が見つけてきたお金の額、'catPoints' は増えた猫ポイントの数（オフラインの分は 'offline' の報告に入る）。
+ * 'wormSpawn' は地底のワームが新しく出たとき（C6）。'seasonOre' は季節の鉱石を見つけたとき（C13、鉱石の id）。
  */
-export type GameEvent =
-  | "change"
-  | "layerUnlocked"
-  | "achievement"
-  | "feverSpawn"
-  | "offline"
-  | "click"
-  | "catFind"
-  | "catPoints";
+export interface GameEvents {
+  change: undefined;
+  /** 開いた層の id。 */
+  layerUnlocked: string;
+  /** 達成した実績の id。 */
+  achievement: string;
+  feverSpawn: FeverSpot | null;
+  offline: OfflineReport;
+  click: ClickResult;
+  catFind: number;
+  catPoints: number;
+  wormSpawn: undefined;
+  seasonOre: string;
+  /** 完成した工場都市の段階（0 から）。 */
+  cityStage: number;
+  /** 工場都市をはじめて全部完成させた（クリア）。そのときの全体のプレイ時間。 */
+  cityClear: number;
+}
+export type GameEvent = keyof GameEvents;
 type Listener = (payload?: unknown) => void;
 
 const STEP_MS = 100;
@@ -101,6 +116,7 @@ export class Game {
       if (ev.fever === "spawned") this.emit("feverSpawn", s.fever.spot);
       if (ev.catFind > 0) this.emit("catFind", ev.catFind);
       if (ev.catPoints > 0) this.emit("catPoints", ev.catPoints);
+      if (ev.worm) this.emit("wormSpawn");
     }
     if (ticks > 0) {
       updateGuide(s, this.content);
@@ -195,9 +211,61 @@ export class Game {
   claimFever(): FeverClaim | null {
     const claim = claimFever(this.state, this.content, this.rng);
     if (claim) {
+      if (claim.seasonOre) this.emit("seasonOre", claim.seasonOre);
       this.emit("change");
     }
     return claim;
+  }
+
+  /** 地底のワームの巣穴を開ける（C6）。 */
+  openWormNest(): boolean {
+    return this.mutate(worm.openNest(this.state));
+  }
+
+  /** ワームを呼ぶ・止める。 */
+  setWormCalling(on: boolean): boolean {
+    return this.mutate(worm.setWormCalling(this.state, on));
+  }
+
+  /** ワーム id を倒す。返ったお金と金色だったかを返す。 */
+  popWorm(id: number): { money: number; golden: boolean } | null {
+    const r = worm.popWorm(this.state, id);
+    this.mutate(r !== null);
+    return r;
+  }
+
+  /** いるワームを全部倒す。返ったお金の合計を返す。 */
+  popAllWorms(): number {
+    const had = this.state.worms.list.length > 0;
+    const money = worm.popAllWorms(this.state);
+    this.mutate(had);
+    return money;
+  }
+
+  /** 工房を建てる・1つ上げる（I6）。 */
+  buyWorkshop(): boolean {
+    return this.mutate(craft.buyWorkshop(this.state, this.content));
+  }
+
+  /** 部品 part を作る・止める。 */
+  setCraft(part: string, on: boolean): boolean {
+    return this.mutate(craft.setCraft(this.state, this.content, part, on));
+  }
+
+  /** 部品の強化を買う。 */
+  buyPartUpgrade(id: string): boolean {
+    return this.mutate(craft.buyPartUpgrade(this.state, this.content, id));
+  }
+
+  /** 工場都市のいまの段階に、お金を amount だけ注ぎ込む（Ruling AW）。 */
+  pourCity(amount: number): PourResult | null {
+    const r = pourCity(this.state, this.content, amount);
+    if (r) {
+      if (r.completed !== null) this.emit("cityStage", r.completed);
+      if (r.cleared) this.emit("cityClear", this.state.stats.playMs);
+    }
+    this.mutate(r !== null);
+    return r;
   }
 
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */
@@ -232,6 +300,8 @@ export class Game {
       if (s.fever.spot) s.fever.spot.expiresAt += delta;
       for (const f of s.fever.active) f.endsAt += delta;
       for (const f of s.fever.specials) f.endsAt += delta;
+      s.worms.nextSpawnAt += delta;
+      for (const w of s.worms.list) w.since += delta;
     }
     s.savedAt = s.now;
     settleGuide(s, this.content);
@@ -241,7 +311,10 @@ export class Game {
     this.emit("change");
   }
 
-  on(ev: GameEvent | (string & {}), cb: Listener): () => void {
+  on<K extends GameEvent>(ev: K, cb: (payload: GameEvents[K]) => void): () => void;
+  /** 知らない名前でもつなげる（何も来ない）。 */
+  on(ev: string & {}, cb: Listener): () => void;
+  on(ev: string, cb: Listener): () => void {
     let set = this.listeners.get(ev);
     if (!set) {
       set = new Set();
@@ -253,10 +326,13 @@ export class Game {
     };
   }
 
-  private emit(ev: GameEvent, payload?: unknown): void {
+  private emit<K extends GameEvent>(
+    ev: K,
+    ...payload: GameEvents[K] extends undefined ? [] : [GameEvents[K]]
+  ): void {
     const set = this.listeners.get(ev);
     if (!set) return;
-    for (const cb of set) cb(payload);
+    for (const cb of set) cb(payload[0]);
   }
 
   private mutate(changed: boolean): boolean {

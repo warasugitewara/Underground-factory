@@ -180,3 +180,22 @@ describe("stageFlows", () => {
     expect(f.ship).toEqual({ capacity: 0, flow: 0 });
   });
 });
+
+describe("bottleneck without a depot", () => {
+  it("ore flowing toward zero ship capacity names the ship, then mining once a depot is built", () => {
+    const s = newGame(0);
+    for (let i = 0; i < 3; i++)
+      s.machines.push({ id: s.nextMachineId++, type: "drill", layer: "topsoil", slot: i });
+    s.machines.push({ id: s.nextMachineId++, type: "belt", layer: "topsoil", slot: 3 });
+    const before = computeRates(s, CONTENT).lines.find((l) => l.layer === "topsoil")!;
+    expect(before.bottleneck).toBe("ship");
+    s.machines.push({ id: s.nextMachineId++, type: "ship-depot", layer: "surface", slot: 0 });
+    const after = computeRates(s, CONTENT).lines.find((l) => l.layer === "topsoil")!;
+    expect(after.bottleneck).toBe("mine");
+  });
+  it("a layer with nothing flowing (no transport) does not blame the ship", () => {
+    const s = newGame(0);
+    s.machines.push({ id: s.nextMachineId++, type: "drill", layer: "topsoil", slot: 0 });
+    expect(computeRates(s, CONTENT).lines[0]!.bottleneck).toBe("transport");
+  });
+});

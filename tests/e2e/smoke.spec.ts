@@ -86,6 +86,68 @@ test("clicking the dig face earns money", async ({ page }) => {
   expect(await page.evaluate(() => window.__ugf!.game.state.stats.clicks)).toBe(5);
 });
 
+test("Space digs and + / − zoom from the keyboard; the shop tabs move with the arrow keys", async ({
+  page,
+}) => {
+  await boot(page);
+  const clicks = () => page.evaluate(() => window.__ugf!.game.state.stats.clicks);
+  const before = await clicks();
+  await page.locator("body").click({ position: { x: 1, y: 1 } });
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("Space");
+  await expect.poll(clicks).toBe(before + 1);
+  const zoom = () => page.evaluate(() => window.__ugf!.map.camera().zoom);
+  const z0 = await zoom();
+  await page.keyboard.press("+");
+  await expect.poll(zoom).toBeGreaterThan(z0);
+  await page.keyboard.press("-");
+  await expect.poll(zoom).toBeCloseTo(z0);
+  // タブ：←→ で隣のタブが開き、フォーカスも移る
+  await page.getByRole("tab", { name: "機械" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "効果" })).toBeFocused();
+  await expect(page.getByRole("tab", { name: "効果" })).toHaveAttribute("aria-selected", "true");
+  // ボタンにフォーカスがあるときの Space はそのボタンのもの（掘らない）
+  await page.keyboard.press("Space");
+  expect(await clicks()).toBe(before + 1);
+  // Alt・Ctrl・⌘・Shift つきの矢印や Home / End はブラウザのもの（Alt＋← で戻る）：タブは動かず、横取りもしない
+  await page.evaluate(() => {
+    addEventListener("keydown", (e) => {
+      (window as unknown as { lastPrevented: boolean }).lastPrevented = e.defaultPrevented;
+    });
+  });
+  const prevented = () =>
+    page.evaluate(() => (window as unknown as { lastPrevented: boolean }).lastPrevented);
+  for (const combo of [
+    "Alt+ArrowLeft",
+    "Control+ArrowRight",
+    "Meta+ArrowLeft",
+    "Shift+End",
+    "Control+Home",
+  ]) {
+    await page.keyboard.press(combo);
+    await expect(page.getByRole("tab", { name: "効果" }), combo).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await prevented(), combo).toBe(false);
+  }
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "猫" })).toHaveAttribute("aria-selected", "true");
+  expect(await prevented()).toBe(true);
+  // aria-modal のダイアログが開いているあいだは、フォーカスが body にあっても掘らず、拡大もしない
+  await page.getByRole("button", { name: "その他" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const z1 = await zoom();
+  const c1 = await clicks();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("+");
+  await page.waitForTimeout(200);
+  expect(await clicks()).toBe(c1);
+  expect(await zoom()).toBe(z1);
+});
+
 test("buying a machine shows it on the map and in the shop count", async ({ page }) => {
   await boot(page);
   const buy = page.getByRole("button", { name: /^採掘ドリルを.*で買う$/ });
@@ -305,10 +367,15 @@ test.describe("on the playtester's 1760x862 screen (Ruling AD)", () => {
     expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
     await page.getByRole("button", { name: "縮小" }).click();
     expect(await zoom()).toBe(1);
-    // いちばん小さい段からもう一度縮小すると、画面に合わせた倍率に戻る（また画面に付いていく）
+    // いちばん小さい段で縮小を続けても止まったまま（いきなり拡大に戻らない）
     await page.getByRole("button", { name: "縮小" }).click();
     expect(await zoom()).toBe(0.5);
     await page.getByRole("button", { name: "縮小" }).click();
+    expect(await zoom()).toBe(0.5);
+    // 拡大していけば画面に合わせた倍率を通る（そこからは、また画面に付いていく）
+    await page.getByRole("button", { name: "拡大" }).click();
+    expect(await zoom()).toBe(1);
+    await page.getByRole("button", { name: "拡大" }).click();
     expect(await zoom()).toBeCloseTo((1760 - 384) / 896, 6);
     await page.setViewportSize({ width: 1700, height: 862 });
     await expect.poll(zoom).toBeCloseTo((1700 - 384) / 896, 6);
@@ -369,8 +436,8 @@ test.describe("on a phone", () => {
     });
     await expect(page.getByTestId("money")).toHaveText("1.26万 G");
     await expect(page.getByText("電力", { exact: true })).toBeVisible();
-    await expect(page.getByText("80.0 m")).toBeVisible();
-    const depth = (await page.getByText("80.0 m").boundingBox())!;
+    await expect(page.getByText("80.00 m")).toBeVisible();
+    const depth = (await page.getByText("80.00 m").boundingBox())!;
     expect(depth.x).toBeGreaterThanOrEqual(0);
     expect(depth.y).toBeGreaterThanOrEqual(0);
     expect(depth.x + depth.width).toBeLessThanOrEqual(390);
@@ -401,3 +468,52 @@ test.describe("on a phone", () => {
     await expect(card).toBeHidden();
   });
 });
+
+// 地図をいちばん上まで動かすと、地上（やぐらの先まで）がお金の帯と効果チップの下に全部見える。
+// 帯が2段に折り返しても（深さ「779.39 m」と「◯◯まで あと◯」）チップの下まで下ろせること
+for (const [name, viewport, phone] of [
+  ["1280x800", { width: 1280, height: 800 }, false],
+  ["1760x862", { width: 1760, height: 862 }, false],
+  ["a phone", { width: 390, height: 844 }, true],
+] as const) {
+  test.describe(`at the top on ${name}`, () => {
+    test.use(phone ? { viewport, hasTouch: true, isMobile: true } : { viewport });
+
+    test("the whole surface strip shows below the top bar and the chips", async ({ page }) => {
+      await boot(page);
+      await page.evaluate(() => {
+        const { game } = window.__ugf!;
+        const s = game.state;
+        s.money = 1e12;
+        s.depth = 779.39;
+        for (const id of ["smelter", "gen-coal", "drill", "belt"]) game.buyMachine(id, "topsoil");
+        for (let i = 0; i < 4; i++) game.buyMachine("digger", "frontier");
+        s.money = 176_600_000_000;
+        s.cat.points = 1;
+      });
+      await expect(page.getByTestId("next-layer")).toBeVisible();
+      await page.evaluate(() => window.__ugf!.map.jumpToDepth(0));
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            const u = window.__ugf!;
+            const host = document.getElementById("map")!.getBoundingClientRect();
+            const hud = Math.max(
+              ...[...document.querySelectorAll("#hud .hud-resources, #hud .hud-chips")].map(
+                (e) => e.getBoundingClientRect().bottom,
+              ),
+            );
+            const top = host.top + u.toScreen({ x: 0, y: 0 }).y;
+            return top - hud;
+          }),
+        )
+        .toBeGreaterThanOrEqual(0);
+      const bottom = await page.evaluate(() => {
+        const u = window.__ugf!;
+        const host = document.getElementById("map")!.getBoundingClientRect();
+        return host.top + u.toScreen({ x: 0, y: u.layout().surface.h }).y;
+      });
+      expect(bottom).toBeLessThanOrEqual(viewport.height);
+    });
+  });
+}

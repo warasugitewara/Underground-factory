@@ -12,7 +12,9 @@ import {
   type LayerSetting,
   type ModuleKind,
 } from "../core/types";
+import { cityFromSave } from "./city";
 import { packMachines, unpackMachines } from "./compact";
+import { craftFromSave, seasonsFromSave, wormsFromSave } from "./extras";
 import { migrate } from "./migrations";
 
 /**
@@ -128,6 +130,13 @@ const NUMS = [
   "balanceRev",
 ] as const;
 const FEVER_KINDS = ["frenzy", "drillRush", "lucky"];
+/** 最初の版からある記録（無い・数でなければセーブごと読まない）。 */
+const OLD_STATS = ["clicks", "relocations", "feversClaimed", "playMs"] as const;
+/**
+ * あとで足した記録（Ruling BC：放置の記録と、この移転の時間）。無い（古いセーブ）・数でない・負なら 0
+ * （セーブごとは捨てない）。古いページは記録を hasNums で OLD_STATS だけ見るので、欄が増えても読める。
+ */
+const NEW_STATS = ["awayMs", "awayLongestMs", "awayEarned", "runPlayMs", "runAwayMs"] as const;
 
 /** 工程スペシャルの一覧：無い（古いセーブ）なら []、形のおかしいものは捨てる（セーブごとは捨てない）。 */
 function specialsFromSave(x: unknown): ActiveSpecial[] {
@@ -200,6 +209,21 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
     out.fever = { ...raw.fever, specials: specialsFromSave(raw.fever.specials) };
   // 層の設定（あとで足した欄）：無ければ {}、壊れた層だけ捨てる・直す
   out.layerSettings = layerSettingsFromSave(raw.layerSettings);
+  // 放置の記録とこの移転の時間（あとで足した欄・Ruling BC）：無い・壊れていれば 0
+  if (isObj(raw.stats)) {
+    const stats: Obj = { ...raw.stats };
+    for (const k of NEW_STATS) {
+      const v = stats[k];
+      if (!(isNum(v) && v >= 0)) stats[k] = 0;
+    }
+    out.stats = stats;
+  }
+  // 地底のワーム・季節の鉱石・部品と自動クラフト（あとで足した欄、extras.ts）：無ければ既定値、壊れた値は直す
+  if (isNum(raw.now)) out.worms = wormsFromSave(raw.worms, raw.now);
+  out.seasons = seasonsFromSave(raw.seasons);
+  out.craft = craftFromSave(raw.craft);
+  // 工場都市（あとで足した欄・Ruling AW）：無ければまだ何も建てていない、壊れた値は直す
+  out.city = cityFromSave(raw.city);
   // 機械のティア（あとで足した欄）：無ければふつうの機械、おかしい値はふつうの機械にする（捨てない）
   if (Array.isArray(raw.machines) && raw.machines.some(badTier)) {
     out.machines = raw.machines.map((m: unknown) => {
@@ -243,10 +267,13 @@ function isGameState(x: unknown): x is GameState {
   }
   if (!Array.isArray(fv.specials)) return false;
   const st = x.stats;
-  if (!isObj(st) || !hasNums(st, ["clicks", "relocations", "feversClaimed", "playMs"]))
-    return false;
+  if (!isObj(st) || !hasNums(st, OLD_STATS) || !hasNums(st, NEW_STATS)) return false;
   if (!isGuide(x.guide)) return false;
   if (!isObj(x.layerSettings)) return false;
+  if (!isObj(x.worms) || !Array.isArray(x.worms.list)) return false;
+  if (!isObj(x.seasons) || !strArr(x.seasons.found)) return false;
+  if (!isObj(x.craft) || !isObj(x.craft.stock)) return false;
+  if (!isObj(x.city) || !isNum(x.city.built) || !isNum(x.city.poured)) return false;
   return true;
 }
 

@@ -1,6 +1,7 @@
 // ショップの「機械」タブの1行（純粋。DOM に触らない）。
 import { BALANCE, t } from "../content";
 import type { Content, MachineDef, Placement } from "../content";
+import { ORE_LAB_ID } from "../content/process";
 import { bulkQuote, canPlace, mergeQuote, ownedCount, type BuyAmount } from "../core/actions";
 import { unlockedLayers } from "../core/dig";
 import {
@@ -20,9 +21,11 @@ import {
   type GainReason,
   type PurchaseGain,
 } from "../core/purchase-gain";
+import type { LineProcess } from "../core/process";
 import { ratesFor } from "../core/rates";
 import type { MergeTier } from "../core/tier";
 import type { GameState, ModuleKind } from "../core/types";
+import { rateUnit, type RateUnit } from "./rate-unit";
 
 /** 「あと◯」を出すのはこの時間まで（これより長いのは、待っても買えないのと同じ）。 */
 const WAIT_MAX_SEC = 1000 * 3600;
@@ -69,6 +72,8 @@ export interface MergeRow {
   effect?: RowEffect;
   /** 払えないとき「あと12秒」。 */
   wait?: string;
+  /** 掘る速さが増えるとき：次の層までの時間の変わり方。 */
+  saved?: RowEffect;
 }
 
 export interface MachineRow {
@@ -92,6 +97,8 @@ export interface MachineRow {
   wait?: string;
   /** 置く層でまとめられるとき：改良型・上位型にまとめるボタン。 */
   merges?: MergeRow[];
+  /** 掘る速さが増えるとき：次の層までの時間の変わり方。 */
+  saved?: RowEffect;
 }
 
 /**
@@ -100,30 +107,60 @@ export interface MachineRow {
  */
 export function formatGain(n: number): string {
   if (n >= 0.01) return formatJa(n);
+  return formatSmall(n);
+}
+
+/** 1 未満の数を上から3桁で切り捨て（0.300、0.0883、0.000630）。0 以下は "0"。 */
+function formatSmall(n: number): string {
   if (!(n > 0)) return "0";
   const digits = Math.min(12, 2 - Math.floor(Math.log10(n)));
   const p = 10 ** digits;
   return (Math.floor(n * p + 1e-9) / p).toFixed(digits);
 }
 
-/** 深さの増え方（m/秒）の単位を順に：値が 1 以上になる最初の単位を使う。 */
-const DIG_UNITS = [
-  ["sec", 1],
-  ["min", 60],
-  ["hour", 3_600],
-  ["cmHour", 360_000],
-] as const;
+/** 1秒・1時間あたりにする倍率。 */
+const PER: Record<RateUnit, number> = { sec: 1, hour: 3_600 };
 
 /**
- * 「深さ +2.54cm/時」。m/秒 → m/分 → m/時 のうち 1 以上になる最初のもの、どれも 1 未満なら
- * cm/時、それも 1 未満なら mm/時。上から3桁で切り捨て。
+ * 深さの速さ「0.00705mm/秒」「2.54cm/時」。時間の単位は unit（既定はいまの設定：rate-unit.ts）に
+ * そろえ、長さは m → cm のうち 1 以上になる最初のもの、どちらも 1 未満なら mm。
+ * 1 以上は formatJa、1 未満は上から3桁（末尾の 0 も残す：5.60、0.210、0.000123）。どちらも切り捨て。
+ * 深さの速さを文字にするのはこの関数だけ（ショップの行・機械の説明・digText）。
  */
-export function digText(metersPerSec: number): string {
-  for (const [unit, k] of DIG_UNITS) {
-    const v = metersPerSec * k;
-    if (v >= 1) return t(`ui.gain.dig.${unit}`, { n: formatJa(v) });
-  }
-  return t("ui.gain.dig.mmHour", { n: formatGain(metersPerSec * 3_600_000) });
+export function digRate(metersPerSec: number, unit: RateUnit = rateUnit()): string {
+  const m = metersPerSec * PER[unit];
+  if (m >= 1) return t(`ui.rate.m.${unit}`, { n: formatJa(m) });
+  if (m * 100 >= 1) return t(`ui.rate.cm.${unit}`, { n: formatJa(m * 100) });
+  const mm = m * 1000;
+  return t(`ui.rate.mm.${unit}`, { n: mm >= 1 ? formatJa(mm) : formatSmall(mm) });
+}
+
+/** 「深さ +2.54cm/秒」（digRate の前に「深さ +」）。 */
+export function digText(metersPerSec: number, unit: RateUnit = rateUnit()): string {
+  return t("ui.gain.dig", { rate: digRate(metersPerSec, unit) });
+}
+
+/**
+ * 掘る速さが gainMeters（m/秒）増えると、次の層までの時間がどう縮むか「金鉱層まで あと30分→20分」。
+ * いまの速さ metersPerSec が 0 なら「あと20分」だけ。最後の層より下・増えない・前後が同じ文字なら undefined。
+ * 時間なので、速さの単位（/秒・/時）では変わらない。
+ */
+export function digSaveEffect(
+  depth: number,
+  c: Content,
+  metersPerSec: number,
+  gainMeters: number,
+): RowEffect | undefined {
+  const next = c.layers.find((l) => l.startDepth > depth);
+  if (!next || !(gainMeters > 0)) return undefined;
+  const name = t(next.nameKey);
+  const left = next.startDepth - depth;
+  const after = waitTime(left / ((metersPerSec > 0 ? metersPerSec : 0) + gainMeters));
+  if (!(metersPerSec > 0))
+    return { text: t("ui.gain.dig.saveFirst", { name, after }), tone: "info" };
+  const before = waitTime(left / metersPerSec);
+  if (before === after) return undefined;
+  return { text: t("ui.gain.dig.save", { name, before, after }), tone: "info" };
 }
 
 function reasonText(r: GainReason, c: Content): string {
@@ -132,6 +169,13 @@ function reasonText(r: GainReason, c: Content): string {
     if (r.layer === undefined) return t("ui.gain.why.bottleneck", { stage });
     const l = c.layers.find((x) => x.id === r.layer);
     return t("ui.gain.why.bottleneckAt", { layer: l ? t(l.nameKey) : r.layer, stage });
+  }
+  if (r.kind === "processBefore") {
+    const def = c.machines.find((m) => m.id === r.machine);
+    return t("ui.gain.why.processBefore", { name: def ? t(def.nameKey) : r.machine });
+  }
+  if (r.kind === "material" || r.kind === "materialSpare") {
+    return t(`ui.gain.why.${r.kind}`, { material: t(`material.${r.material}`) });
   }
   return t(`ui.gain.why.${r.kind}`);
 }
@@ -178,11 +222,14 @@ export function waitText(cost: number, money: number, perSec: number): string | 
   if (money >= cost || !(perSec > 0)) return undefined;
   const sec = (cost - money) / perSec;
   if (!(sec <= WAIT_MAX_SEC)) return undefined;
-  let time: string;
-  if (sec < 60) time = t("ui.wait.sec", { n: Math.max(1, Math.ceil(sec)) });
-  else if (sec < 3600) time = t("ui.wait.min", { n: Math.ceil(sec / 60) });
-  else time = t("ui.wait.hour", { n: Math.ceil(sec / 3600) });
-  return t("ui.wait", { time });
+  return t("ui.wait", { time: waitTime(sec) });
+}
+
+/** 待ち時間（秒）を「12秒」「5分」「3時間」に（どれも切り上げ。1秒未満は 1秒）。 */
+export function waitTime(sec: number): string {
+  if (sec < 60) return t("ui.wait.sec", { n: Math.max(1, Math.ceil(sec)) });
+  if (sec < 3600) return t("ui.wait.min", { n: Math.ceil(sec / 60) });
+  return t("ui.wait.hour", { n: Math.ceil(sec / 3600) });
 }
 
 function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): HomeInfo | undefined {
@@ -199,6 +246,12 @@ function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): Hom
     here: place === home,
     open: unlockedLayers(s, c).some((l) => l.id === home),
   };
+}
+
+/** 掘る速さが増える買い方なら、次の層までの時間の変わり方（上のバーと同じ速さ rates.digMetersPerSec から）。 */
+function digSaved(s: GameState, c: Content, g: PurchaseGain): RowEffect | undefined {
+  if (!(g.meters > 0)) return undefined;
+  return digSaveEffect(s.depth, c, ratesFor(s, c).digMetersPerSec, g.meters);
 }
 
 const MERGE_TIERS: readonly MergeTier[] = [2, 3];
@@ -222,7 +275,9 @@ function mergeRows(
     const q = mergeQuote(s, c, def, where, tier, amount);
     const label = t(`ui.merge.t${tier}`);
     const costText = t("ui.moneyValue", { n: formatCount(q.total) });
-    const effect = gainEffect(mergeGain(s, c, def, where, tier, q.count), c, "merge");
+    const gain = mergeGain(s, c, def, where, tier, q.count);
+    const effect = gainEffect(gain, c, "merge");
+    const saved = digSaved(s, c, gain);
     const wait = q.affordable ? undefined : waitText(q.total, s.money, ratesFor(s, c).moneyPerSec);
     out.push({
       tier,
@@ -238,6 +293,7 @@ function mergeRows(
         cost: costText,
       }),
       ...(effect ? { effect } : {}),
+      ...(saved ? { saved } : {}),
       ...(wait ? { wait } : {}),
     });
   }
@@ -259,10 +315,10 @@ export function machineRow(
   const q = bulkQuote(s, c, def, where, amount);
   const bulk = amount !== 1 && (amount !== "max" || q.affordable);
   const placeable = canPlace(def, where);
-  const effect =
-    placeable && def.stage !== "cat"
-      ? gainEffect(machineGain(s, c, def, where, q.count), c)
-      : undefined;
+  const gain =
+    placeable && def.stage !== "cat" ? machineGain(s, c, def, where, q.count) : undefined;
+  const effect = gain ? gainEffect(gain, c) : undefined;
+  const saved = gain ? digSaved(s, c, gain) : undefined;
   const wait =
     placeable && !q.affordable ? waitText(q.total, s.money, ratesFor(s, c).moneyPerSec) : undefined;
   const merges = mergeRows(s, c, def, where, amount);
@@ -278,6 +334,7 @@ export function machineRow(
     ...(bulk ? { amountText: t("ui.bulkCount", { n: q.count }) } : {}),
     ...(def.homeLayer !== undefined ? { home: homeInfo(s, c, def, where) } : {}),
     ...(effect ? { effect } : {}),
+    ...(saved ? { saved } : {}),
     ...(wait ? { wait } : {}),
     ...(merges.length > 0 ? { merges } : {}),
   };
@@ -308,6 +365,8 @@ export interface LayerSettingsView {
   layer: string;
   /** 「岩盤の設定」（まとまりの読み上げ）。 */
   label: string;
+  /** 閉じているときの一行「オーバークロック 切・モジュール 1/2」。 */
+  summary: string;
   overclock: {
     on: boolean;
     /** 入れる（切る）と何が増えるか（減るか）。 */
@@ -374,9 +433,17 @@ export function layerSettingsView(
       ...(wait ? { wait } : {}),
     };
   }
+  const used = cur.modules.slice(0, cur.slots).filter(Boolean).length;
+  const summary = [
+    t(cur.overclock ? "ui.layer.summary.ocOn" : "ui.layer.summary.ocOff"),
+    cur.slots > 0
+      ? t("ui.layer.summary.mods", { used, slots: Math.min(cur.slots, MAX_SLOTS) })
+      : t("ui.layer.summary.noSlot"),
+  ].join(t("ui.layer.summary.join"));
   return {
     layer,
     label: t("ui.layer.aria", { layer: name }),
+    summary,
     overclock: { on: cur.overclock, ...(ocEffect ? { effect: ocEffect } : {}) },
     slots,
     modules: MODULE_KINDS.map((kind) => ({
@@ -385,5 +452,49 @@ export function layerSettingsView(
       desc: t(`module.${kind}.desc`),
     })),
     ...(buySlot ? { buySlot } : {}),
+  };
+}
+
+/** 「機械」タブの置く層の、鉱石処理の一行（鉱石処理の研究を持っているときだけ）。 */
+export interface ProcessLineView {
+  layer: string;
+  /** 「処理：値段 ×2.0」 */
+  text: string;
+  /** 材料が足りない段ごとに「洗浄機：水が足りず 50%」。 */
+  short: string[];
+}
+
+/** 倍率を小数1桁に（切り捨て。×5.0 は全部処理したときだけ）。 */
+const mulOneDecimal = (m: number) => (Math.floor(m * 10 + 1e-9) / 10).toFixed(1);
+
+/** 鉱石処理の段で、材料が足りずに止まっている分の文（「洗浄機：水が足りず 50%」）。 */
+export function processShortTexts(c: Content, proc: LineProcess | undefined): string[] {
+  const out: string[] = [];
+  for (const st of proc?.stages ?? []) {
+    if (!st.material || !(st.demand > 0) || st.supplied >= 1) continue;
+    const def = c.machines.find((m) => m.id === st.machine);
+    out.push(
+      t("ui.process.short", {
+        stage: def ? t(def.nameKey) : st.machine,
+        material: t(`material.${st.material}`),
+        pct: Math.floor(st.supplied * 100),
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * 置く層 layer の鉱石処理の一行。鉱石処理の研究が無ければ null（はじめて遊ぶ人には見せない）。
+ * 処理の機械が無い層は「×1.0」。
+ */
+export function processLineView(s: GameState, c: Content, layer: string): ProcessLineView | null {
+  if (!s.blueprints.upgrades.includes(ORE_LAB_ID)) return null;
+  if (!c.layers.some((l) => l.id === layer)) return null;
+  const proc = ratesFor(s, c).lines.find((l) => l.layer === layer)?.process;
+  return {
+    layer,
+    text: t("ui.process.line", { mul: mulOneDecimal(proc?.mul ?? 1) }),
+    short: processShortTexts(c, proc),
   };
 }

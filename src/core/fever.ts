@@ -5,6 +5,7 @@ import { unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
 import { machineIndex } from "./machine-index";
 import { computeRates, currentLayer } from "./rates";
+import { findSeasonOre } from "./season";
 import type { FeverClaim, FeverKind, FeverOutcome, FeverViewHint, GameState, Rng } from "./types";
 
 const DURATION_MS: Record<"frenzy" | "drillRush", number> = {
@@ -181,6 +182,8 @@ export function claimFever(s: GameState, c: Content, rng: Rng): FeverClaim | nul
   if (!s.fever.spot) return null;
   s.fever.spot = null;
   s.stats.feversClaimed += 1;
+  // 季節の鉱石（C13）：季節のあいだは、数回に1回、鉱脈から季節の鉱石も見つかる（乱数は使わない）
+  const seasonOre = findSeasonOre(s, c);
   const before = comboCount(s);
   const candidates = specialCandidates(s, c);
   const r = rng();
@@ -190,7 +193,9 @@ export function claimFever(s: GameState, c: Content, rng: Rng): FeverClaim | nul
   } else kind = r < 0.5 ? "frenzy" : r < 0.75 ? "drillRush" : "lucky";
   const done = (claim: FeverOutcome): FeverClaim => {
     const combo = comboCount(s);
-    return { ...claim, combo, comboUp: combo >= 2 && combo > before };
+    const out: FeverClaim = { ...claim, combo, comboUp: combo >= 2 && combo > before };
+    if (seasonOre !== null) out.seasonOre = seasonOre;
+    return out;
   };
   if (kind === "lucky") {
     const gain = Math.min(s.money * 0.15, computeRates(s, c).moneyPerSec * 900);

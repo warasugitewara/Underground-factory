@@ -23,8 +23,12 @@ describe("content integrity", () => {
   });
   it("collection sizes match the brief", () => {
     expect(c.layers).toHaveLength(7);
-    expect(c.upgrades.length).toBeGreaterThanOrEqual(30);
-    expect(c.upgrades.length).toBeLessThanOrEqual(45);
+    // 2周目からの高価な強化（Ruling AX：熟練 I..V ×4工程と工場の改革 I..V、どれも hidden）は
+    // はじめての遊びの一覧ではないので、この数（最初の取り決め）には入れない
+    const firstRun = c.upgrades.filter((u) => !u.unlock.hidden);
+    expect(firstRun.length).toBeGreaterThanOrEqual(30);
+    expect(firstRun.length).toBeLessThanOrEqual(45);
+    expect(c.upgrades.length - firstRun.length).toBe(25);
     expect(c.catUpgrades.length).toBeGreaterThanOrEqual(8);
     expect(c.catUpgrades.length).toBeLessThanOrEqual(12);
     expect(c.blueprintUpgrades.length).toBeGreaterThanOrEqual(8);
@@ -91,8 +95,11 @@ describe("content integrity", () => {
       ).toBe(true);
     }
   });
-  it("no machine unlocked at depth < 50 uses power", () => {
-    for (const m of c.machines) if ((m.unlock.depth ?? 0) < 50) expect(m.powerUse, m.id).toBe(0);
+  it("no machine unlocked at depth < 50 uses power (in a first run: blueprint machines come later)", () => {
+    for (const m of c.machines) {
+      if (m.unlock.blueprintUpgrade !== undefined) continue;
+      if ((m.unlock.depth ?? 0) < 50) expect(m.powerUse, m.id).toBe(0);
+    }
   });
   it("smelter and a generator first appear in bedrock", () => {
     expect(c.machines.find((m) => m.id === "smelter")?.unlock.depth).toBe(50);
@@ -112,6 +119,8 @@ describe("content integrity", () => {
       ship: "surface",
       cat: "surface",
       dig: "frontier",
+      process: "layer",
+      material: "layer",
     };
     for (const m of c.machines) expect(m.placement, m.id).toBe(want[m.stage]);
   });
@@ -119,7 +128,14 @@ describe("content integrity", () => {
     const home = Object.fromEntries(
       c.machines.filter((m) => m.homeLayer !== undefined).map((m) => [m.id, m.homeLayer]),
     );
-    expect(home).toEqual({ "gen-hydro": "lake", "gen-geo": "magma", "ancient-machine": "ruins" });
+    expect(home).toEqual({
+      "gen-hydro": "lake",
+      "gen-geo": "magma",
+      "ancient-machine": "ruins",
+      pump: "lake",
+      extractor: "magma",
+      "catalyst-rig": "ruins",
+    });
     for (const m of c.machines) {
       if (m.homeLayer === undefined) continue;
       expect(m.placement, m.id).toBe("layer");
@@ -149,6 +165,13 @@ describe("content integrity", () => {
       "gen-geo",
       "auto-feeder",
       "ancient-machine",
+      "crusher",
+      "washer",
+      "chem-plant",
+      "crystallizer",
+      "pump",
+      "extractor",
+      "catalyst-rig",
     ];
     for (const m of c.machines) {
       expect(m.costGrowth).toBe(1.15);
@@ -165,12 +188,16 @@ describe("content integrity", () => {
       machines: [],
       upgrades: [],
       cat: { upgrades: [], lastFedAt: 0 },
-      blueprints: { total: 0 },
+      blueprints: { total: 0, upgrades: [] },
       stats: { clicks: 0, relocations: 0, feversClaimed: 0, playMs: 0 },
       fever: { active: [], specials: [] },
       layerSettings: {},
+      worms: { popped: 0, goldenPopped: 0, list: [] },
+      seasons: { found: [], progress: 0 },
+      craft: { level: 0, make: [], stock: {}, upgrades: [] },
+      city: { built: 0, poured: 0, clearedAtPlayMs: null, bestClearMs: null },
     } as never;
-    for (const a of c.achievements) expect(a.check(s), a.id).toBe(false);
+    for (const a of c.achievements) expect(a.check(s, c), a.id).toBe(false);
   });
 });
 

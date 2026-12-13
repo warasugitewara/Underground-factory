@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
-import { formatCount, formatJa, formatDuration } from "./numbers";
+import { formatCount, formatDepth, formatJa, formatDuration } from "./numbers";
 
 describe("formatCount", () => {
   it("counts whole things: no decimals below 100, Japanese units above", () => {
@@ -53,5 +53,27 @@ describe("formatDuration", () => {
   it("formats h/m/s in Japanese", () => {
     expect(formatDuration(42_000)).toBe("42秒");
     expect(formatDuration(8 * 3600_000 + 5 * 60_000)).toBe("8時間5分");
+  });
+});
+
+describe("formatDepth（深さを cm まで）", () => {
+  it("cm まで切り捨てで、小数はいつも 2 桁", () => {
+    expect(formatDepth(0)).toBe("0.00");
+    expect(formatDepth(-1)).toBe("0.00");
+    expect(formatDepth(Number.NaN)).toBe("0.00");
+    expect(formatDepth(0.009)).toBe("0.00");
+    expect(formatDepth(1.15)).toBe("1.15");
+    expect(formatDepth(12.3)).toBe("12.30");
+    expect(formatDepth(123.456)).toBe("123.45");
+    expect(formatDepth(149.999)).toBe("149.99");
+    expect(formatDepth(1234.5)).toBe("1,234.50");
+  });
+  it("同じ桁数のあいだは文字数が変わらない（数字の幅がガタつかない）", () => {
+    const lens = new Set<number>();
+    for (let m = 100; m < 1000; m += 0.37) lens.add(formatDepth(m).length);
+    expect([...lens]).toEqual([6]);
+  });
+  it("とても深ければ formatJa に任せる", () => {
+    expect(formatDepth(2e6)).toBe(formatJa(2e6));
   });
 });

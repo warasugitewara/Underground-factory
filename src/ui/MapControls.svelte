@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "../content";
-  import { LAYER_H, SURFACE_H, depthToY, layoutWorld, yToDepth } from "../render/world";
+  import { LAYER_H, SURFACE_H, depthToY, worldFrame, yToDepth } from "../render/world";
   import type { HudModel } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
@@ -9,10 +9,10 @@
   const c = $derived(hud.game.content);
 
   const v = $derived(hud.view);
-  // view は 10Hz で作り直されるので、それに合わせて世界の高さも測り直す
+  // view は 10Hz で作り直されるので、それに合わせて世界の高さも測り直す（深さだけで決まる。機械は読まない）
   const worldH = $derived.by(() => {
     void v;
-    return layoutWorld(hud.game.state, c).height;
+    return worldFrame(hud.game.state, c).height;
   });
   const unlocked = $derived(new Set(v.layers.map((l) => l.id)));
   const pct = (y: number) => `${Math.max(0, Math.min(100, (y / worldH) * 100))}%`;
@@ -60,13 +60,13 @@
 </script>
 
 <nav class="hud-mapctl" aria-label={t("ui.map")}>
-  <button class="ctl" aria-label={t("ui.zoomIn")} title={t("ui.zoomIn")} onclick={() => hud.map.zoomBy(ZOOM_STEP)}
+  <button class="ctl" aria-label={t("ui.zoomIn")} title={t("ui.zoomIn.title")} onclick={() => hud.map.zoomBy(ZOOM_STEP)}
     >+</button
   >
   <button
     class="ctl"
     aria-label={t("ui.zoomOut")}
-    title={t("ui.zoomOut")}
+    title={t("ui.zoomOut.title")}
     onclick={() => hud.map.zoomBy(1 / ZOOM_STEP)}>−</button
   >
   <button class="hud-minimap" aria-label={t("ui.minimap")} title={t("ui.minimap")} onclick={jump}>
@@ -80,6 +80,12 @@
       <span class="fever-mark" style:top={fever}></span>
     {/if}
   </button>
+  <button
+    class="ctl numbers"
+    aria-pressed={hud.showNumbers}
+    title={t("ui.map.numbers.title")}
+    onclick={() => hud.setShowNumbers(!hud.showNumbers)}>{t("ui.map.numbers")}</button
+  >
   <button
     class="ctl frontier"
     aria-label={t("ui.goToSite")}
