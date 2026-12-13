@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>プライバシーポリシー | 地下工場クリッカー</title>
+    <meta name="description" content="地下工場クリッカーのプライバシーポリシー。端末に保存する情報、外部サービス、広告と Cookie について。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="地下工場クリッカー" />
+    <meta property="og:title" content="プライバシーポリシー | 地下工場クリッカー" />
+    <meta property="og:description" content="地下工場クリッカーのプライバシーポリシー。端末に保存する情報、外部サービス、広告と Cookie について。" />
+    <meta name="theme-color" content="#17140f" />
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet" />
+    <style>
+:root {
+  --ground: #17140f;
+  --panel: #221d16;
+  --row: #2b241c;
+  --line: #3a3127;
+  --text: #efe6d8;
+  --sub: #b4a792;
+  --amber: #f2a33a;
+  --amber-soft: #ffd08a;
+  --amber-bg: #3a2c17;
+  --teal: #4cc9c0;
+  --teal-soft: #8fe3dc;
+  --sky-top: #141a28;
+  --sky-low: #24263a;
+  --dot: "DotGothic16", "Zen Kaku Gothic New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); }
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--ground);
+  font-family: "Zen Kaku Gothic New", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.85;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--teal-soft); text-underline-offset: 3px; }
+a:hover { color: #c4f2ee; }
+:focus-visible { outline: 2px solid var(--amber-soft); outline-offset: 3px; border-radius: 4px; }
+.skip {
+  position: absolute; left: 12px; top: -48px; padding: 8px 12px;
+  background: var(--amber); color: #1e1a14; border-radius: 6px; z-index: 2;
+}
+.skip:focus { top: 12px; }
+
+/* 地上：夜空と地面のふち */
+.surface {
+  background: linear-gradient(var(--sky-top), var(--sky-low));
+  border-bottom: 4px solid #6b4a2e;
+}
+.surface-inner {
+  max-width: 46rem; margin: 0 auto; padding: 20px 20px 0;
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px;
+}
+.logo {
+  font-family: var(--dot); font-size: 26px; line-height: 1.2; letter-spacing: 0.04em;
+  color: var(--amber-soft); text-decoration: none; padding-bottom: 14px;
+  text-shadow: 0 2px 0 #00000080;
+}
+.logo:hover { color: #ffe2b4; }
+.play {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; margin-bottom: 12px;
+  background: var(--amber); color: #1e1a14; border-radius: 8px;
+  font-weight: 700; text-decoration: none;
+  box-shadow: 0 3px 0 #9c6420;
+}
+.play:hover { background: #ffb653; color: #1e1a14; }
+.play:active { transform: translateY(2px); box-shadow: 0 1px 0 #9c6420; }
+
+/* 地層の帯：ゲームの層の色を浅い順に重ねた断面 */
+.strata { display: grid; }
+.strata span { display: block; height: 7px; }
+.strata span:nth-child(2n) { height: 5px; }
+
+.site-nav { border-bottom: 1px solid var(--line); background: var(--panel); }
+.site-nav ul {
+  max-width: 46rem; margin: 0 auto; padding: 0 12px; list-style: none;
+  display: flex; flex-wrap: wrap; gap: 0 4px;
+}
+.site-nav a {
+  display: flex; align-items: center; min-height: 44px; padding: 0 10px;
+  color: var(--sub); text-decoration: none; border-bottom: 3px solid transparent;
+}
+.site-nav a:hover { color: var(--text); }
+.site-nav a[aria-current="page"] { color: var(--amber-soft); border-bottom-color: var(--amber); }
+
+main { max-width: 46rem; margin: 0 auto; padding: 28px 20px 48px; }
+h1 {
+  font-family: var(--dot); font-weight: 400; font-size: 30px; line-height: 1.3;
+  margin: 0 0 6px; color: var(--text);
+}
+.lead { color: var(--sub); margin: 0 0 28px; max-width: 38em; }
+h2 {
+  font-family: var(--dot); font-weight: 400; font-size: 21px; line-height: 1.4;
+  color: var(--amber-soft); margin: 40px 0 10px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+h3 { font-size: 17px; margin: 24px 0 6px; color: var(--text); }
+p, ul, ol, dl, table { max-width: 38em; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 1.4em; margin: 0 0 14px; }
+li { margin: 4px 0; }
+li::marker { color: var(--amber); }
+strong { color: var(--amber-soft); font-weight: 700; }
+code, kbd, .mono { font-family: var(--dot); }
+kbd {
+  display: inline-block; min-width: 1.8em; padding: 0 6px; text-align: center;
+  border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px;
+  background: var(--row); font-size: 0.9em; line-height: 1.6;
+}
+code { background: var(--row); padding: 1px 6px; border-radius: 4px; font-size: 0.92em; word-break: break-all; }
+.note {
+  background: var(--panel); border-left: 3px solid var(--teal); padding: 12px 16px; border-radius: 0 8px 8px 0;
+  margin: 0 0 16px; max-width: 38em;
+}
+.note p:last-child { margin-bottom: 0; }
+
+/* 定義の並び（運営者情報など） */
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0 0 16px; }
+dl.facts dt { color: var(--sub); }
+dl.facts dd { margin: 0; }
+@media (max-width: 520px) {
+  dl.facts { grid-template-columns: 1fr; gap: 0; }
+  dl.facts dd { margin-bottom: 10px; }
+}
+
+/* 表（端末に保存する情報など） */
+.table-wrap { overflow-x: auto; margin: 0 0 16px; max-width: 38em; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--sub); font-weight: 400; }
+
+/* 地層の並び（遊び方） */
+ol.layers { list-style: none; padding: 0; }
+ol.layers li {
+  display: grid; grid-template-columns: 14px 7.5em 1fr; gap: 4px 12px; align-items: baseline;
+  padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0;
+}
+ol.layers .swatch { width: 14px; height: 14px; border-radius: 3px; align-self: center; }
+ol.layers .depth { font-family: var(--dot); color: var(--sub); }
+ol.layers .what { grid-column: 2 / -1; color: var(--sub); font-size: 15px; }
+@media (min-width: 560px) { ol.layers .what { grid-column: auto; } ol.layers li { grid-template-columns: 14px 7.5em 7em 1fr; } }
+
+/* 更新履歴 */
+.release { margin: 0 0 22px; max-width: 38em; }
+.release h3 { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
+.release time { font-family: var(--dot); color: var(--amber); font-weight: 400; }
+.release ul { margin: 0; }
+.commits { list-style: none; padding: 0; }
+.commit-day { margin: 0 0 14px; }
+.commit-day > time { display: block; font-family: var(--dot); color: var(--sub); margin-bottom: 2px; }
+.commits li.c {
+  display: grid; grid-template-columns: 4.2em 1fr auto; gap: 8px; align-items: baseline;
+  padding: 4px 0; font-size: 15px; line-height: 1.55; border-bottom: 1px dashed var(--line);
+}
+.kind { font-size: 12px; text-align: center; border-radius: 4px; padding: 0 4px; background: var(--row); color: var(--sub); }
+.kind.feat { background: var(--amber-bg); color: var(--amber-soft); }
+.kind.fix { background: #3d1d14; color: #ffc2ad; }
+.kind.perf, .kind.balance { background: #173533; color: var(--teal-soft); }
+.sha { font-family: var(--dot); font-size: 13px; }
+.muted { color: var(--sub); font-size: 14px; }
+
+footer { border-top: 1px solid var(--line); background: var(--panel); }
+footer .inner {
+  max-width: 46rem; margin: 0 auto; padding: 20px; color: var(--sub); font-size: 14px;
+  display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between;
+}
+footer ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+footer a { color: var(--sub); }
+footer a:hover { color: var(--text); }
+
+@media (max-width: 520px) {
+  .logo { font-size: 22px; }
+  h1 { font-size: 25px; }
+  main { padding-top: 22px; }
+}
+</style>
+  </head>
+  <body>
+    <a class="skip" href="#main">本文へ移動</a>
+    <header>
+      <div class="surface">
+        <div class="surface-inner">
+          <a class="logo" href="/Underground-factory/">地下工場クリッカー</a>
+          <a class="play" href="/Underground-factory/">ゲームを遊ぶ</a>
+        </div>
+      </div>
+      <div class="strata" aria-hidden="true"><span style="background:#6b4a2e"></span><span style="background:#5a3d26"></span><span style="background:#4a4a52"></span><span style="background:#3d3d45"></span><span style="background:#6a4038"></span><span style="background:#5a342d"></span><span style="background:#7a6330"></span><span style="background:#65522a"></span><span style="background:#2f5a73"></span><span style="background:#264b61"></span><span style="background:#7a2e1e"></span><span style="background:#64251a"></span><span style="background:#4a3f63"></span><span style="background:#3d3452"></span></div>
+      <nav class="site-nav" aria-label="案内のページ"><ul><li><a href="/Underground-factory/guide/">遊び方</a></li><li><a href="/Underground-factory/changelog/">更新履歴</a></li><li><a href="/Underground-factory/privacy/" aria-current="page">プライバシーポリシー</a></li><li><a href="/Underground-factory/about/">運営者情報</a></li></ul></nav>
+    </header>
+    <main id="main">
+      <h1>プライバシーポリシー</h1>
+      <p class="lead">当サイトが扱う情報と、広告・Cookie についての説明です。</p>
+      
+<p>地下工場クリッカー（以下「当サイト」）は、遊ぶ人の情報をできるだけ集めない作りにしています。このページでは、当サイトが端末に保存するもの、利用している外部のサービス、広告と Cookie の扱いを説明します。</p>
+
+<h2 id="device">端末に保存する情報</h2>
+<p>ゲームの進み具合と表示の好みは、お使いのブラウザの中（localStorage と IndexedDB）にだけ保存します。これらを当サイトや運営者のサーバーに送ることはありません。アカウントの登録もなく、ゲームの中で名前やメールアドレスをお聞きすることもありません。</p>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">保存する場所の名前</th><th scope="col">中身</th></tr></thead>
+  <tbody><tr><td><code>ugf.save.main</code></td><td>ゲームの進み具合（セーブ）</td></tr><tr><td><code>ugf.save.prev</code></td><td>ひとつ前のセーブ（読めないときの控え）</td></tr><tr><td><code>ugf.save.beforeReset</code></td><td>「はじめから」の前の工場（戻せるように残す）</td></tr><tr><td><code>ugf.save.broken</code></td><td>読み込めなかったセーブ（上書きして消さないための退避）</td></tr><tr><td><code>ugf.ui.buyAmount</code></td><td>まとめ買いの数</td></tr><tr><td><code>ugf.ui.rateUnit</code></td><td>速さの単位（/秒・/時）</td></tr><tr><td><code>ugf.ui.mapNumbers</code></td><td>マップの数値を出すかどうか</td></tr><tr><td><code>ugf.ui.layerSettingsOpen</code></td><td>層の設定を開いているかどうか</td></tr><tr><td><code>ugf</code>（IndexedDB）</td><td>自動バックアップ（新しい順に最大10件）</td></tr></tbody>
+</table></div>
+<p>これらはブラウザの設定から「サイトのデータ」を消すと削除できます。消すとゲームの進み具合も消えるので、残したいときは先にゲームの「セーブを書き出す」でファイルに保存してください。書き出したファイルは、お使いの端末にだけ保存されます。</p>
+
+<h2 id="services">利用している外部のサービス</h2>
+<ul>
+  <li><strong>GitHub Pages</strong>（GitHub, Inc.）：当サイトを配信しています。ページを開くと、配信のためにアクセス元の IP アドレスなどが GitHub に記録されます。扱いは <a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement">GitHub の一般プライバシーステートメント</a>のとおりです。</li>
+  <li><strong>Google Fonts</strong>（Google LLC）：文字の見た目（フォント）を読み込んでいます。フォントを読み込むとき、ブラウザから Google のサーバーに接続します。</li>
+</ul>
+<p>当サイトは、アクセス解析のツールを使っていません。</p>
+
+<h2 id="ads">広告と Cookie</h2>
+<p>当サイトでは、第三者配信の広告サービス「Google AdSense」を利用します。</p>
+<ul>
+  <li>Google などの第三者配信事業者は Cookie を使って、当サイトや他のサイトへの過去のアクセス情報に基づいて広告を配信します。</li>
+  <li>Google は広告 Cookie を使うことで、当サイトや他のサイトへのアクセス情報に基づいて、Google やそのパートナーが適切な広告を表示できるようにしています。</li>
+  <li>パーソナライズ広告は、<a href="https://www.google.com/settings/ads">Google の広告設定</a>で無効にできます。また、<a href="https://www.aboutads.info/choices/">www.aboutads.info</a> で、パーソナライズ広告に使われる第三者配信事業者の Cookie を無効にできます。</li>
+  <li>Google がこうした情報をどう使うかは、<a href="https://policies.google.com/technologies/partner-sites?hl=ja">Google のサービスを使用するサイトやアプリから収集した情報の Google による使用</a>で説明されています。</li>
+</ul>
+<p>お住まいの地域によっては、広告の Cookie を使う前に、同意をおたずねする画面が表示されます。Cookie はブラウザの設定で拒否することもできます。拒否しても、ゲームはそのまま遊べます。</p>
+
+<h2 id="children">お子さまの利用について</h2>
+<p>当サイトはどなたでも遊べるゲームです。ゲームを遊ぶ人から、個人を特定できる情報をお預かりすることはありません。</p>
+
+<h2 id="mail">お問い合わせでいただいた情報</h2>
+<p>メールでお問い合わせをいただいたときは、メールアドレスと書かれた内容を、お返事のためだけに使います。法令にもとづく場合をのぞき、ほかの人に渡すことはありません。</p>
+
+<h2 id="disclaimer">免責事項</h2>
+<p>当サイトのゲームと掲載している情報は、できるだけ正確になるよう努めていますが、内容を保証するものではありません。ブラウザのデータの削除や端末の不具合などでセーブが失われた場合も、運営者は責任を負いかねます。当サイトから他のサイトへ移った先の内容についても、責任を負いかねます。</p>
+
+<h2 id="changes">このポリシーの変更</h2>
+<p>法令や当サイトの内容が変わったときは、このページを改めます。大きく変わるときは、<a href="/Underground-factory/changelog/">更新履歴</a>でもお知らせします。</p>
+
+<h2 id="contact">お問い合わせ</h2>
+<p>このポリシーについてのお問い合わせは、メール（<a href="mailto:contact@warasugi.com">contact@warasugi.com</a>）でお送りください。運営者については<a href="/Underground-factory/about/">運営者情報</a>をご覧ください。</p>
+
+      <p class="muted">制定日：2026年12月13日</p>
+    </main>
+    <footer>
+      <div class="inner">
+        <ul><li><a href="/Underground-factory/">ゲームを遊ぶ</a></li><li><a href="/Underground-factory/guide/">遊び方</a></li><li><a href="/Underground-factory/changelog/">更新履歴</a></li><li><a href="/Underground-factory/privacy/">プライバシーポリシー</a></li><li><a href="/Underground-factory/about/">運営者情報</a></li></ul>
+        <span>© 2026 warasugi</span>
+      </div>
+    </footer>
+  </body>
+</html>

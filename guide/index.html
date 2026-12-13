@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>遊び方・攻略 | 地下工場クリッカー</title>
+    <meta name="description" content="地下工場クリッカーの遊び方。掘る・機械を買う・工場のラインをつなぐ・猫の世話・移転まで、はじめの数分の流れと各層の攻略のヒント。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="地下工場クリッカー" />
+    <meta property="og:title" content="遊び方・攻略 | 地下工場クリッカー" />
+    <meta property="og:description" content="地下工場クリッカーの遊び方。掘る・機械を買う・工場のラインをつなぐ・猫の世話・移転まで、はじめの数分の流れと各層の攻略のヒント。" />
+    <meta name="theme-color" content="#17140f" />
+    <link rel="icon" href="data:," />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap" rel="stylesheet" />
+    <style>
+:root {
+  --ground: #17140f;
+  --panel: #221d16;
+  --row: #2b241c;
+  --line: #3a3127;
+  --text: #efe6d8;
+  --sub: #b4a792;
+  --amber: #f2a33a;
+  --amber-soft: #ffd08a;
+  --amber-bg: #3a2c17;
+  --teal: #4cc9c0;
+  --teal-soft: #8fe3dc;
+  --sky-top: #141a28;
+  --sky-low: #24263a;
+  --dot: "DotGothic16", "Zen Kaku Gothic New", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); }
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--ground);
+  font-family: "Zen Kaku Gothic New", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.85;
+  -webkit-text-size-adjust: 100%;
+}
+a { color: var(--teal-soft); text-underline-offset: 3px; }
+a:hover { color: #c4f2ee; }
+:focus-visible { outline: 2px solid var(--amber-soft); outline-offset: 3px; border-radius: 4px; }
+.skip {
+  position: absolute; left: 12px; top: -48px; padding: 8px 12px;
+  background: var(--amber); color: #1e1a14; border-radius: 6px; z-index: 2;
+}
+.skip:focus { top: 12px; }
+
+/* 地上：夜空と地面のふち */
+.surface {
+  background: linear-gradient(var(--sky-top), var(--sky-low));
+  border-bottom: 4px solid #6b4a2e;
+}
+.surface-inner {
+  max-width: 46rem; margin: 0 auto; padding: 20px 20px 0;
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px;
+}
+.logo {
+  font-family: var(--dot); font-size: 26px; line-height: 1.2; letter-spacing: 0.04em;
+  color: var(--amber-soft); text-decoration: none; padding-bottom: 14px;
+  text-shadow: 0 2px 0 #00000080;
+}
+.logo:hover { color: #ffe2b4; }
+.play {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; margin-bottom: 12px;
+  background: var(--amber); color: #1e1a14; border-radius: 8px;
+  font-weight: 700; text-decoration: none;
+  box-shadow: 0 3px 0 #9c6420;
+}
+.play:hover { background: #ffb653; color: #1e1a14; }
+.play:active { transform: translateY(2px); box-shadow: 0 1px 0 #9c6420; }
+
+/* 地層の帯：ゲームの層の色を浅い順に重ねた断面 */
+.strata { display: grid; }
+.strata span { display: block; height: 7px; }
+.strata span:nth-child(2n) { height: 5px; }
+
+.site-nav { border-bottom: 1px solid var(--line); background: var(--panel); }
+.site-nav ul {
+  max-width: 46rem; margin: 0 auto; padding: 0 12px; list-style: none;
+  display: flex; flex-wrap: wrap; gap: 0 4px;
+}
+.site-nav a {
+  display: flex; align-items: center; min-height: 44px; padding: 0 10px;
+  color: var(--sub); text-decoration: none; border-bottom: 3px solid transparent;
+}
+.site-nav a:hover { color: var(--text); }
+.site-nav a[aria-current="page"] { color: var(--amber-soft); border-bottom-color: var(--amber); }
+
+main { max-width: 46rem; margin: 0 auto; padding: 28px 20px 48px; }
+h1 {
+  font-family: var(--dot); font-weight: 400; font-size: 30px; line-height: 1.3;
+  margin: 0 0 6px; color: var(--text);
+}
+.lead { color: var(--sub); margin: 0 0 28px; max-width: 38em; }
+h2 {
+  font-family: var(--dot); font-weight: 400; font-size: 21px; line-height: 1.4;
+  color: var(--amber-soft); margin: 40px 0 10px; padding-top: 14px; border-top: 1px solid var(--line);
+}
+h3 { font-size: 17px; margin: 24px 0 6px; color: var(--text); }
+p, ul, ol, dl, table { max-width: 38em; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 1.4em; margin: 0 0 14px; }
+li { margin: 4px 0; }
+li::marker { color: var(--amber); }
+strong { color: var(--amber-soft); font-weight: 700; }
+code, kbd, .mono { font-family: var(--dot); }
+kbd {
+  display: inline-block; min-width: 1.8em; padding: 0 6px; text-align: center;
+  border: 1px solid var(--line); border-bottom-width: 3px; border-radius: 6px;
+  background: var(--row); font-size: 0.9em; line-height: 1.6;
+}
+code { background: var(--row); padding: 1px 6px; border-radius: 4px; font-size: 0.92em; word-break: break-all; }
+.note {
+  background: var(--panel); border-left: 3px solid var(--teal); padding: 12px 16px; border-radius: 0 8px 8px 0;
+  margin: 0 0 16px; max-width: 38em;
+}
+.note p:last-child { margin-bottom: 0; }
+
+/* 定義の並び（運営者情報など） */
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0 0 16px; }
+dl.facts dt { color: var(--sub); }
+dl.facts dd { margin: 0; }
+@media (max-width: 520px) {
+  dl.facts { grid-template-columns: 1fr; gap: 0; }
+  dl.facts dd { margin-bottom: 10px; }
+}
+
+/* 表（端末に保存する情報など） */
+.table-wrap { overflow-x: auto; margin: 0 0 16px; max-width: 38em; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { color: var(--sub); font-weight: 400; }
+
+/* 地層の並び（遊び方） */
+ol.layers { list-style: none; padding: 0; }
+ol.layers li {
+  display: grid; grid-template-columns: 14px 7.5em 1fr; gap: 4px 12px; align-items: baseline;
+  padding: 8px 0; border-bottom: 1px solid var(--line); margin: 0;
+}
+ol.layers .swatch { width: 14px; height: 14px; border-radius: 3px; align-self: center; }
+ol.layers .depth { font-family: var(--dot); color: var(--sub); }
+ol.layers .what { grid-column: 2 / -1; color: var(--sub); font-size: 15px; }
+@media (min-width: 560px) { ol.layers .what { grid-column: auto; } ol.layers li { grid-template-columns: 14px 7.5em 7em 1fr; } }
+
+/* 更新履歴 */
+.release { margin: 0 0 22px; max-width: 38em; }
+.release h3 { margin: 0 0 4px; display: flex; flex-wrap: wrap; gap: 0 12px; align-items: baseline; }
+.release time { font-family: var(--dot); color: var(--amber); font-weight: 400; }
+.release ul { margin: 0; }
+.commits { list-style: none; padding: 0; }
+.commit-day { margin: 0 0 14px; }
+.commit-day > time { display: block; font-family: var(--dot); color: var(--sub); margin-bottom: 2px; }
+.commits li.c {
+  display: grid; grid-template-columns: 4.2em 1fr auto; gap: 8px; align-items: baseline;
+  padding: 4px 0; font-size: 15px; line-height: 1.55; border-bottom: 1px dashed var(--line);
+}
+.kind { font-size: 12px; text-align: center; border-radius: 4px; padding: 0 4px; background: var(--row); color: var(--sub); }
+.kind.feat { background: var(--amber-bg); color: var(--amber-soft); }
+.kind.fix { background: #3d1d14; color: #ffc2ad; }
+.kind.perf, .kind.balance { background: #173533; color: var(--teal-soft); }
+.sha { font-family: var(--dot); font-size: 13px; }
+.muted { color: var(--sub); font-size: 14px; }
+
+footer { border-top: 1px solid var(--line); background: var(--panel); }
+footer .inner {
+  max-width: 46rem; margin: 0 auto; padding: 20px; color: var(--sub); font-size: 14px;
+  display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between;
+}
+footer ul { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+footer a { color: var(--sub); }
+footer a:hover { color: var(--text); }
+
+@media (max-width: 520px) {
+  .logo { font-size: 22px; }
+  h1 { font-size: 25px; }
+  main { padding-top: 22px; }
+}
+</style>
+  </head>
+  <body>
+    <a class="skip" href="#main">本文へ移動</a>
+    <header>
+      <div class="surface">
+        <div class="surface-inner">
+          <a class="logo" href="/Underground-factory/">地下工場クリッカー</a>
+          <a class="play" href="/Underground-factory/">ゲームを遊ぶ</a>
+        </div>
+      </div>
+      <div class="strata" aria-hidden="true"><span style="background:#6b4a2e"></span><span style="background:#5a3d26"></span><span style="background:#4a4a52"></span><span style="background:#3d3d45"></span><span style="background:#6a4038"></span><span style="background:#5a342d"></span><span style="background:#7a6330"></span><span style="background:#65522a"></span><span style="background:#2f5a73"></span><span style="background:#264b61"></span><span style="background:#7a2e1e"></span><span style="background:#64251a"></span><span style="background:#4a3f63"></span><span style="background:#3d3452"></span></div>
+      <nav class="site-nav" aria-label="案内のページ"><ul><li><a href="/Underground-factory/guide/" aria-current="page">遊び方</a></li><li><a href="/Underground-factory/changelog/">更新履歴</a></li><li><a href="/Underground-factory/privacy/">プライバシーポリシー</a></li><li><a href="/Underground-factory/about/">運営者情報</a></li></ul></nav>
+    </header>
+    <main id="main">
+      <h1>遊び方・攻略</h1>
+      <p class="lead">はじめの数分の流れと、工場を大きくしていくためのしくみとヒントです。</p>
+      
+<p>地下工場クリッカーは、地面を掘り進めながら地下に工場を広げていくクリッカー＆放置ゲームです。はじめは手で岩を掘り、機械を買い足すほど工場が自動で動くようになります。ブラウザだけで遊べ、閉じているあいだも工場は動き続けます。</p>
+
+<h2 id="first">はじめの数分</h2>
+<p>ゲームを始めると、左上に「次にやること」が1行ずつ出ます。やったことは自動で飛ばされ、×で隠すこともできます。流れは次のとおりです。</p>
+<ol>
+  <li>マップの左にある縦穴のいちばん下（掘っている最前線）の<strong>掘削面</strong>（岩の壁）をクリック、スマホならタップして掘ります。1回ごとに少しお金が入り、少し深くなります。</li>
+  <li>ショップ（パソコンでは右、スマホでは下）で<strong>採掘ドリル</strong>を買います。鉱石を自動で掘り出します。</li>
+  <li><strong>ベルトコンベア</strong>を買って、掘った鉱石を運べるようにします。</li>
+  <li><strong>出荷所</strong>を買うと、鉱石がお金に変わり始めます。</li>
+  <li>地上の猫に<strong>餌</strong>をあげます。機嫌が良いあいだは工場全体の生産が上がります。</li>
+  <li><strong>掘削機</strong>を買うと、手で掘らなくても深さが進みます。</li>
+  <li>深さ50mの<strong>岩盤</strong>まで掘り進めます。</li>
+  <li><strong>精錬炉</strong>を買って鉱石をインゴットにすると、高く売れます。</li>
+</ol>
+<p>ここまでで工場の基本がそろいます。あとは稼いだお金で機械を増やし、より深い層を目指します。</p>
+
+<h2 id="line">工場のしくみ</h2>
+<p>鉱石は<strong>採掘 → 運搬 → 精錬 → 出荷</strong>の順に流れ、出荷したぶんがお金になります。工場の稼ぎは、いちばん遅い工程で決まります。ドリルばかり増やしても、ベルトや出荷所が追いつかなければ稼ぎは増えません。</p>
+<ul>
+  <li>ショップの機械の行には「買うと +◯/秒」と、買ったときに増える稼ぎが出ます。増えないときは、いまのボトルネックなどの理由が書かれます。</li>
+  <li>マップの工程ごとに、いまの量と使われ具合のバーが出ます。赤くなっている工程がボトルネックです。</li>
+  <li>機械にカーソルを合わせる（スマホはタップ）と、何をする機械か、いま実際にどれだけ動いているかが分かります。</li>
+  <li>精錬炉などの機械は<strong>電力</strong>を使います。発電機が足りないと工場全体がゆっくりになります（止まりはしません）。</li>
+</ul>
+
+<h2 id="layers">地層</h2>
+<p>深く掘るほど新しい層に着き、鉱石が高く売れるようになり、新しい機械が買えるようになります。そのかわり、深い層に置く機械ほど値段が上がります。</p>
+<ol class="layers"><li><span class="swatch" style="background:#6b4a2e" aria-hidden="true"></span><strong>表土</strong><span class="depth">0m〜50m</span><span class="what">新しい機械：掘削機・採掘ドリル・ベルトコンベア・出荷所</span></li><li><span class="swatch" style="background:#4a4a52" aria-hidden="true"></span><strong>岩盤</strong><span class="depth">50m〜150m</span><span class="what">新しい機械：精錬炉・石炭発電機</span></li><li><span class="swatch" style="background:#6a4038" aria-hidden="true"></span><strong>鉄鉱層</strong><span class="depth">150m〜300m</span><span class="what">新しい機械：重掘削機・高速ドリル・トロッコ</span></li><li><span class="swatch" style="background:#7a6330" aria-hidden="true"></span><strong>金鉱層</strong><span class="depth">300m〜500m</span><span class="what">新しい機械：エレベーター・選鉱機・本社出荷口</span></li><li><span class="swatch" style="background:#2f5a73" aria-hidden="true"></span><strong>地底湖</strong><span class="depth">500m〜800m</span><span class="what">新しい機械：水力発電機</span></li><li><span class="swatch" style="background:#7a2e1e" aria-hidden="true"></span><strong>マグマ層</strong><span class="depth">800m〜1,200m</span><span class="what">新しい機械：溶鉱炉・地熱発電機</span></li><li><span class="swatch" style="background:#4a3f63" aria-hidden="true"></span><strong>古代遺跡</strong><span class="depth">1,200m〜</span><span class="what">新しい機械：古代の機械・自動給餌機</span></li></ol>
+<p>水力発電機は地底湖、地熱発電機はマグマ層、古代の機械は古代遺跡にだけ置ける、その層ならではの機械です。</p>
+
+<h2 id="cat">猫の世話</h2>
+<p>地上には猫がいます。餌をあげると機嫌が上がり、機嫌が良いあいだは生産が +10% になります。機嫌はおよそ6時間でなくなり、餌は10分に1回あげられます。</p>
+<p>餌をあげると<strong>猫ポイント</strong>もたまり、猫の強化や機械のレベル上げに使えます。世話をしなくても罰はなく、ボーナスがなくなるだけです。機嫌が良いあいだは、猫がときどきお金を見つけて持ってきます。</p>
+
+<h2 id="fever">鉱脈とフィーバー</h2>
+<p>マップの掘った場所に、ときどき光る<strong>鉱脈</strong>が出ます（およそ3〜8分に1回、15秒で消えます）。クリックすると、しばらく生産が上がるフィーバーなどが起こります。</p>
+<ul>
+  <li>同じ工程の機械が10台以上あると、その台数に応じて工場全体が強くなる「工程スペシャル」が出ることがあります。</li>
+  <li>違う種類の効果が重なると「フィーバーコンボ」になり、倍率がかけ算になります。</li>
+</ul>
+
+<h2 id="relocate">移転と設計図</h2>
+<p>工場が大きくなって伸びが鈍ってきたら、「転生」タブから<strong>新しい鉱山へ移転</strong>できます。工場はいちからになりますが、それまでの稼ぎに応じて<strong>設計図</strong>がもらえ、ずっと残る強化に使えます。猫まわりと実績は移転しても残ります。</p>
+<p>移転を重ねると、鉱石処理の研究や「都市」タブなど、2周目からの遊びが増えていきます。</p>
+
+<h2 id="more">もっと先の遊び</h2>
+<ul>
+  <li><strong>まとめ買い</strong>：機械タブで ×1・×10・×100・最大 を選べます。</li>
+  <li><strong>機械のまとめ</strong>：同じ層の同じ機械10台を、少し強い「改良型」1台にまとめられます。</li>
+  <li><strong>層の設定</strong>：50mから、層ごとにオーバークロックやモジュールで機械の速さと電力を調整できます。</li>
+  <li><strong>地底</strong>タブ：地底のワーム、季節の鉱石、部品を作る工房があります。</li>
+  <li><strong>実績</strong>：1つにつき生産 +1%。実績タブで条件と進み具合が見られます。</li>
+</ul>
+
+<h2 id="idle">放置とセーブ</h2>
+<p>ページを閉じているあいだも、最大8時間ぶん工場が動き、次に開いたときにまとめて受け取れます。この上限は強化で伸ばせます。</p>
+<p>進み具合はブラウザに自動で保存され、さかのぼれる控えも取ってあります。ブラウザのデータを消すとセーブも消えるので、大事な工場は画面上の「書き出し」でファイルに残しておくと安心です。別の端末へは、書き出したファイルを「読み込み」で移せます。同じゲームを2つのタブで開くと、あとから開いた側は保存を止めて、上書きを防ぎます。</p>
+
+<h2 id="keys">操作</h2>
+<ul>
+  <li><kbd>Space</kbd>：掘る（クリックと同じ）</li>
+  <li><kbd>+</kbd> / <kbd>−</kbd>：マップの拡大・縮小（画面のボタンや、<kbd>Ctrl</kbd>＋ホイールでも）</li>
+  <li><kbd>←</kbd> <kbd>→</kbd>：ショップのタブを選んでいるとき、隣のタブへ</li>
+  <li>マップはドラッグかホイール（スマホは指でなぞる）で動かし、スマホはピンチで拡大・縮小できます。</li>
+</ul>
+
+<h2 id="tips">攻略のヒント</h2>
+<ul>
+  <li>稼ぎが伸びないときは、マップで赤い工程を探して、その工程の機械を足します。</li>
+  <li>新しい層に着いたら、ショップの新しい機械を見てみましょう。浅い層の機械より効率の良いものが増えます。</li>
+  <li>発電機は少し余裕を持たせておくと、電力不足で全体が遅くなるのを防げます。</li>
+  <li>遊ぶ前に猫に餌をあげておくと、留守のあいだもしばらくボーナスが続きます。</li>
+  <li>次の層までの時間は、上の帯の深さの横に出ます。掘削機の行には、買うとその時間がどれだけ縮むかも出ます。</li>
+</ul>
+
+      
+    </main>
+    <footer>
+      <div class="inner">
+        <ul><li><a href="/Underground-factory/">ゲームを遊ぶ</a></li><li><a href="/Underground-factory/guide/">遊び方</a></li><li><a href="/Underground-factory/changelog/">更新履歴</a></li><li><a href="/Underground-factory/privacy/">プライバシーポリシー</a></li><li><a href="/Underground-factory/about/">運営者情報</a></li></ul>
+        <span>© 2026 warasugi</span>
+      </div>
+    </footer>
+  </body>
+</html>
