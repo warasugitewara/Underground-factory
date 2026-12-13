@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "../content";
-  import { LAYER_H, SURFACE_H, depthToY, layoutWorld, yToDepth } from "../render/world";
+  import { LAYER_H, SURFACE_H, depthToY, worldFrame, yToDepth } from "../render/world";
   import type { HudModel } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
@@ -9,10 +9,10 @@
   const c = $derived(hud.game.content);
 
   const v = $derived(hud.view);
-  // view は 10Hz で作り直されるので、それに合わせて世界の高さも測り直す
+  // view は 10Hz で作り直されるので、それに合わせて世界の高さも測り直す（深さだけで決まる。機械は読まない）
   const worldH = $derived.by(() => {
     void v;
-    return layoutWorld(hud.game.state, c).height;
+    return worldFrame(hud.game.state, c).height;
   });
   const unlocked = $derived(new Set(v.layers.map((l) => l.id)));
   const pct = (y: number) => `${Math.max(0, Math.min(100, (y / worldH) * 100))}%`;

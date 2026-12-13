@@ -2,7 +2,7 @@
 // 台数の索引・レートの使い回し・配置の使い回しが崩れて「毎回すべての機械をなめる」に戻ったら落ちる。
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "./content";
-import { layoutWorld } from "./render/world";
+import { layoutWorld, worldFrame } from "./render/world";
 import { buyMachines, ownedCount } from "./core/actions";
 import { upgradeGain } from "./core/purchase-gain";
 import { computeLive, liveFor, machineNow } from "./core/live";
@@ -93,6 +93,19 @@ describe("perf guard: work does not grow with the number of machines", () => {
       layoutWorld(s, CONTENT);
     }
     expect(c.reads()).toBeLessThanOrEqual(50);
+  });
+
+  it("the world frame the HUD reads 10 times a second (map height, dig face) reads no machines", () => {
+    const s = bigFactory();
+    const c = counted(s);
+    const full = layoutWorld(s, CONTENT);
+    c.reset();
+    const f = worldFrame(s, CONTENT);
+    expect(c.reads()).toBe(0);
+    expect(f.height).toBe(full.height);
+    expect(f.digFace).toEqual(full.digFace);
+    expect(f.digChamber).toEqual(full.digChamber);
+    expect(f.frontierY).toBe(full.frontierY);
   });
 
   it("the live numbers and the machine card's live rate read no machines once the index is built", () => {

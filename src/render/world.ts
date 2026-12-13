@@ -304,7 +304,17 @@ export function machinePlacement(s: GameState, c: Content): MachinePlacement {
   return placement;
 }
 
-export function layoutWorld(s: GameState, c: Content): WorldLayout {
+/** 深さだけで決まる世界の枠（機械の並べ方を読まない。HUD が毎秒10回読んでも軽い）。 */
+export interface WorldFrame {
+  height: number;
+  frontierY: number;
+  /** いちばん下の層の高さ（最前線に合わせて伸びる）。 */
+  lastH: number;
+  digFace: Rect;
+  digChamber: Rect;
+}
+
+export function worldFrame(s: GameState, c: Content): WorldFrame {
   const frontierY = depthToY(s.depth, c);
   const lastTop = SURFACE_H + (c.layers.length - 1) * LAYER_H;
   const lastH = Math.max(LAYER_H, frontierY - lastTop + LAYER_H);
@@ -312,6 +322,11 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
   const faceBottom = Math.max(frontierY, FACE_MIN_BOTTOM);
   const digFace: Rect = { x: SHAFT_X - FACE_W / 2, y: faceBottom - FACE_H, w: FACE_W, h: FACE_H };
   const digChamber: Rect = { x: digFace.x, y: digFace.y - CHAMBER_H, w: FACE_W, h: CHAMBER_H };
+  return { height, frontierY, lastH, digFace, digChamber };
+}
+
+export function layoutWorld(s: GameState, c: Content): WorldLayout {
+  const { height, frontierY, lastH, digFace, digChamber } = worldFrame(s, c);
 
   // 機械の並べ方は機械が変わったときだけ。深さで動く最前線のグリッドだけをここで置く
   const placement = machinePlacement(s, c);
