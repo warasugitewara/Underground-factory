@@ -3,12 +3,12 @@
 2026-12-14 に決めた形:
 
 - **ゲームの配信**: GitHub Pages から **Cloudflare Workers の静的アセット**へ移す（`https://dig.warasugi.com/`）。
-- **自宅の Proxmox**: クラウドセーブとログインの API だけを置く（案: `https://dig-api.warasugi.com/`、Cloudflare Tunnel 経由）。設計は [クラウドセーブとログインの設計.md](クラウドセーブとログインの設計.md)。
+- **自宅の Proxmox**: クラウドセーブとログインの API だけを置く（`https://dig-api.warasugi.com/`、Cloudflare Tunnel 経由）。設計は [クラウドセーブとログインの設計.md](クラウドセーブとログインの設計.md)。
 - **旧サイト**（`https://warasugitewara.github.io/Underground-factory/`）: 消さずに「引っ越しました」ページにして、前のセーブを持って行けるようにする。
 
 この手順書はゲームの移行だけを扱います。API は移行が終わってから別に進めます（ゲームの移行は API が無くても完結します）。
 
-ゲームの URL は `https://dig.warasugi.com/`（2026-12-14 本人が決定）。API の名前 `dig-api` は案です（理由は設計の「1.」）。最後の「12. 決める値」にまとめてあります。
+ゲームの URL は `https://dig.warasugi.com/`（2026-12-14 本人が決定）。API は `https://dig-api.warasugi.com/`（2026-12-15 決定、理由は設計の「1-1」）。最後の「12. 決める値」にまとめてあります。
 
 ---
 
@@ -185,7 +185,7 @@ NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # �
 | 値 | 決まり | どこで使う |
 | --- | --- | --- |
 | ゲームのサブドメイン | `dig`（決定） | ゲームの URL、`NEW_URL`、Custom Domain |
-| API のサブドメイン | 案 `dig-api`（未決） | クラウドセーブの URL（あとで） |
+| API のサブドメイン | `dig-api`（決定） | クラウドセーブの URL（あとで） |
 | Cloudflare のアカウント | — | `wrangler login` |
 
 ---

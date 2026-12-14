@@ -109,7 +109,7 @@ scripts/deploy-cloudflare.sh             # 公開
 
 ## クラウドセーブとログイン（設計中）
 
-自宅の Proxmox の CT に API だけを置き、Cloudflare Tunnel で `https://dig-api.warasugi.com/`（名前は案）として出す予定です（まだコードはありません）。ゲームはサーバーが無くても手元のセーブで遊べるままにします。設計は [docs/配信/クラウドセーブとログインの設計.md](docs/配信/クラウドセーブとログインの設計.md)。
+自宅の Proxmox の CT に API だけを置き、Cloudflare Tunnel で `https://dig-api.warasugi.com/` として出す予定です（まだコードはありません）。ゲームはサーバーが無くても手元のセーブで遊べるままにします。設計は [docs/配信/クラウドセーブとログインの設計.md](docs/配信/クラウドセーブとログインの設計.md)。
 
 自宅からゲームそのものを配るための設定（nginx を 127.0.0.1:8080 で待たせ、版ごとのディレクトリに送って一度で切り替える `scripts/deploy-proxmox.sh`）は予備として残しています。使い方は [docs/配信/Proxmox配信の手順.md](docs/配信/Proxmox配信の手順.md)。
 
