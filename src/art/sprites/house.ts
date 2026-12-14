@@ -186,9 +186,21 @@ const motto = wall("motto", 1, 0, (c) => {
   c.px(12, 10, "R");
 });
 
+/** 地上の猫小屋の上に出す「入れるよ」の吹き出し（扉と「！」）。家に入るまで出す。 */
+const houseHint = make("house-hint", 14, 14, 1, 0, (c) => {
+  c.bevel(1, 1, 12, 9, ["h", "h", "S"]);
+  // しっぽ（下向き）
+  c.hline(5, 10, 4, "h").hline(6, 11, 2, "h");
+  // 扉
+  c.rect(3, 3, 4, 6, "w").vline(3, 3, 6, "W").px(6, 6, "A");
+  // 「！」
+  c.vline(9, 3, 4, "a").px(9, 8, "a");
+});
+
 /** 部屋の背景と家具（furniture-<id>）。 */
 export const houseSprites: SpriteDef[] = [
   room,
+  houseHint,
   cushion,
   clock,
   desk,

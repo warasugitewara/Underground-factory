@@ -41,5 +41,8 @@ export function houseFromSave(
     list.some((d) => d.id === v && n >= d.need) ? (v as string) : fallback;
   out.coat = pick(CAT_COATS, x.coat, out.coat);
   out.collar = pick(CAT_COLLARS, x.collar, out.collar);
+  // 案内を見た段階：0..2 の整数だけ（ほかは 0：もう一度案内する）
+  if (typeof x.seen === "number" && Number.isInteger(x.seen) && x.seen >= 0 && x.seen <= 2)
+    out.seen = x.seen;
   return out;
 }

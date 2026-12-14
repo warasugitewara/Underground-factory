@@ -36,6 +36,7 @@ import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
 import { isHouseDoor } from "./house-door";
+import { HouseHintView } from "./house-hint-view";
 import { BeltClock, contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
@@ -94,6 +95,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const fever = new FeverSpotView(tex);
   const worms = new WormsView(tex);
   const cat = new CatView(tex);
+  const houseHint = new HouseHintView(tex);
   const fx = new Fx();
 
   const world = new Container();
@@ -113,6 +115,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     worms.view,
     fever.view,
     cat.sprite,
+    houseHint.view,
     fx.world,
   );
   // はじめての一掘りの案内（画面座標。掘削面の上に付いていく）
@@ -475,6 +478,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     worms.update(s, layout, time);
     fever.update(s, layout, time, activeSeason(s, c)?.color);
     cat.update(s, time, dt);
+    houseHint.update(s, time, !!reducedMotion?.matches);
     fx.update(dt, toScreen);
     updateHint();
   };

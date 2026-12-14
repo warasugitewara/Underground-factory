@@ -43,8 +43,9 @@ async function bootWith(page: Page, edit: (s: GameState) => void): Promise<strin
 /** 猫の世話から家に入る（スマホでは先に猫の顔を押して世話を開く）。 */
 async function enterHouse(page: Page) {
   const face = page.getByRole("button", { name: "猫の世話" });
-  if (await face.isVisible()) await face.click();
-  await page.locator("[data-house-enter]").click();
+  const enter = page.locator("[data-house-enter]");
+  if (!(await enter.isVisible()) && (await face.isVisible())) await face.click();
+  await enter.click();
   await expect(page.getByRole("dialog", { name: "猫の家" })).toBeVisible();
 }
 
@@ -54,6 +55,10 @@ test("in the first run the house opens and the look can change, but furniture ca
   const errors = await bootWith(page, (s) => {
     s.money = 1e9;
   });
+  // 入る前は「家に入る」に印がある（地図の猫小屋の上にも吹き出し）。入ると消える
+  const face = page.getByRole("button", { name: "猫の世話" });
+  if (await face.isVisible()) await face.click();
+  await expect(page.locator("[data-house-enter]")).toHaveClass(/news/);
   await enterHouse(page);
   const dialog = page.getByRole("dialog", { name: "猫の家" });
   await expect(dialog.locator("[data-house-locked]")).toContainText("2周目");
@@ -66,6 +71,7 @@ test("in the first run the house opens and the look can change, but furniture ca
     dialog.locator('[data-look="coat"]').getByRole("button", { name: "白猫" }),
   ).toHaveAttribute("aria-pressed", "true");
   await dialog.getByRole("button", { name: "外に出る" }).click();
+  await expect(page.locator("[data-house-enter]")).not.toHaveClass(/news/);
   expect(errors).toEqual([]);
 });
 

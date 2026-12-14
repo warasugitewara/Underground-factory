@@ -33,11 +33,19 @@ function furnished(): GameState {
     placed: ["cushion", "clock", "desk", "map"],
     coat: "black",
     collar: "bell",
+    seen: 2,
   };
   return s;
 }
 
 describe("houseFromSave", () => {
+  it("keeps how far the house hint was seen (0..2), and resets anything else to 0", () => {
+    expect(houseFromSave({ seen: 1 }).seen).toBe(1);
+    expect(houseFromSave({ seen: 2 }).seen).toBe(2);
+    for (const bad of [3, -1, 1.5, "2", null, undefined])
+      expect(houseFromSave({ seen: bad }).seen).toBe(0);
+  });
+
   it("starts with no furniture and a plain tabby when the save has no house (older saves)", () => {
     expect(houseFromSave(undefined)).toEqual(newHouse());
     expect(houseFromSave("x")).toEqual(newHouse());

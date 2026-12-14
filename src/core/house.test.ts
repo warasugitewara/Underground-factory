@@ -6,6 +6,8 @@ import { Game } from "./game";
 import {
   buyFurniture,
   furnitureOpen,
+  houseNews,
+  visitHouse,
   hasFreeSlot,
   houseEffects,
   lookUnlocked,
@@ -192,5 +194,35 @@ describe("Game", () => {
     expect(g.buyFurniture("clock")).toBe(false);
     expect(changes).toBe(4);
     expect(g.state.house).toMatchObject({ owned: ["clock"], placed: ["clock"], coat: "gray" });
+  });
+});
+
+describe("telling the player the house can be entered", () => {
+  it("shows the hint until the house is entered, then again once furniture can be bought", () => {
+    const s = newGame(0);
+    expect(houseNews(s)).toBe(true);
+    expect(visitHouse(s)).toBe(true);
+    expect(houseNews(s)).toBe(false);
+    expect(visitHouse(s)).toBe(false);
+    // はじめての移転のあと：家具が買えるようになったので、もう一度知らせる
+    s.stats.relocations = 1;
+    expect(houseNews(s)).toBe(true);
+    expect(visitHouse(s)).toBe(true);
+    expect(s.house.seen).toBe(2);
+    expect(houseNews(s)).toBe(false);
+  });
+
+  it("a player who enters first in the second run sees it only once", () => {
+    const s = second();
+    expect(houseNews(s)).toBe(true);
+    visitHouse(s);
+    expect(houseNews(s)).toBe(false);
+  });
+
+  it("entering the house changes no numbers", () => {
+    const s = second();
+    const before = collectEffects(s, c);
+    visitHouse(s);
+    expect(collectEffects(s, c)).toEqual(before);
   });
 });

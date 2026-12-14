@@ -904,6 +904,9 @@ export const ja: Record<string, string> = {
   "ui.house.need": "家具{n}個で",
   "ui.house.lookHint": "家具をたくさん持つと、選べる見た目がふえる。見た目は生産に関わらない。",
   "ui.house.locked": "家具は、はじめて移転したあと（2周目）から買える。猫の見た目は今から選べる。",
+  "ui.house.furnitureOpen": "猫の家で家具が買えるようになった（地上の猫小屋を押して入る）",
+  "ui.house.mapHint": "押すと家に入れる",
+  "ui.house.new": "新しいこと",
   "ui.house.bought": "「{name}」を買った",
 };
 

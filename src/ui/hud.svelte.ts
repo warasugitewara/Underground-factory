@@ -318,6 +318,8 @@ class Hud implements HudModel {
     const n = this.act((g) => g.relocate());
     // 移転後の工場を本体に書く（スナップショットのほうが新しいまま残らないように）
     if (n > 0) this.saver.saveNow();
+    // はじめての移転で家具が買えるようになる：猫小屋から入れることと一緒に知らせる
+    if (n > 0 && this.game.state.stats.relocations === 1) this.toast(t("ui.house.furnitureOpen"));
     return n;
   }
 
@@ -342,6 +344,8 @@ class Hud implements HudModel {
   openHouse(): void {
     this.machineHover = null;
     this.houseOpen = true;
+    // 入ったら、地図の猫小屋の目印と「家に入る」の印を消す
+    this.game.visitHouse();
   }
 
   closeHouse(): void {

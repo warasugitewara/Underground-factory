@@ -141,6 +141,11 @@ export interface HouseState {
   coat: string;
   /** 猫の首輪（CAT_COLLARS の id）。 */
   collar: string;
+  /**
+   * 家に入れることの案内をどこまで見たか（地図の猫小屋の目印と「家に入る」の印を消すため）。
+   * 0：まだ入っていない、1：入った（家具はまだ買えない周回）、2：家具を買えるようになってから入った。
+   */
+  seen: number;
 }
 /** 工場都市の進み具合。 */
 export interface CityState {

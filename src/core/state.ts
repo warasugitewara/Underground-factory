@@ -83,5 +83,5 @@ export function newCity(): CityState {
 
 /** 家の中の既定値（家具なし、茶トラで首輪なし）。 */
 export function newHouse(): HouseState {
-  return { owned: [], placed: [], coat: "tabby", collar: "none" };
+  return { owned: [], placed: [], coat: "tabby", collar: "none", seen: 0 };
 }

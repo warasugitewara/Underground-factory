@@ -12,6 +12,22 @@ export function furnitureOpen(s: GameState): boolean {
   return s.stats.relocations >= 1 || s.house.owned.length > 0;
 }
 
+/**
+ * 家に入れることを知らせるか：まだ家に入ったことがない、または家具を買えるようになってからまだ入っていない。
+ * 地図の猫小屋の目印と、猫の世話の「家に入る」の印に使う。
+ */
+export function houseNews(s: GameState): boolean {
+  return s.house.seen < (furnitureOpen(s) ? 2 : 1);
+}
+
+/** 家に入った：案内を見たことにする。変わったら true。 */
+export function visitHouse(s: GameState): boolean {
+  const next = Math.max(s.house.seen, furnitureOpen(s) ? 2 : 1);
+  if (next === s.house.seen) return false;
+  s.house.seen = next;
+  return true;
+}
+
 /** 家具の定義（知らない id なら undefined）。 */
 export function furnitureDef(c: Content, id: string): FurnitureDef | undefined {
   return c.furniture.find((f) => f.id === id);
