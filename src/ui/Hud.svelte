@@ -5,6 +5,7 @@
   import CityClear from "./CityClear.svelte";
   import EffectChips from "./EffectChips.svelte";
   import Guide from "./Guide.svelte";
+  import HouseRoom from "./HouseRoom.svelte";
   import MachineInfo from "./MachineInfo.svelte";
   import MapControls from "./MapControls.svelte";
   import ResetDialogs from "./ResetDialogs.svelte";
@@ -41,4 +42,5 @@
   <CatWidget {hud} />
   <MachineInfo {hud} />
   <ResetDialogs {hud} />
+  <HouseRoom {hud} />
 </div>

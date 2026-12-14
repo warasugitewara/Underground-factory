@@ -1,6 +1,8 @@
 <script lang="ts">
   import { toRgba } from "../art/build";
   import { getSprite } from "../art/registry";
+  import type { CatPose } from "../art/sprites/cat";
+  import { catSpriteName } from "../art/sprites/cat-look";
   import { BALANCE, t } from "../content";
   import { formatDuration } from "../core/numbers";
   import type { HudModel } from "./hud.svelte";
@@ -13,7 +15,11 @@
 
   const v = $derived(hud.view);
   const eating = $derived(!v.canFeed && BALANCE.catFeedCooldownMs - v.feedCooldownMs < EAT_MS);
-  const spriteName = $derived(eating ? "cat-eat" : v.catHappy ? "cat-walk" : "cat-sleep");
+  const pose: CatPose = $derived(eating ? "eat" : v.catHappy ? "walk" : "sleep");
+  // 家の中で選んだ毛色と首輪の猫（いつもの見た目なら今までの絵）
+  const spriteName = $derived(
+    catSpriteName(pose, hud.game.state.house.coat, hud.game.state.house.collar),
+  );
   const frame = $derived.by(() => {
     const def = getSprite(spriteName);
     if (def.fps <= 0 || def.frames.length < 2) return 0;
@@ -81,6 +87,7 @@
           ? t("ui.feedCat")
           : t("ui.feedCooldown", { time: formatDuration(v.feedCooldownMs) })}
       </button>
+      <button class="house" data-house-enter onclick={() => hud.openHouse()}>{t("ui.house.enter")}</button>
     </div>
   {/if}
 </section>

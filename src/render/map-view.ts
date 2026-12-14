@@ -44,6 +44,8 @@ export interface MapView {
   setNumbers(show: boolean): void;
   /** 機械の上にカーソルが来た／機械をタップした（null：離れた・ほかをタップ・マップを動かした）。 */
   onMachineHover(cb: (info: MachineHover | null) => void): () => void;
+  /** 地上の猫小屋（家）を押した。家の中の画面を開く。 */
+  onOpenHouse(cb: () => void): () => void;
   destroy(): void;
 }
 

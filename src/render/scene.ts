@@ -35,6 +35,7 @@ import {
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
+import { isHouseDoor } from "./house-door";
 import { BeltClock, contains, digHint, digHintAlpha, viewRect } from "./scene-logic";
 import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
@@ -154,6 +155,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   // ---- 機械の説明（ホバー・タップ） ----
   const defs = new Map(c.machines.map((m) => [m.id, m]));
   const hoverListeners = new Set<(h: MachineHover | null) => void>();
+  const houseListeners = new Set<() => void>();
   let hoverId: number | null = null;
   const emitHover = (h: MachineHover | null) => {
     if (!h && hoverId === null) return;
@@ -259,6 +261,12 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       }
       return;
     }
+    // 地上の猫小屋（家）を押したら家の中へ（鉱脈・ワームが重なっていればそちらが先）
+    if (!spot && isHouseDoor(w)) {
+      emitHover(null);
+      for (const cb of houseListeners) cb();
+      return;
+    }
     // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
     emitHover(spot || contains(layout.digFace, w) ? null : machineHit(screen));
     if (spot) {
@@ -315,7 +323,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const updateHover = (p: Pt | null) => {
     const w = p && screenToWorld(cam, p, view);
     const overFace = !!w && contains(layout.digFace, w);
-    const over = overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w)));
+    const over = overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w) || isHouseDoor(w)));
     terrain.setHover(overFace);
     // ドラッグ中は説明を出さない
     const machine = p && !over && tracker.active === 0 ? machineHit(p) : null;
@@ -521,12 +529,17 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       hoverListeners.add(cb);
       return () => hoverListeners.delete(cb);
     },
+    onOpenHouse(cb) {
+      houseListeners.add(cb);
+      return () => houseListeners.delete(cb);
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       offClick();
       camListeners.clear();
       hoverListeners.clear();
+      houseListeners.clear();
       app.ticker.remove(frame);
       app.renderer.off("resize", onResize);
       canvas.removeEventListener("pointerdown", onDown);

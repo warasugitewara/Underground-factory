@@ -109,6 +109,10 @@ export interface HudModel {
   act<T>(f: (g: Game) => T): T;
   dismissWelcome(): void;
   dismissCityClear(): void;
+  /** 家の中の画面を出しているか（地上の猫小屋か、猫の世話の「家に入る」から）。 */
+  readonly houseOpen: boolean;
+  openHouse(): void;
+  closeHouse(): void;
   /** 上中央に数秒だけお知らせを出す。 */
   toast(text: string): void;
   exportText(): string;
@@ -153,6 +157,7 @@ class Hud implements HudModel {
   saveStatus: SaveStatus | null = $state.raw(null);
   welcome: OfflineReport | null = $state.raw(null);
   cityClear: number | null = $state(null);
+  houseOpen: boolean = $state(false);
   toasts: Toast[] = $state.raw([]);
   camera: CameraInfo | null = $state.raw(null);
   machineHover: MachineHover | null = $state.raw(null);
@@ -216,6 +221,7 @@ class Hud implements HudModel {
       map.onMachineHover((h) => {
         this.machineHover = h;
       }),
+      map.onOpenHouse(() => this.openHouse()),
     );
     if (typeof globalThis.matchMedia === "function") {
       const mq = globalThis.matchMedia(MOBILE_QUERY);
@@ -331,6 +337,15 @@ class Hud implements HudModel {
 
   dismissCityClear(): void {
     this.cityClear = null;
+  }
+
+  openHouse(): void {
+    this.machineHover = null;
+    this.houseOpen = true;
+  }
+
+  closeHouse(): void {
+    this.houseOpen = false;
   }
 
   toast(text: string): void {

@@ -1107,7 +1107,8 @@
   font-size: 11px;
   white-space: nowrap;
 }
-.hud-cat .feed {
+.hud-cat .feed,
+.hud-cat .house {
   height: 44px;
   padding: 0 14px;
   background: var(--row);

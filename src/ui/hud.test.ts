@@ -54,6 +54,7 @@ const stubMap = (): MapView => ({
   onCameraChange: () => () => {},
   viewHint: () => null,
   onMachineHover: () => () => {},
+  onOpenHouse: () => () => {},
   setInsetRight: vi.fn(),
   setInsetTop: vi.fn(),
   setNumbers: vi.fn(),

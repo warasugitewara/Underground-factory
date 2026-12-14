@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { CAT_COATS, CAT_COLLARS, furniture } from "../content/house";
 import { getSprite } from "./registry";
 import { CAT_POSES } from "./sprites/cat";
