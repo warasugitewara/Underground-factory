@@ -1,6 +1,7 @@
 import { BALANCE } from "../content";
 import type { Content, Effect, EffectTarget } from "../content";
 import { cityEffects } from "./city";
+import { houseEffects } from "./house";
 import { seasonOreCount } from "./season";
 import type { GameState } from "./types";
 
@@ -29,7 +30,7 @@ export function milk(s: GameState): number {
 /**
  * 倍率の出どころ（機械の説明の「倍率の内訳」の分け方）。upgrade：アップグレード・設計図アップグレード、
  * level：機械レベル、cat：猫の機嫌のボーナス・猫の強化・子猫（ミルク）、achievement：実績、
- * blueprint：設計図の枚数、season：季節の鉱石、city：工場都市の特典（Ruling AW）、fever：フィーバー・工程スペシャル。
+ * blueprint：設計図の枚数、season：季節の鉱石、city：工場都市の特典（Ruling AW）、house：家の家具（所持・設置ボーナス）、fever：フィーバー・工程スペシャル。
  */
 export type EffectSource =
   | "upgrade"
@@ -39,6 +40,7 @@ export type EffectSource =
   | "blueprint"
   | "season"
   | "city"
+  | "house"
   | "fever";
 export interface SourcedEffect {
   source: EffectSource;
@@ -67,6 +69,8 @@ function purchasedSources(s: GameState, c: Content): SourcedEffect[] {
   own(s.craft.upgrades, c.partUpgrades, "upgrade");
   // 工場都市（Ruling AW）：完成した段階の特典。移転しても残る
   for (const effect of cityEffects(s, c)) out.push({ source: "city", effect });
+  // 家の家具：持っている数の所持ボーナスと、枠に置いた家具の設置ボーナス。移転しても残る
+  for (const effect of houseEffects(s, c)) out.push({ source: "house", effect });
   for (const [id, lvl] of Object.entries(s.machineLevels)) {
     if (lvl > 0) {
       out.push({

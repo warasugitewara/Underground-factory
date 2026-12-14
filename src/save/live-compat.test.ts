@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { CONTENT } from "../content";
 import { Game, seededRng } from "../core/game";
-import { newCity, newCraft, newWorms } from "../core/state";
+import { newCity, newCraft, newHouse, newWorms } from "../core/state";
 import type { GameState } from "../core/types";
 import liveSaves from "./__fixtures__/bf4feb4-saves.json";
 import { decode, encode } from "./serialize";
@@ -24,7 +24,7 @@ describe("saves written by the live page (bf4feb4)", () => {
     const { text, state } = LIVE[name]!;
     const got = new LocalSaveStore(memory({ [MAIN_SAVE_KEY]: text })).load();
     expect(got).not.toBeNull();
-    const { worms, seasons, craft, city, stats, ...rest } = got!;
+    const { worms, seasons, craft, city, house, stats, ...rest } = got!;
     const { awayMs, awayLongestMs, awayEarned, runPlayMs, runAwayMs, ...oldStats } = stats;
     expect(JSON.parse(JSON.stringify({ ...rest, stats: oldStats }))).toEqual(state);
     // あとで足した欄は、まだ使っていない状態で始まる（放置の記録は 0 から数える：Ruling BC）
@@ -33,6 +33,7 @@ describe("saves written by the live page (bf4feb4)", () => {
     expect(seasons).toEqual({ found: [], progress: 0 });
     expect(craft).toEqual(newCraft());
     expect(city).toEqual(newCity());
+    expect(house).toEqual(newHouse());
   });
 
   it.each(Object.keys(LIVE))("%s keeps running and writes a save that reads back", (name) => {

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CONTENT } from "../../src/content";
+import { BALANCE } from "../../src/content/balance";
 import { buyMachines } from "../../src/core/actions";
 import { checkAchievements } from "../../src/core/achievements";
 import { newGame } from "../../src/core/state";
@@ -71,6 +72,8 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   const income = page.locator(".hud-resources .money .sub");
   await expect(income).toHaveText(/^\+[\d.,]+\/秒$/);
   const before = perSec((await income.textContent())!);
+  const achCount = () => page.evaluate(() => window.__ugf!.game.state.achievements.length);
+  const achBefore = await achCount();
 
   const oc = block.getByRole("button", { name: "オーバークロック" });
   await expect(oc).toHaveAttribute("aria-pressed", "false");
@@ -82,9 +85,13 @@ test("past 50 m: overclock a layer and fill a bought slot; the chip and the inco
   await expect(page.locator(".hud-chips")).toContainText("オーバークロック 1層");
   await expect.poll(async () => perSec((await income.textContent())!)).toBeGreaterThan(before);
   const afterOc = perSec((await income.textContent())!);
-  // 実績（限界突破 +1%）が増えても「だいたいその分」
+  // 「だいたいその分」。ただし実績（限界突破、待つあいだに稼ぎの実績も）は1つで工場全体に +1% なので、
+  // そのぶん（増えた実績の数×1% を、オーバークロック後の稼ぎ全体に）と表示の丸めは上に許す
+  const gainedAch = (await achCount()) - achBefore;
   expect(afterOc - before).toBeGreaterThanOrEqual(gain * 0.97);
-  expect(afterOc - before).toBeLessThanOrEqual(gain * 1.1);
+  expect(afterOc - before).toBeLessThanOrEqual(
+    (before + gain) * (1 + gainedAch * BALANCE.achievementBonus) - before + 1.5,
+  );
   // 切ると減る、と見せる
   await expect(preview).toHaveText(/^−[\d.,]+\/秒$/);
 

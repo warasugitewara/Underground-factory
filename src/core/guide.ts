@@ -164,6 +164,26 @@ export function guideLine(s: GameState): GuideLine | null {
   return { kind: "step", index: pos, total: GUIDE_STEPS.length, id: GUIDE_STEPS[pos]!.id };
 }
 
+/** 見返し用の一覧の1段：済んだ・いまの段・まだ。 */
+export interface GuideReviewStep {
+  index: number;
+  id: string;
+  state: "done" | "current" | "todo";
+}
+
+/**
+ * 「その他」から見返す案内の全段（試遊の声：途中で消えたり、閉じたら見返せない）。隠していても、
+ * 終わっていても出す。済んだかはゲームの状態で決める（段の位置より先に済ませた段も済み）。
+ */
+export function guideReview(s: GameState, c: Content): GuideReviewStep[] {
+  const pos = position(s.guide.step);
+  return GUIDE_STEPS.map((st, index) => ({
+    index,
+    id: st.id,
+    state: index < pos || st.done(s, c) ? "done" : index === pos ? "current" : "todo",
+  }));
+}
+
 /** いまの段の目印（無ければ none）。 */
 export function guideTarget(s: GameState): GuideTarget {
   const line = guideLine(s);

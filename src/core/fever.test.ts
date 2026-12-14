@@ -3,7 +3,15 @@ import { BALANCE, CONTENT } from "../content";
 import { buyMachine } from "./actions";
 import { comboCount } from "./combo";
 import { collectEffects, globalMultiplier } from "./effects";
-import { claimFever, FEVER_FALLBACK_U, specialCandidates, specialMul, updateFever } from "./fever";
+import {
+  catPetFever,
+  claimFever,
+  FEVER_FALLBACK_U,
+  newCatPetMemo,
+  specialCandidates,
+  specialMul,
+  updateFever,
+} from "./fever";
 import { seededRng } from "./game";
 import { computeRates } from "./rates";
 import type { FeverViewHint, GameState } from "./types";
@@ -363,5 +371,57 @@ describe("stacking fevers (C2)", () => {
     expect(next(1, [])).toBe(hi);
     expect(next(0, ["fever-often"])).toBe(lo / 2);
     expect(next(1, ["fever-often"])).toBe(hi / 2);
+  });
+});
+
+describe("petting the cat (play-test)", () => {
+  const cfg = BALANCE.catPetFever;
+  it("is a very rare, short frenzy that never stacks its mul", () => {
+    expect(cfg.chance).toBeLessThanOrEqual(1 / 200);
+    expect(cfg.durationMs).toBeLessThan(60_000);
+    const s = newGame(0);
+    const base = globalMultiplier(s, CONTENT);
+    const memo = newCatPetMemo();
+    s.now = 10_000;
+    expect(catPetFever(s, rngOf(0.5), memo)).toBe(false);
+    expect(s.fever.active).toEqual([]);
+    s.now = 20_000;
+    expect(catPetFever(s, rngOf(0), memo)).toBe(true);
+    expect(s.fever.active).toEqual([{ kind: "frenzy", endsAt: 20_000 + cfg.durationMs }]);
+    expect(globalMultiplier(s, CONTENT)).toBeCloseTo(base * 7);
+    s.now = 20_000 + cfg.durationMs;
+    expect(globalMultiplier(s, CONTENT)).toBeCloseTo(base);
+  });
+  it("rolls at most once per rollGapMs, so mashing the cat gains nothing", () => {
+    const s = newGame(0);
+    const memo = newCatPetMemo();
+    let rolls = 0;
+    const rng = () => {
+      rolls++;
+      return 0.9;
+    };
+    // 10 秒のあいだ 0.1 秒ごとになでても、くじは 5 回だけ
+    for (let t = 0; t < 10_000; t += 100) {
+      s.now = 50_000 + t;
+      catPetFever(s, rng, memo);
+    }
+    expect(rolls).toBe(10_000 / cfg.rollGapMs);
+  });
+  it("after a hit, it does not roll again until the cooldown ends", () => {
+    const s = newGame(0);
+    const memo = newCatPetMemo();
+    s.now = 1_000;
+    expect(catPetFever(s, rngOf(0), memo)).toBe(true);
+    s.now = 1_000 + cfg.cooldownMs - 1;
+    expect(catPetFever(s, rngOf(0), memo)).toBe(false);
+    s.now = 1_000 + cfg.cooldownMs;
+    expect(catPetFever(s, rngOf(0), memo)).toBe(true);
+  });
+  it("extends a frenzy that is already on instead of adding a second", () => {
+    const s = newGame(0);
+    s.now = 5_000;
+    s.fever.active = [{ kind: "frenzy", endsAt: 30_000 }];
+    expect(catPetFever(s, rngOf(0), newCatPetMemo())).toBe(true);
+    expect(s.fever.active).toEqual([{ kind: "frenzy", endsAt: 30_000 + cfg.durationMs }]);
   });
 });

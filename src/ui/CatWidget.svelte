@@ -1,6 +1,9 @@
 <script lang="ts">
   import { toRgba } from "../art/build";
   import { getSprite } from "../art/registry";
+  import type { CatPose } from "../art/sprites/cat";
+  import { catSpriteName } from "../art/sprites/cat-look";
+  import { houseNews } from "../core/house";
   import { BALANCE, t } from "../content";
   import { formatDuration } from "../core/numbers";
   import type { HudModel } from "./hud.svelte";
@@ -13,7 +16,16 @@
 
   const v = $derived(hud.view);
   const eating = $derived(!v.canFeed && BALANCE.catFeedCooldownMs - v.feedCooldownMs < EAT_MS);
-  const spriteName = $derived(eating ? "cat-eat" : v.catHappy ? "cat-walk" : "cat-sleep");
+  // 家に入れることをまだ知らせる（まだ入っていない、家具が買えるようになってから入っていない）
+  const news = $derived.by(() => {
+    void hud.view;
+    return houseNews(hud.game.state);
+  });
+  const pose: CatPose = $derived(eating ? "eat" : v.catHappy ? "walk" : "sleep");
+  // 家の中で選んだ毛色と首輪の猫（いつもの見た目なら今までの絵）
+  const spriteName = $derived(
+    catSpriteName(pose, hud.game.state.house.coat, hud.game.state.house.collar),
+  );
   const frame = $derived.by(() => {
     const def = getSprite(spriteName);
     if (def.fps <= 0 || def.frames.length < 2) return 0;
@@ -40,6 +52,7 @@
   {#if hud.mobile}
     <button
       class="face"
+      class:news={news && !open}
       class:guide-target={guideFeed && !open}
       aria-label={t("ui.cat.open")}
       aria-expanded={open}
@@ -81,6 +94,10 @@
           ? t("ui.feedCat")
           : t("ui.feedCooldown", { time: formatDuration(v.feedCooldownMs) })}
       </button>
+      <button class="house" class:news data-house-enter onclick={() => hud.openHouse()}
+        >{t("ui.house.enter")}{#if news}<span class="dot" role="img" aria-label={t("ui.house.new")}
+          ></span>{/if}</button
+      >
     </div>
   {/if}
 </section>

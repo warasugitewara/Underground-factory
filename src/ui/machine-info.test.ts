@@ -211,6 +211,19 @@ describe("machineInfo", () => {
     );
   });
 
+  it("names both stages when mining and transport limit exactly together", () => {
+    const s = game();
+    add(s, "drill", "topsoil", 3 * out("belt"));
+    add(s, "belt", "topsoil", 3 * out("drill"));
+    add(s, "ship-depot", "surface", 20);
+    expect(machineInfo(s, CONTENT, { type: "drill", layer: "topsoil" })!.bottleneck).toBe(
+      "この層のボトルネック：採掘と運搬が同じだけ足りません（一緒に増やす）",
+    );
+    expect(machineInfo(s, CONTENT, { type: "belt", layer: "topsoil" })!.bottleneck).toBe(
+      "この層のボトルネック：運搬と採掘が同じだけ足りません（一緒に増やす）",
+    );
+  });
+
   it("says a machine bound to a layer belongs there (also where an old save put it)", () => {
     const s = game(900);
     add(s, "gen-geo", "magma", 1);

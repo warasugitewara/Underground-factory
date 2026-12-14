@@ -27,6 +27,7 @@ export type MulPartKey =
   | "blueprint"
   | "season"
   | "city"
+  | "house"
   | "fever";
 export const MUL_PARTS: readonly MulPartKey[] = [
   "upgrade",
@@ -38,6 +39,7 @@ export const MUL_PARTS: readonly MulPartKey[] = [
   "blueprint",
   "season",
   "city",
+  "house",
   "fever",
 ];
 export interface MulPart {
@@ -84,6 +86,7 @@ export function breakdownOf(
     blueprint: 1,
     season: 1,
     city: 1,
+    house: 1,
     fever: 1,
   };
   let speed = 1;
@@ -316,7 +319,10 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
           capacity,
           util: util(rate, capacity),
           mul: w && w.base > 0 ? w.weighted / w.base : globalMulOf(sources),
-          bottleneck: st === "smelt" ? l.smeltShort && l.ingot > 0 : l.bottleneck === st,
+          bottleneck:
+            st === "smelt"
+              ? l.smeltShort && l.ingot > 0
+              : l.bottleneck === st || l.alsoLimits === st,
         };
       }
     }

@@ -225,3 +225,30 @@ export function claimFever(s: GameState, c: Content, rng: Rng): FeverClaim | nul
   }
   return done(claim);
 }
+
+/** 猫をなでたときのくじの、連打よけの記録（セーブには入れない。Game が持つ）。 */
+export interface CatPetMemo {
+  /** 最後にくじを引いた時刻（s.now）。 */
+  rolledAt: number;
+  /** この時刻まではくじを引かない（当たったあと）。 */
+  readyAt: number;
+}
+
+export function newCatPetMemo(): CatPetMemo {
+  return { rolledAt: Number.NEGATIVE_INFINITY, readyAt: Number.NEGATIVE_INFINITY };
+}
+
+/**
+ * 猫をなでた（威嚇されていないとき）。ごく低い確率で短い鉱脈フィーバーを足し、当たったら true。
+ * くじは rollGapMs に1回まで（その間のなでる分は引かない）、当たったら cooldownMs のあいだ引かない。
+ * 鉱脈フィーバーが効いていれば、その終わりを延ばす（倍率は重ねない）。
+ */
+export function catPetFever(s: GameState, rng: Rng, memo: CatPetMemo): boolean {
+  const cfg = BALANCE.catPetFever;
+  if (s.now < memo.readyAt || s.now - memo.rolledAt < cfg.rollGapMs) return false;
+  memo.rolledAt = s.now;
+  if (rng() >= cfg.chance) return false;
+  memo.readyAt = s.now + cfg.cooldownMs;
+  addTimed(s, { kind: "frenzy" }, cfg.durationMs);
+  return true;
+}

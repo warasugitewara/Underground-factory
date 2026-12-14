@@ -58,8 +58,13 @@ export class SurfaceLife {
   readonly behind = new Container();
   /** 固定の建物（本社・出荷所・工房・猫小屋）。 */
   readonly buildings = new Container();
-  /** 建物とベルトより前（作業員・煙）。 */
+  /** 建物とベルトより前（煙）。 */
   readonly front = new Container();
+  /**
+   * 作業員。地上の機械と流れる品物よりも前に描く（scene.ts で地図のほぼいちばん上）。出荷の機械の
+   * 前を歩くとき、体が機械に隠れて足だけが前に出て見えていた（試遊の声）。
+   */
+  readonly people = new Container();
 
   private wheel: Sprite;
   private flag: Sprite;
@@ -143,7 +148,7 @@ export class SurfaceLife {
       w.anchor.set(0.5, 1);
       return w;
     });
-    this.front.addChild(...this.workers);
+    this.people.addChild(...this.workers);
   }
 
   private sprite(name: string): Sprite {

@@ -44,6 +44,8 @@ export interface MapView {
   setNumbers(show: boolean): void;
   /** 機械の上にカーソルが来た／機械をタップした（null：離れた・ほかをタップ・マップを動かした）。 */
   onMachineHover(cb: (info: MachineHover | null) => void): () => void;
+  /** 地上の猫小屋（家）を押した。家の中の画面を開く。 */
+  onOpenHouse(cb: () => void): () => void;
   destroy(): void;
 }
 
@@ -139,6 +141,8 @@ export interface GameLike {
   rates(): Rates;
   click(): ClickResult;
   claimFever(): FeverClaim | null;
+  /** 猫をなでた（威嚇されていないとき）。ごく低い確率で短い鉱脈フィーバー（起きたら true）。 */
+  petCat?(): boolean;
   /** 地底のワーム id を倒す（C6。無ければワームは押せない）。 */
   popWorm?(id: number): { money: number; golden: boolean } | null;
   /** マップが聞くのは掘ったとき（HUD など別の場所からのクリックも、最前線から数字を出すため）だけ。 */

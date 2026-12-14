@@ -3,8 +3,9 @@ import * as actions from "./actions";
 import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
 import { pourCity, type PourResult } from "./city";
+import * as house from "./house";
 import * as craft from "./craft";
-import { claimFever } from "./fever";
+import { catPetFever, claimFever, newCatPetMemo } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
 import * as layerSettings from "./layer-settings";
 import { applyOffline, type OfflineReport } from "./offline";
@@ -66,6 +67,7 @@ export class Game {
   private pendingMs = 0;
   private offlineReport: OfflineReport | null = null;
   private viewHint: (() => FeverViewHint | null) | undefined;
+  private readonly catPet = newCatPetMemo();
 
   constructor(o: { content: Content; state: GameState; rng?: Rng }) {
     this.content = o.content;
@@ -217,6 +219,16 @@ export class Game {
     return claim;
   }
 
+  /**
+   * 猫をなでた（威嚇されていないとき）。ごく低い確率で短い鉱脈フィーバーが起き、起きたら true。
+   * 連打で狙えないよう、くじは数秒に1回まで・当たったあとはしばらく引かない（catPetFever）。
+   */
+  petCat(): boolean {
+    const hit = catPetFever(this.state, this.rng, this.catPet);
+    if (hit) this.emit("change");
+    return hit;
+  }
+
   /** 地底のワームの巣穴を開ける（C6）。 */
   openWormNest(): boolean {
     return this.mutate(worm.openNest(this.state));
@@ -266,6 +278,31 @@ export class Game {
     }
     this.mutate(r !== null);
     return r;
+  }
+
+  /** 家具 id を買う（空いた枠があれば、そのまま置く）。 */
+  /** 家に入った（案内の印を消す）。 */
+  visitHouse(): boolean {
+    return this.mutate(house.visitHouse(this.state));
+  }
+
+  buyFurniture(id: string): boolean {
+    return this.mutate(house.buyFurniture(this.state, this.content, id));
+  }
+
+  /** 持っている家具 id を空いた枠に置く。 */
+  placeFurniture(id: string): boolean {
+    return this.mutate(house.placeFurniture(this.state, this.content, id));
+  }
+
+  /** 置いている家具 id をしまう（持ったまま）。 */
+  storeFurniture(id: string): boolean {
+    return this.mutate(house.storeFurniture(this.state, id));
+  }
+
+  /** 猫の毛色（coat）か首輪（collar）を変える（見た目だけ）。 */
+  setCatLook(kind: "coat" | "collar", id: string): boolean {
+    return this.mutate(house.setCatLook(this.state, this.content, kind, id));
   }
 
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */

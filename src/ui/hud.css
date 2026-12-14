@@ -300,7 +300,10 @@
 .hud .hud-guide .close {
   pointer-events: auto;
 }
-/* 掘削面に重なったら隠れる（掘削面はいつも見えるように） */
+/* 掘削面に重なるときは掘削面の下へずれる（Guide.svelte）。下にも入らないときだけ隠れる */
+.hud-guide {
+  transition: transform 0.15s ease-out;
+}
 .hud-guide.dodge {
   visibility: hidden;
 }
@@ -318,6 +321,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .hud-guide {
+    transition: none;
+  }
   .hud .guide-target {
     animation: none;
     box-shadow: inset 0 0 0 2px #f2a33acc;
@@ -1107,13 +1113,39 @@
   font-size: 11px;
   white-space: nowrap;
 }
-.hud-cat .feed {
+.hud-cat .feed,
+.hud-cat .house {
   height: 44px;
   padding: 0 14px;
   background: var(--row);
   border: 1px solid var(--amber);
   border-radius: 22px;
   font-size: 12px;
+}
+/* 家に入れることをまだ知らせているあいだの印（入ったら消える） */
+.hud-cat .house {
+  position: relative;
+}
+.hud-cat .house.news {
+  border-color: var(--amber-soft);
+  color: var(--amber-soft);
+}
+.hud-cat .dot,
+.hud-cat .face.news::after {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.hud-cat .face.news {
+  position: relative;
+}
+.hud-cat .face.news::after {
+  content: "";
 }
 .hud-cat .feed:disabled {
   border-color: var(--line);
@@ -1429,6 +1461,50 @@
 }
 
 /* 「その他」の中の、案内のページへのリンク */
+/* 見返す案内（「その他」→「遊び方のガイドを見る」） */
+.hud-dialog .guide-review {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-dialog .guide-review li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.hud-dialog .guide-review .n {
+  font-family: var(--num);
+  font-size: 12px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.hud-dialog .guide-review .text {
+  flex: 1;
+  font-size: 13px;
+}
+.hud-dialog .guide-review .state {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.hud-dialog .guide-review li.done .text {
+  color: var(--sub);
+}
+.hud-dialog .guide-review li.done .state {
+  color: var(--teal-soft);
+}
+.hud-dialog .guide-review li.current {
+  background: #f2a33a1f;
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+.hud-dialog .guide-review li.current .state {
+  color: var(--amber);
+}
 .hud-dialog .site-links {
   border-top: 1px solid var(--line);
   padding-top: 8px;

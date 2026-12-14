@@ -1,9 +1,11 @@
 import { CONTENT } from "../content";
 import { ORE_KEYS } from "./palette";
 import { buildingSprites } from "./sprites/buildings";
-import { catSprites } from "./sprites/cat";
+import { catSprites, type CatPose } from "./sprites/cat";
+import { catLookSprite } from "./sprites/cat-look";
 import { extraSprites } from "./sprites/extras";
 import { groundSprite } from "./sprites/ground";
+import { houseSprites } from "./sprites/house";
 import { itemSprites } from "./sprites/items";
 import { machineSprites } from "./sprites/machines";
 import { smallSprites } from "./sprites/small";
@@ -25,6 +27,7 @@ export function allSprites(): SpriteDef[] {
       ...extraSprites,
       ...surfaceSprites,
       ...citySprites,
+      ...houseSprites,
       ...CONTENT.layers.map((l, i) => groundSprite(l, i + 1)),
     ];
     byName = new Map(cache.map((s) => [s.name, s]));
@@ -32,11 +35,17 @@ export function allSprites(): SpriteDef[] {
   return cache;
 }
 
+/** 猫の見た目の違いの名前（cat-<姿勢>~<毛色>~<首輪>：sprites/cat-look.ts の catSpriteName）。 */
+const CAT_LOOK = /^cat-(walk|sleep|eat|pet|hiss)~(\w+)~(\w+)$/;
+
 export function getSprite(name: string): SpriteDef {
   allSprites();
   const s = byName?.get(name);
-  if (!s) throw new Error(`unknown sprite: ${name}`);
-  return s;
+  if (s) return s;
+  // 猫の見た目の違いは一覧に入れず、使うときに作る（cat-look.ts が覚えておく）
+  const look = CAT_LOOK.exec(name);
+  if (look) return catLookSprite(look[1] as CatPose, look[2], look[3]);
+  throw new Error(`unknown sprite: ${name}`);
 }
 
 /**
