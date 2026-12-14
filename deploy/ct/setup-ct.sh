@@ -39,7 +39,7 @@ ROOT="/srv/underground-factory"
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -y -q --no-install-recommends nginx rsync openssh-server
+apt-get install -y -q --no-install-recommends nginx rsync openssh-server curl
 
 # ---- デプロイ専用の利用者 ----
 if ! id "$USER_NAME" >/dev/null 2>&1; then
@@ -84,6 +84,7 @@ nginx -t
 systemctl enable --now nginx >/dev/null 2>&1 || true
 systemctl reload nginx 2>/dev/null || nginx -s reload 2>/dev/null || nginx
 
-echo "できました。ほかの端末から次で確かめられます："
-echo "  curl -I http://<この CT の IP>/"
-echo "  ssh $USER_NAME@<この CT の IP> true"
+echo "できました。nginx は CT の中（127.0.0.1:8080）だけで待っています。確かめ方："
+echo "  curl -I http://127.0.0.1:8080/          # この CT の中で"
+echo "  ssh $USER_NAME@<この CT の IP> true     # 手元の PC から（デプロイ用の鍵で）"
+echo "外に出すのは cloudflared を入れてから（手順書の「6」）。"

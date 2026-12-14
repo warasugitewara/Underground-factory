@@ -9,9 +9,9 @@ tunnel: <TUNNEL-ID>
 credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
 
 ingress:
-  # ゲームのサブドメイン → CT の nginx
-  # cloudflared が同じ CT にいるなら http://localhost:80、別の CT・VM なら http://<CT の IP>:80
+  # ゲームのサブドメイン → 同じ CT の nginx（127.0.0.1:8080 だけで待っている）
+  # cloudflared を別の CT・VM で動かすなら http://<CT の IP>:80（nginx の listen も 80 に変える）
   - hostname: <SUBDOMAIN>.warasugi.com
-    service: http://<CT の IP>:80
+    service: http://localhost:8080
   # どれにも当たらないものは 404
   - service: http_status:404
