@@ -16,7 +16,7 @@ ingress:
   #   service: http://localhost:8080
   # クラウドセーブとログインの API → 同じ CT の API（127.0.0.1:8790 だけで待つ）
   # docs/配信/クラウドセーブとログインの設計.md
-  - hostname: <API>.warasugi.com
+  - hostname: dig-api.warasugi.com   # 名前は案。決まったら直す
     service: http://localhost:8790
   # どれにも当たらないものは 404
   - service: http_status:404

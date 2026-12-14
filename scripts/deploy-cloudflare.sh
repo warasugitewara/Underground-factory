@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Cloudflare Workers の静的アセットへ公開する（設定は wrangler.jsonc）。
-# サイトのルート（例 https://<GAME>.warasugi.com/）に置くので BASE_PATH は "/" でビルドする。
+# サイトのルート（https://dig.warasugi.com/）に置くので BASE_PATH は "/" でビルドする。
 # 手順と前提は docs/配信/Cloudflare移行の手順.md。
 #
 #   scripts/deploy-cloudflare.sh            # ビルドして公開

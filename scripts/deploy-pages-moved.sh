@@ -4,8 +4,8 @@
 # gh-pages ブランチを親なしのコミットで置き換える（deploy-pages.sh と同じやり方）。作業ツリーには触れない。
 # 手順と前提は docs/配信/Cloudflare移行の手順.md。新しい場所でゲームが動くのを確かめてから使う。
 #
-#   NEW_URL=https://<GAME>.warasugi.com/ scripts/deploy-pages-moved.sh --dry-run   # 作るだけ（公開しない）
-#   NEW_URL=https://<GAME>.warasugi.com/ scripts/deploy-pages-moved.sh             # 確かめてから公開
+#   NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh --dry-run   # 作るだけ（公開しない）
+#   NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # 確かめてから公開
 #   HANDOFF=1  … 新しいサイトが #ugf-import= に対応してから（ボタン1つで持って行ける）
 #   YES=1      … 確認を聞かない
 #   戻すとき: scripts/deploy-pages.sh（ゲームをもう一度 GitHub Pages に出す）
@@ -28,7 +28,7 @@ NEW_URL="${NEW_URL:-}"
 HANDOFF="${HANDOFF:-0}"
 
 if ! [[ "$NEW_URL" =~ ^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?/$ ]]; then
-  echo "NEW_URL に新しい場所を https://… / の形で入れてください（例 https://<GAME>.warasugi.com/）。いま: '${NEW_URL}'" >&2
+  echo "NEW_URL に新しい場所を https://… / の形で入れてください（例 https://dig.warasugi.com/）。いま: '${NEW_URL}'" >&2
   exit 2
 fi
 case "$HANDOFF" in 0 | 1) ;; *) echo "HANDOFF は 0 か 1 です" >&2; exit 2 ;; esac

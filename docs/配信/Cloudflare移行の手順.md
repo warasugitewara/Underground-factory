@@ -2,13 +2,13 @@
 
 2026-12-14 に決めた形:
 
-- **ゲームの配信**: GitHub Pages から **Cloudflare Workers の静的アセット**へ移す（`https://<GAME>.warasugi.com/`）。
-- **自宅の Proxmox**: クラウドセーブとログインの API だけを置く（`https://<API>.warasugi.com/`、Cloudflare Tunnel 経由）。設計は [クラウドセーブとログインの設計.md](クラウドセーブとログインの設計.md)。
+- **ゲームの配信**: GitHub Pages から **Cloudflare Workers の静的アセット**へ移す（`https://dig.warasugi.com/`）。
+- **自宅の Proxmox**: クラウドセーブとログインの API だけを置く（案: `https://dig-api.warasugi.com/`、Cloudflare Tunnel 経由）。設計は [クラウドセーブとログインの設計.md](クラウドセーブとログインの設計.md)。
 - **旧サイト**（`https://warasugitewara.github.io/Underground-factory/`）: 消さずに「引っ越しました」ページにして、前のセーブを持って行けるようにする。
 
 この手順書はゲームの移行だけを扱います。API は移行が終わってから別に進めます（ゲームの移行は API が無くても完結します）。
 
-`<GAME>` などの `<…>` は自分で決める値です。最後の「12. 決める値」にまとめてあります。
+ゲームの URL は `https://dig.warasugi.com/`（2026-12-14 本人が決定）。API の名前 `dig-api` は案です（理由は設計の「1.」）。最後の「12. 決める値」にまとめてあります。
 
 ---
 
@@ -35,7 +35,7 @@
 ## 2. 始める前に
 
 - [ ] Cloudflare のアカウント（無料プラン）がある
-- [ ] `<GAME>` を決めた（例: `play`、`factory`。`https://<GAME>.warasugi.com/` になる）
+- [ ] ゲームの URL は `https://dig.warasugi.com/`（決定済み）。`dig.warasugi.com` に既に別の記録（CNAME など）が無いことを確かめた
 - [ ] 手元の PC でリポジトリの `feat/v1`（またはこのブランチを取り込んだもの）が `bun install` 済みで、`bunx vp build` が通る
 - [ ] warasugi.com のドメインを買った所（レジストラ）に入れる
 - [ ] warasugi.com が Cloudflare に載っているか分かっている（ダッシュボードの Domains に warasugi.com が **Active** で出ていれば載っている → 「3.」は飛ばす）
@@ -85,10 +85,10 @@ scripts/deploy-cloudflare.sh             # 公開
 
 ---
 
-## 5. 独自ドメイン（`<GAME>.warasugi.com`）を付ける
+## 5. 独自ドメイン（`dig.warasugi.com`）を付ける
 
 1. ダッシュボード → **Workers & Pages** → `underground-factory` → **Settings** → **Domains & Routes** → **Add** → **Custom Domain**。
-2. `<GAME>.warasugi.com` を入れて確定。DNS の記録と証明書は Cloudflare が作ります。
+2. `dig.warasugi.com` を入れて確定。DNS の記録と証明書は Cloudflare が作ります。
 3. 同じ名前の CNAME が既にあると付けられません。あれば先に消す。
 
 出典: [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
@@ -97,9 +97,9 @@ scripts/deploy-cloudflare.sh             # 公開
 
 ## 6. 新しい場所で確かめる
 
-- [ ] `https://<GAME>.warasugi.com/` でゲームが始まる（PC とスマホ）
+- [ ] `https://dig.warasugi.com/` でゲームが始まる（PC とスマホ）
 - [ ] 遊び方・更新履歴・プライバシーポリシー・運営者情報の 4 ページが開く
-- [ ] `curl -I https://<GAME>.warasugi.com/assets/<どれか>.js` に `immutable` が付いている
+- [ ] `curl -I https://dig.warasugi.com/assets/<どれか>.js` に `immutable` が付いている
 - [ ] セーブの「書き出す」「読み込む」が動く（新しい場所は https なのでコピーのボタンも効く）
 - [ ] 広告のスクリプトが読み込まれている（広告が実際に出るかは AdSense の審査しだい）
 
@@ -110,13 +110,13 @@ scripts/deploy-cloudflare.sh             # 公開
 新しい場所で動くのを確かめてから。
 
 ```bash
-NEW_URL=https://<GAME>.warasugi.com/ scripts/deploy-pages-moved.sh --dry-run   # 作るだけ。出た一時フォルダの index.html を見る
-NEW_URL=https://<GAME>.warasugi.com/ scripts/deploy-pages-moved.sh             # 確認に y で公開
+NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh --dry-run   # 作るだけ。出た一時フォルダの index.html を見る
+NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # 確認に y で公開
 ```
 
 このページの動き（旧サイトの全部のパスで同じ。`404.html` にも同じものを置く）:
 
-- **前のセーブが無い人**（初めての人、検索から来た人）: すぐ新しい場所の同じページへ送る（`/Underground-factory/guide/` → `https://<GAME>.warasugi.com/guide/`）。
+- **前のセーブが無い人**（初めての人、検索から来た人）: すぐ新しい場所の同じページへ送る（`/Underground-factory/guide/` → `https://dig.warasugi.com/guide/`）。
 - **前のセーブがある人**: 「セーブをコピー」「ファイルに保存」「新しい場所を開く」を出す。新しい場所で「セーブを読み込む」に貼るかファイルを選べば続きから遊べる。ゲームの今の読み込み機能をそのまま使うので、ゲーム側を直さなくても動く。
 - 前のセーブは消さない。何度でも持って行ける。
 
@@ -135,7 +135,7 @@ NEW_URL=https://<GAME>.warasugi.com/ scripts/deploy-pages-moved.sh             #
 | 段階 | やり方 | ゲーム側の変更 |
 | --- | --- | --- |
 | A（移行の日から） | 引っ越しページでコピーかファイル保存 → 新しい場所で「セーブを読み込む」 | 不要 |
-| B（あとで） | 引っ越しページのボタン1つで `https://<GAME>.warasugi.com/#ugf-import=<セーブ>` へ移る | 新しい場所が `#ugf-import=` を読めるようにする |
+| B（あとで） | 引っ越しページのボタン1つで `https://dig.warasugi.com/#ugf-import=<セーブ>` へ移る | 新しい場所が `#ugf-import=` を読めるようにする |
 | C（API ができたら） | 旧サイトで遊んでいる人にも、ログインしてクラウドに上げてもらう | API とログイン |
 
 **段階 B の決めごと**（ゲーム側を直すときの仕様）:
@@ -150,7 +150,7 @@ NEW_URL=https://<GAME>.warasugi.com/ scripts/deploy-pages-moved.sh             #
 
 ## 9. AdSense と Search Console
 
-- AdSense はサイトをドメイン単位で見ます。既存のサイトのサブドメインは別のサイトとして足せません（warasugi.com を登録していれば、`<GAME>.warasugi.com` もその中）。出典: [AdSense ヘルプ（サイトの追加）](https://support.google.com/adsense/answer/12170421)
+- AdSense はサイトをドメイン単位で見ます。既存のサイトのサブドメインは別のサイトとして足せません（warasugi.com を登録していれば、`dig.warasugi.com` もその中）。出典: [AdSense ヘルプ（サイトの追加）](https://support.google.com/adsense/answer/12170421)
 - `ads.txt` はルートドメイン（`https://warasugi.com/ads.txt`）に置きます。サブドメイン側に置くのは、そこが別のサイト運営者 ID を使うときだけ。出典: [AdSense ヘルプ（ads.txt とサブドメイン）](https://support.google.com/adsense/answer/9785052)
 - Search Console はドメイン プロパティ（DNS の TXT で確認）にすると、サブドメインもまとめて見られます。warasugi.com が Cloudflare に載っていれば TXT を足すのは簡単です。
 
@@ -182,10 +182,10 @@ NEW_URL=https://<GAME>.warasugi.com/ scripts/deploy-pages-moved.sh             #
 
 ## 12. 決める値
 
-| 値 | 例 | どこで使う |
+| 値 | 決まり | どこで使う |
 | --- | --- | --- |
-| `<GAME>` | `play` | ゲームの URL、`NEW_URL`、Custom Domain |
-| `<API>` | `api` | クラウドセーブの URL（あとで） |
+| ゲームのサブドメイン | `dig`（決定） | ゲームの URL、`NEW_URL`、Custom Domain |
+| API のサブドメイン | 案 `dig-api`（未決） | クラウドセーブの URL（あとで） |
 | Cloudflare のアカウント | — | `wrangler login` |
 
 ---
