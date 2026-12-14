@@ -164,11 +164,11 @@ export function digSaveEffect(
 }
 
 function reasonText(r: GainReason, c: Content): string {
-  if (r.kind === "bottleneck") {
+  if (r.kind === "bottleneck" || r.kind === "together") {
     const stage = t(`stage.${r.stage}`);
-    if (r.layer === undefined) return t("ui.gain.why.bottleneck", { stage });
+    if (r.layer === undefined) return t(`ui.gain.why.${r.kind}`, { stage });
     const l = c.layers.find((x) => x.id === r.layer);
-    return t("ui.gain.why.bottleneckAt", { layer: l ? t(l.nameKey) : r.layer, stage });
+    return t(`ui.gain.why.${r.kind}At`, { layer: l ? t(l.nameKey) : r.layer, stage });
   }
   if (r.kind === "processBefore") {
     const def = c.machines.find((m) => m.id === r.machine);

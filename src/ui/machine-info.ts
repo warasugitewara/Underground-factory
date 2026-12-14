@@ -84,7 +84,13 @@ export function machineInfo(
     const f = layer?.[def.stage as "mine" | "transport" | "smelt"];
     if (f) lines.push({ text: flowText("info.flow", f) });
     const line = rates.lines.find((l) => l.layer === target.layer);
-    if (line?.bottleneck === def.stage) bottleneck = t("info.bottleneck", { stage: stageName });
+    if (line?.alsoLimits && (line.bottleneck === def.stage || line.alsoLimits === def.stage)) {
+      // 採掘と運搬がちょうど同じだけ詰まっている：片方だけ増やしても増えない
+      const other = line.bottleneck === def.stage ? line.alsoLimits : line.bottleneck!;
+      bottleneck = t("info.bottleneck.both", { stage: stageName, other: t(`stage.${other}`) });
+    } else if (line?.bottleneck === def.stage) {
+      bottleneck = t("info.bottleneck", { stage: stageName });
+    }
     if (def.stage === "smelt" && line?.smeltShort && line.ingot > 0) {
       lines.push({ text: t("info.smeltShort"), tone: "warn" });
     }

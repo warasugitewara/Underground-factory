@@ -131,6 +131,15 @@ describe("buildView", () => {
     expect(bottleneckText({ layer: "topsoil", name: "表土", bottleneck: "ship" })).toBe(
       "いまのボトルネック：出荷",
     );
+    // 採掘と運搬がちょうど同じだけ詰まっているときは両方（ショップの行の「一緒に増やす」と合わせる）
+    expect(
+      bottleneckText({
+        layer: "topsoil",
+        name: "表土",
+        bottleneck: "mine",
+        alsoLimits: "transport",
+      }),
+    ).toBe("いまのボトルネック：表土の採掘と運搬");
     expect(bottleneckText(undefined)).toBeNull();
   });
 

@@ -74,6 +74,8 @@ export interface LineView {
   layer: string;
   name: string;
   bottleneck: NodeStage | null;
+  /** bottleneck と同じだけ詰まっているもう1つの工程（LayerLine.alsoLimits）。 */
+  alsoLimits?: NodeStage | null;
 }
 export interface HudView {
   money: number;
@@ -363,6 +365,7 @@ export function buildView(
       layer: l.layer,
       name: layerName.get(l.layer) ?? l.layer,
       bottleneck: l.bottleneck,
+      alsoLimits: l.alsoLimits ?? null,
     })),
     machines,
     machinesLocked: shows("machines") ? lockedPreview(c.machines, s, c) : [],
@@ -452,7 +455,13 @@ export function overlaps(a: Rect, b: Rect): boolean {
 /** 「いまのボトルネック：表土の運搬」の {stage} 部分。出荷は全層共通なので層名を付けない。 */
 export function bottleneckText(line: LineView | undefined): string | null {
   if (!line?.bottleneck) return null;
-  const stage = t(`stage.${line.bottleneck}`);
+  // 採掘と運搬がちょうど同じだけ詰まっているときは両方（ショップの行の「一緒に増やす」と合わせる）
+  const stage = line.alsoLimits
+    ? t("ui.bottleneck.both", {
+        a: t(`stage.${line.bottleneck}`),
+        b: t(`stage.${line.alsoLimits}`),
+      })
+    : t(`stage.${line.bottleneck}`);
   return t("ui.bottleneck", {
     stage: line.bottleneck === "ship" ? stage : t("ui.bottleneck.at", { layer: line.name, stage }),
   });

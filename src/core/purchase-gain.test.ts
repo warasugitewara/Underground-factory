@@ -336,3 +336,43 @@ describe("upgradeGain (what a one-off upgrade adds)", () => {
     });
   });
 });
+
+describe("bottleneck reasons do not pass the blame around (play-test)", () => {
+  // 採掘 3 個/秒（ドリル3台）と運搬 3 個/秒（ベルト1台）がちょうど同じ。どちらか片方だけ買っても
+  // 増えない。以前は、ドリルの行が「運搬がボトルネック」、ベルトの行が「採掘がボトルネック」、
+  // 上の見出しが「採掘がボトルネック」と、互いに相手を指していた
+  function tied() {
+    const s = game();
+    add(s, "drill", "topsoil", 3);
+    add(s, "belt", "topsoil", 1);
+    add(s, "ship-depot", "surface", 5);
+    return s;
+  }
+  it("the line knows that mining and transport limit together", () => {
+    const line = computeRates(tied(), CONTENT).lines.find((l) => l.layer === "topsoil")!;
+    expect(line.bottleneck).toBe("mine");
+    expect(line.alsoLimits).toBe("transport");
+  });
+  it("each row asks for the other stage together, not that the other is the bottleneck", () => {
+    const s = tied();
+    const drill = machineGain(s, CONTENT, def("drill"), "topsoil", 1);
+    const belt = machineGain(s, CONTENT, def("belt"), "topsoil", 1);
+    expect(drill.money).toBeCloseTo(0, 12);
+    expect(belt.money).toBeCloseTo(0, 12);
+    expect(drill.reason).toEqual({ kind: "together", stage: "transport" });
+    expect(belt.reason).toEqual({ kind: "together", stage: "mine" });
+  });
+  it("a clear bottleneck still names the one stage", () => {
+    const s = game();
+    add(s, "drill", "topsoil", 4);
+    add(s, "belt", "topsoil", 1);
+    add(s, "ship-depot", "surface", 5);
+    const line = computeRates(s, CONTENT).lines.find((l) => l.layer === "topsoil")!;
+    expect(line.bottleneck).toBe("transport");
+    expect(line.alsoLimits).toBeUndefined();
+    expect(machineGain(s, CONTENT, def("drill"), "topsoil", 1).reason).toEqual({
+      kind: "bottleneck",
+      stage: "transport",
+    });
+  });
+});

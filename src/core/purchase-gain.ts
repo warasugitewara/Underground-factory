@@ -22,6 +22,11 @@ export type GainReason =
    * いくつもの層にあって層ごとにわけが違うときだけ、いちばん稼いでいる層（「岩盤：運搬が…」）。
    */
   | { kind: "bottleneck"; stage: NodeStage; layer?: string }
+  /**
+   * 買う工程と stage がちょうど同じだけ詰まっている（片方だけ増やしても増えない。一緒に増やす）。
+   * layer は bottleneck と同じ。
+   */
+  | { kind: "together"; stage: NodeStage; layer?: string }
   /** 電力がもう足りず、電気で動く機械が遅くなっている。 */
   | { kind: "power" }
   /** 買うと電力が足りなくなり、電気で動く機械が遅くなる。 */
@@ -95,37 +100,53 @@ function diff(base: Rates, after: Rates): Omit<PurchaseGain, "reason"> {
   };
 }
 
-/** 層のライン line で、工程 stage を増やしても増えないわけ（買った後のレートで見る）。 */
-function lineReason(stage: Stage, line: LayerLine | undefined): GainReason | null {
+/** いまのライン before で、工程 stage が流れを止めている（同じだけ詰まっている工程も含む）か。 */
+const limits = (before: LayerLine | undefined, stage: Stage) =>
+  !!before && (before.bottleneck === stage || before.alsoLimits === stage);
+
+/**
+ * 層のライン line で、工程 stage を増やしても増えないわけ（買った後のレートで見る）。before はいまの
+ * ライン：stage がいまも流れを止めているのに増えないなら、別の工程がちょうど同じだけ詰まっている
+ * （「一緒に増やす」。買った後のボトルネックだけを言うと、行ごとに相手を指し合ってしまう）。
+ */
+function lineReason(
+  stage: Stage,
+  line: LayerLine | undefined,
+  before?: LayerLine,
+): GainReason | null {
   if (!line) return null;
   if (line.bottleneck === "ship") return { kind: "ship" };
   // 電力不足（呼ぶ前に見る）と出荷の上限（すぐ上）ではないのに、鉱石が流れていて精錬を足しても
   // 増えない：流れてくる鉱石はもう全部インゴットにしている
   if (stage === "smelt" && line.ore + line.ingot > 0) return { kind: "smeltSpare" };
   if (line.bottleneck && line.bottleneck !== stage) {
+    if (limits(before, stage)) return { kind: "together", stage: line.bottleneck };
     return { kind: "bottleneck", stage: line.bottleneck };
   }
   return null;
 }
 
+const named = (r: GainReason): r is Extract<GainReason, { kind: "bottleneck" | "together" }> =>
+  r.kind === "bottleneck" || r.kind === "together";
+
 const sameReason = (a: GainReason, b: GainReason) =>
-  a.kind === b.kind &&
-  (a.kind !== "bottleneck" || (b.kind === "bottleneck" && a.stage === b.stage));
+  a.kind === b.kind && (!named(a) || (named(b) && a.stage === b.stage));
 
 /**
  * 層のライン lines（効果の対象がある層）で、工程 stage を増やしても増えないわけ。いちばん稼いでいる
  * 層のわけを使い、層ごとにわけが違うボトルネックなら、その層の名前を付ける。
  */
-function linesReason(stage: Stage, lines: (LayerLine | undefined)[]): GainReason {
+function linesReason(stage: Stage, lines: (LayerLine | undefined)[], base: Rates): GainReason {
   const found: { r: GainReason; line: LayerLine }[] = [];
   for (const line of lines) {
-    const r = line ? lineReason(stage, line) : null;
+    const before = line && base.lines.find((l) => l.layer === line.layer);
+    const r = line ? lineReason(stage, line, before) : null;
     if (r && line) found.push({ r, line });
   }
   if (found.length === 0) return { kind: "other" };
   found.sort((a, b) => b.line.moneyPerSec - a.line.moneyPerSec);
   const top = found[0]!;
-  if (top.r.kind === "bottleneck" && found.some((f) => !sameReason(f.r, top.r))) {
+  if (named(top.r) && found.some((f) => !sameReason(f.r, top.r))) {
     return { ...top.r, layer: top.line.layer };
   }
   return top.r;
@@ -148,7 +169,7 @@ function stageReason(
     case "mine":
     case "transport":
     case "smelt":
-      return linesReason(stage, lines);
+      return linesReason(stage, lines, base);
     default:
       return null;
   }

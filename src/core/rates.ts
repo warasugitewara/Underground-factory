@@ -25,6 +25,11 @@ export interface LayerLine {
   ingot: number;
   moneyPerSec: number;
   bottleneck: NodeStage | null;
+  /**
+   * bottleneck と同じだけ詰まっているもう1つの工程（採掘と運搬の能力がちょうど同じとき、bottleneck は
+   * 採掘で、これが運搬）。片方だけ増やしても流れは増えない。ちょうど同じでなければ無し。
+   */
+  alsoLimits?: NodeStage;
   smeltShort: boolean;
   /** 鉱石処理（I1）：処理の機械がある層だけ。moneyPerSec にはもう倍率が掛かっている。 */
   process?: LineProcess;
@@ -349,11 +354,17 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
     const transCap = cap.get(`${l.id}:transport`) ?? 0;
     const hasMachines = caps.has(l.id);
     let bottleneck: NodeStage | null = null;
+    let alsoLimits: NodeStage | undefined;
     if (hasMachines) {
       // 出荷が詰まっている、または出荷所が無い（能力 0）のに品物が届いている：出荷がボトルネック
       const shipBlocked = shipSaturated || shipCap <= 0;
       if (shipBlocked && smelt.inflow > 0 && shipScale < 0.999) bottleneck = "ship";
-      else bottleneck = transCap < mineCap ? "transport" : "mine";
+      else if (mineCap > 0 && Math.abs(transCap - mineCap) <= 1e-9 * mineCap) {
+        // 採掘と運搬がちょうど同じ：どちらも詰まっている（片方だけ買っても増えない。試遊の声：
+        // ショップの行が互いに相手を「ボトルネック」と指していた）
+        bottleneck = "mine";
+        alsoLimits = "transport";
+      } else bottleneck = transCap < mineCap ? "transport" : "mine";
     }
     lines.push({
       layer: l.id,
@@ -361,6 +372,7 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
       ingot,
       moneyPerSec: money,
       bottleneck,
+      ...(alsoLimits ? { alsoLimits } : {}),
       smeltShort: (cap.get(`${l.id}:smelt`) ?? 0) < smelt.inflow - 1e-9,
       ...(proc ? { process: proc } : {}),
     });

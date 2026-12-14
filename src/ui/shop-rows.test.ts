@@ -284,6 +284,12 @@ describe("gainEffect: one-off upgrades", () => {
       gainEffect({ ...g, reason: { kind: "bottleneck", stage: "transport", layer: "bedrock" } }, c)
         ?.text,
     ).toBe("岩盤：運搬がボトルネック");
+    expect(gainEffect({ ...g, reason: { kind: "together", stage: "transport" } }, c)?.text).toBe(
+      "運搬も同じだけ詰まっている（一緒に増やす）",
+    );
+    expect(
+      gainEffect({ ...g, reason: { kind: "together", stage: "mine", layer: "bedrock" } }, c)?.text,
+    ).toBe("岩盤：採掘も同じだけ詰まっている（一緒に増やす）");
     expect(gainEffect({ ...g, money: 0.004567 }, c)?.text).toBe("買うと +0.00456/秒");
     expect(gainEffect(g, c)).toBeUndefined();
   });

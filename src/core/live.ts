@@ -316,7 +316,10 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
           capacity,
           util: util(rate, capacity),
           mul: w && w.base > 0 ? w.weighted / w.base : globalMulOf(sources),
-          bottleneck: st === "smelt" ? l.smeltShort && l.ingot > 0 : l.bottleneck === st,
+          bottleneck:
+            st === "smelt"
+              ? l.smeltShort && l.ingot > 0
+              : l.bottleneck === st || l.alsoLimits === st,
         };
       }
     }
