@@ -3,6 +3,7 @@ import * as actions from "./actions";
 import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
 import { pourCity, type PourResult } from "./city";
+import * as house from "./house";
 import * as craft from "./craft";
 import { claimFever } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
@@ -266,6 +267,26 @@ export class Game {
     }
     this.mutate(r !== null);
     return r;
+  }
+
+  /** 家具 id を買う（空いた枠があれば、そのまま置く）。 */
+  buyFurniture(id: string): boolean {
+    return this.mutate(house.buyFurniture(this.state, this.content, id));
+  }
+
+  /** 持っている家具 id を空いた枠に置く。 */
+  placeFurniture(id: string): boolean {
+    return this.mutate(house.placeFurniture(this.state, this.content, id));
+  }
+
+  /** 置いている家具 id をしまう（持ったまま）。 */
+  storeFurniture(id: string): boolean {
+    return this.mutate(house.storeFurniture(this.state, id));
+  }
+
+  /** 猫の毛色（coat）か首輪（collar）を変える（見た目だけ）。 */
+  setCatLook(kind: "coat" | "collar", id: string): boolean {
+    return this.mutate(house.setCatLook(this.state, this.content, kind, id));
   }
 
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */

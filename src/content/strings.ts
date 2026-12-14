@@ -423,6 +423,7 @@ export const ja: Record<string, string> = {
   "info.part.blueprint": "設計図",
   "info.part.season": "季節の鉱石",
   "info.part.city": "工場都市",
+  "info.part.house": "家具",
   "info.part.fever": "フィーバー",
   "info.total": "合計 ×{mul}",
   "info.live": "いま {rate}/秒",

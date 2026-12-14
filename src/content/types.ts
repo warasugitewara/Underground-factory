@@ -172,6 +172,18 @@ export interface CityStageDef {
   cost: number;
   effects: Effect[];
 }
+/** 家具を置く場所：壁か床（家の中に、それぞれ HOUSE_SLOTS の数だけ枠がある）。 */
+export type FurnitureSpot = "wall" | "floor";
+/**
+ * 家具（家の中）。お金で一度だけ買う。持っているだけで所持ボーナス（全体の生産 +1%）、
+ * 枠に置くと effects（設置ボーナス）も効く。移転しても残る。文言は furniture.<id>.name・desc。
+ */
+export interface FurnitureDef {
+  id: string;
+  spot: FurnitureSpot;
+  cost: number;
+  effects: Effect[];
+}
 export interface Content {
   layers: LayerDef[];
   machines: MachineDef[];
@@ -184,4 +196,6 @@ export interface Content {
   partUpgrades: PartUpgradeDef[];
   /** 工場都市の段階（順に建てる）。 */
   city: CityStageDef[];
+  /** 家の中の家具（一覧に出す順）。 */
+  furniture: FurnitureDef[];
 }
