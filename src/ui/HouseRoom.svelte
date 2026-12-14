@@ -55,13 +55,10 @@
         <h2 id="hud-house-title">{t("ui.house.title")}</h2>
         <button class="btn close" onclick={() => hud.closeHouse()}>{t("ui.house.close")}</button>
       </div>
-      <canvas
-        bind:this={canvas}
-        width={ROOM_W}
-        height={ROOM_H}
-        role="img"
-        aria-label={t("ui.house.room")}
-      ></canvas>
+      <!-- canvas に role="img" は付けられない（Svelte の a11y 警告）ので、包む div を絵として読ませる -->
+      <div class="room" role="img" aria-label={t("ui.house.room")}>
+        <canvas bind:this={canvas} width={ROOM_W} height={ROOM_H} aria-hidden="true"></canvas>
+      </div>
       <p class="sum" data-house-owned>{hv.owned}</p>
       <div class="switch" role="group">
         <button
