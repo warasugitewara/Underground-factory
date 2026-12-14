@@ -1,6 +1,6 @@
 # Cloudflare Tunnel を「設定ファイルで管理する」形（locally-managed）で使うときの例。
 # Cloudflare のダッシュボードで管理する形（remotely-managed、トークンで動かす）なら、このファイルは要らない。
-# どちらにするかは docs/配信/Proxmox配信の手順.md の「7. 外に出す」を見る。
+# どちらにするかは docs/配信/Proxmox配信の手順.md の「6」を見る。
 # 置き場所の例：/etc/cloudflared/config.yml
 #
 # <...> は本人が埋める。トンネルの ID と資格情報のファイルは `cloudflared tunnel create` で作られる。
@@ -11,7 +11,12 @@ credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
 ingress:
   # ゲームのサブドメイン → 同じ CT の nginx（127.0.0.1:8080 だけで待っている）
   # cloudflared を別の CT・VM で動かすなら http://<CT の IP>:80（nginx の listen も 80 に変える）
-  - hostname: <SUBDOMAIN>.warasugi.com
-    service: http://localhost:8080
+  # （予備。2026-12-14 からゲームは Cloudflare Workers で配るので、ふだんは使わない）
+  # - hostname: <SUBDOMAIN>.warasugi.com
+  #   service: http://localhost:8080
+  # クラウドセーブとログインの API → 同じ CT の API（127.0.0.1:8790 だけで待つ）
+  # docs/配信/クラウドセーブとログインの設計.md
+  - hostname: <API>.warasugi.com
+    service: http://localhost:8790
   # どれにも当たらないものは 404
   - service: http_status:404
