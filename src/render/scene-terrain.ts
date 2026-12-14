@@ -168,6 +168,13 @@ export class Terrain {
   readonly live = new Container();
   readonly surface = new Container(); // 地上の建物
   readonly face = new Container(); // 掘削の最前線（クリック対象）
+  /**
+   * 最前線の部屋（縦穴の底）。層のベルトと品物より上に描く：深く掘って部屋が層の帰りのベルトの
+   * 高さを通るとき、ベルトや品物が部屋と掘削機の間に挟まって見えないように（試遊の声）。
+   */
+  readonly chamberView = new Container();
+  /** 地上の作業員（地上の機械・品物より前。scene.ts の並びを参照）。 */
+  readonly people: Container;
 
   private layers: LayerParts[] = [];
   private reachedKey = "";
@@ -214,8 +221,10 @@ export class Terrain {
     });
     this.surfaceBelt.position.set(SURFACE_BELT.x0, GROUND_Y - 16 * PX + 8);
     this.life = new SurfaceLife(tex);
+    this.people = this.life.people;
     this.buildSurface();
-    this.dug.addChild(this.shaft, this.chamber);
+    this.dug.addChild(this.shaft);
+    this.chamberView.addChild(this.chamber);
   }
 
   setHover(h: boolean): void {
@@ -290,7 +299,7 @@ export class Terrain {
     hf.rect(SHAFT_LEFT + SHAFT_W + 6, top + 14, 6, 6).fill(0xffd98a);
     hf.circle(SHAFT_LEFT + SHAFT_W + 9, top + 17, 18).fill({ color: 0xf2a33a, alpha: 0.12 });
 
-    // 星・車輪・旗 → やぐら → 固定の建物 → ベルト → 作業員と煙
+    // 星・車輪・旗 → やぐら → 固定の建物 → ベルト → 煙（作業員は people として地図のほぼいちばん上）
     this.surface.addChild(
       this.life.behind,
       hf,
@@ -311,7 +320,7 @@ export class Terrain {
     // destroy() は親から外れるので、先に対象を別の配列へ取り出す
     const stale = [
       ...this.dark.children.filter((ch) => ch !== this.belowFrontier),
-      ...this.dug.children.filter((ch) => ch !== this.shaft && ch !== this.chamber),
+      ...this.dug.children.filter((ch) => ch !== this.shaft),
       ...this.belts.children,
     ];
     for (const ch of stale) ch.destroy();

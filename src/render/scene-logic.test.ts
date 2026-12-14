@@ -6,6 +6,9 @@ import {
   BELT_MIN,
   beltSpeed,
   CAT_EAT_MS,
+  CAT_HEART_S,
+  catHeartAt,
+  catPetHop,
   MAX_ITEMS,
   congestion,
   contains,
@@ -272,5 +275,32 @@ describe("BeltClock", () => {
     expect(c.layers()).toEqual(["topsoil"]);
     expect(c.distOf("iron")).toBe(0);
     expect(c.distOf("topsoil")).toBeGreaterThan(0);
+  });
+});
+
+describe("petting the cat (play-test: touching the cat did nothing)", () => {
+  it("hops twice at the start, then stands still", () => {
+    expect(catPetHop(0)).toBe(-0);
+    expect(catPetHop(0.125)).toBeLessThan(-4);
+    expect(catPetHop(0.375)).toBeLessThan(-4);
+    expect(catPetHop(0.6)).toBe(0);
+    expect(catPetHop(-1)).toBe(0);
+  });
+  it("does not hop with reduced motion", () => {
+    expect(catPetHop(0.125, true)).toBe(0);
+  });
+  it("the heart rises and fades, then is gone", () => {
+    const a = catHeartAt(0)!;
+    const b = catHeartAt(CAT_HEART_S * 0.9)!;
+    expect(a.alpha).toBe(1);
+    expect(b.dy).toBeLessThan(a.dy);
+    expect(b.alpha).toBeLessThan(0.5);
+    expect(catHeartAt(CAT_HEART_S)).toBeNull();
+    expect(catHeartAt(Number.NEGATIVE_INFINITY)).toBeNull();
+  });
+  it("with reduced motion the heart stays in place and only fades", () => {
+    const at = catHeartAt(CAT_HEART_S * 0.8, true)!;
+    expect([at.dx, at.dy]).toEqual([0, 0]);
+    expect(at.alpha).toBeLessThan(1);
   });
 });

@@ -282,6 +282,35 @@ export function stepCat(b: CatBrain, mood: number, now: number): CatBrain {
   return { pose, lastMood: mood, eatUntil };
 }
 
+// ---- 猫をなでる（地図の猫を押したとき。飾りだけで数字は変わらない） ----
+/** なでられた反応の長さ（秒）：座って目を細め、しっぽを振る。歩くのはそのあいだ止まる。 */
+export const CAT_PET_S = 1.4;
+/** 反応の始めに 2 回はねる長さ（秒）と高さ（ワールド px）。 */
+const CAT_HOP_S = 0.5;
+const CAT_HOP_PX = 6;
+/** ハートが浮かんで消えるまで（秒）と、上がる高さ（ワールド px）。 */
+export const CAT_HEART_S = 1.1;
+const CAT_HEART_RISE = 26;
+
+/** なでてから since 秒の猫の浮き（上が負）。動きを減らす設定（still）では浮かない。 */
+export function catPetHop(since: number, still = false): number {
+  if (still || !(since >= 0) || since >= CAT_HOP_S) return 0;
+  return -Math.round(Math.abs(Math.sin((since / CAT_HOP_S) * 2 * Math.PI)) * CAT_HOP_PX);
+}
+
+/** なでてから since 秒のハートの位置（猫の頭の上からの差）と濃さ。消えたら null。 */
+export function catHeartAt(
+  since: number,
+  still = false,
+): { dx: number; dy: number; alpha: number } | null {
+  if (!(since >= 0) || since >= CAT_HEART_S) return null;
+  const u = since / CAT_HEART_S;
+  // 動きを減らす設定では上がらず、その場で薄くなる
+  const dy = still ? 0 : -Math.round(u * CAT_HEART_RISE);
+  const dx = still ? 0 : Math.round(Math.sin(u * 2 * Math.PI) * 3);
+  return { dx, dy, alpha: u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4 };
+}
+
 // ---- はじめての一掘りの案内 ----
 const HINT_PULSE_S = 1.2;
 /** まだ一度も掘っていなければ案内の文言キー（タッチ操作なら「タップ」）。掘ったら null。 */

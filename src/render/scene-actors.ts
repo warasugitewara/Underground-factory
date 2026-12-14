@@ -1,7 +1,15 @@
 // 動くもの：鉱脈フィーバーの光る鉱脈と、地上を歩く猫。
 import { Container, Graphics, Sprite } from "pixi.js";
 import type { GameState } from "../core/types";
-import { newCatBrain, PX, stepCat, type CatBrain } from "./scene-logic";
+import {
+  CAT_PET_S,
+  catHeartAt,
+  catPetHop,
+  newCatBrain,
+  PX,
+  stepCat,
+  type CatBrain,
+} from "./scene-logic";
 import type { SpriteTextures } from "./textures";
 import { CAT_HOUSE, GROUND_Y, WORLD_W, type WorldLayout } from "./world";
 
@@ -58,29 +66,88 @@ const CAT_X_MIN = CAT_HOUSE.x + 8;
 const CAT_X_MAX = WORLD_W - 24;
 const CAT_SPEED = 28;
 
+/** 猫を押せる広さ（猫の絵のまわりの余白。ワールド px）。 */
+const CAT_HIT_PAD = 8;
+/** 一度に浮かぶハートの数（続けて押したら古いものから使い回す）。 */
+const CAT_HEARTS = 3;
+
 export class CatView {
   readonly sprite: Sprite;
+  /** なでたときのハート（猫より前）。 */
+  readonly hearts = new Container();
   private brain: CatBrain | null = null;
   private x = (CAT_X_MIN + CAT_X_MAX) / 2;
   private dir = 1;
+  private time = 0;
+  private petAt = Number.NEGATIVE_INFINITY;
+  private heartSprites: Array<{ s: Sprite; at: number; x: number; y: number }> = [];
+  private nextHeart = 0;
+  /** 動きを減らす設定（はねない・ハートは上がらない）。 */
+  still = false;
 
   constructor(private tex: SpriteTextures) {
     this.sprite = new Sprite(tex.first("cat-walk"));
     this.sprite.anchor.set(0.5, 1);
     this.sprite.scale.set(PX);
+    for (let i = 0; i < CAT_HEARTS; i++) {
+      const s = new Sprite(tex.first("cat-heart"));
+      s.anchor.set(0.5, 1);
+      s.scale.set(PX);
+      s.visible = false;
+      this.hearts.addChild(s);
+      this.heartSprites.push({ s, at: Number.NEGATIVE_INFINITY, x: 0, y: 0 });
+    }
+  }
+
+  /** 世界の点 p が猫の上か（絵の四角＋少しの余白）。 */
+  hit(p: { x: number; y: number }): boolean {
+    const half = (16 * PX) / 2 + CAT_HIT_PAD;
+    const bottom = GROUND_Y + 2 + CAT_HIT_PAD;
+    const top = GROUND_Y + 2 - 16 * PX - CAT_HIT_PAD;
+    return Math.abs(p.x - this.x) <= half && p.y >= top && p.y <= bottom;
+  }
+
+  /** 猫をなでた：座って目を細め、はねて、頭の上にハートが浮かぶ（飾りだけ。数字は変わらない）。 */
+  pet(): void {
+    this.petAt = this.time;
+    const h = this.heartSprites[this.nextHeart]!;
+    this.nextHeart = (this.nextHeart + 1) % this.heartSprites.length;
+    h.at = this.time;
+    // 頭の上（向いている側に少し寄せる）
+    h.x = Math.round(this.x + this.dir * 6 * PX);
+    h.y = GROUND_Y + 2 - 16 * PX - 2;
+  }
+
+  /** なでられて反応しているところか（通しテスト・カーソル用）。 */
+  get petting(): boolean {
+    return this.time - this.petAt < CAT_PET_S;
   }
 
   update(s: GameState, time: number, dt: number): void {
+    this.time = time;
     const now = time * 1000;
     this.brain = this.brain ? stepCat(this.brain, s.cat.mood, now) : newCatBrain(s.cat.mood);
-    const pose = this.brain.pose;
+    const since = time - this.petAt;
+    const petting = since < CAT_PET_S;
+    const pose = petting ? "pet" : this.brain.pose;
     if (pose === "walk") {
       this.x += this.dir * CAT_SPEED * dt;
       if (this.x > CAT_X_MAX) [this.x, this.dir] = [CAT_X_MAX, -1];
       if (this.x < CAT_X_MIN) [this.x, this.dir] = [CAT_X_MIN, 1];
     }
-    this.sprite.texture = this.tex.at(`cat-${pose}`, time);
+    this.sprite.texture =
+      this.still && petting ? this.tex.first("cat-pet") : this.tex.at(`cat-${pose}`, time);
     this.sprite.scale.x = PX * this.dir;
-    this.sprite.position.set(Math.round(this.x), GROUND_Y + 2);
+    this.sprite.position.set(
+      Math.round(this.x),
+      GROUND_Y + 2 + (petting ? catPetHop(since, this.still) : 0),
+    );
+    for (const h of this.heartSprites) {
+      const at = catHeartAt(time - h.at, this.still);
+      h.s.visible = !!at;
+      if (!at) continue;
+      h.s.position.set(h.x + at.dx, h.y + at.dy);
+      h.s.alpha = at.alpha;
+    }
   }
 }

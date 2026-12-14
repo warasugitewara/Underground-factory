@@ -104,4 +104,57 @@ const catEat = make("cat-eat", 16, 16, 2, 3, (c, i) => {
     .px(11, 10 + i, "p");
 });
 
-export const catSprites: SpriteDef[] = [catWalk, catSleep, catEat];
+/**
+ * なでられた猫（地図の猫を押したとき）：座って目を細め、しっぽを立てて振る。2 こまで頭が少し弾む。
+ */
+const catPet = make("cat-pet", 16, 16, 2, 6, (c, i) => {
+  // しっぽ：立てて先を振る（体の左に出す）
+  const tail: [number, number][] = i
+    ? [
+        [3, 12],
+        [2, 11],
+        [1, 10],
+        [1, 9],
+        [1, 8],
+        [2, 7],
+      ]
+    : [
+        [3, 12],
+        [2, 11],
+        [2, 10],
+        [2, 9],
+        [1, 8],
+        [1, 7],
+      ];
+  for (const [x, y] of tail) c.px(x, y, "c");
+  c.px(tail[5]![0], tail[5]![1], "d");
+  // 座った体（後ろ足をたたみ、前足をそろえる）
+  c.ellipse(6.5, 10.5, 3.2, 3, FUR);
+  c.rect(8, 8, 3, 4, "C").vline(10, 8, 4, "c");
+  c.vline(9, 11, 3, "c").vline(11, 11, 3, "c");
+  c.px(9, 13, "d").px(11, 13, "d");
+  c.px(4, 8, "d").px(6, 8, "d");
+  // 頭：目を細めて笑う（^ ^）、ほおを赤く
+  const y = 3 + i;
+  c.bevel(8, y, 6, 5, FUR);
+  c.px(8, y - 1, "c")
+    .px(9, y - 1, "d")
+    .px(12, y - 1, "d")
+    .px(13, y - 1, "c");
+  c.px(9, y + 2, "e")
+    .px(10, y + 1, "e")
+    .px(12, y + 1, "e")
+    .px(13, y + 2, "e");
+  c.px(9, y + 3, "p").px(13, y + 3, "p");
+  c.px(11, y + 3, "e");
+});
+
+/** なでたときに猫の上に浮かぶハート（8x8）。 */
+const catHeart = make("cat-heart", 8, 8, 1, 0, (c) => {
+  const rows = [".RR.RR..", "RRRRRRR.", "RRRRRRR.", ".RRRRR..", "..RRR...", "...R...."];
+  rows.forEach((r, y) => r.split("").forEach((ch, x) => ch !== "." && c.px(x, y + 1, ch)));
+  c.px(1, 2, "p").px(2, 2, "p");
+  c.px(5, 3, "r").px(4, 4, "r").px(3, 5, "r");
+});
+
+export const catSprites: SpriteDef[] = [catWalk, catSleep, catEat, catPet, catHeart];

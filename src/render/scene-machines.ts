@@ -31,6 +31,8 @@ interface Cell {
 
 export class Machines {
   readonly view = new Container();
+  /** 最前線の部屋の掘削機（部屋の絵の上・層のベルトと品物の上に描く。scene.ts の並びを参照）。 */
+  readonly frontier = new Container();
   readonly labels = new Container();
   private entries = new Map<number, Entry>();
   /** まとめた機械の印（機械と流れる品物の上に描く）。 */
@@ -95,8 +97,9 @@ export class Machines {
         const phase = (m.id * 0.37) % 1;
         e = { sprite, name, rect, phase, clock: 0, cell: this.cellOf(m.layer, m.type), badge };
         this.entries.set(m.id, e);
-        this.view.addChild(sprite);
       }
+      const parent = m.layer === "frontier" ? this.frontier : this.view;
+      if (e.sprite.parent !== parent) parent.addChild(e.sprite);
       e.rect = rect;
       const sp = e.sprite;
       // スロットの下端に立たせる（地上では地面の上）

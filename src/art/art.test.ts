@@ -41,6 +41,8 @@ const REQUIRED: Record<string, number> = {
   "cat-walk": 4,
   "cat-sleep": 2,
   "cat-eat": 2,
+  "cat-pet": 2,
+  "cat-heart": 1,
   warn: 1,
   "ship-depot-small": 1,
   "hq-small": 1,

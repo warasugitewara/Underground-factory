@@ -106,12 +106,19 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     terrain.surface,
     machines.view,
     flow.items.view,
+    // 最前線の部屋と掘削機は層のベルト・品物より手前（部屋が帰りのベルトの高さを通るとき、
+    // ベルトや品物が掘削機に重ならないように）。縦穴を上がる品物は部屋の天井で終わる
+    terrain.chamberView,
+    machines.frontier,
     terrain.face,
     machines.labels,
     flow.marks.view,
+    // 地上の作業員は地上の機械・品物・印より前（体が出荷の機械に隠れて足だけ前に出ないように）
+    terrain.people,
     worms.view,
     fever.view,
     cat.sprite,
+    cat.hearts,
     fx.world,
   );
   // はじめての一掘りの案内（画面座標。掘削面の上に付いていく）
@@ -244,6 +251,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     return { id: m.id, type: m.type, layer: m.layer, tier: tierOf(m), stage: def.stage, screen };
   };
 
+  // 通しテスト用：猫をなでた回数（canvas の中は DOM から見えない）
+  let catPets = 0;
   const tap = (screen: Pt) => {
     const w = screenToWorld(cam, screen, view);
     const spot = fever.hit(w);
@@ -257,6 +266,13 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
         fx.float(t("map.gain", { money: formatJa(r.money) }), worm, color, r.golden ? 26 : 20);
         if (!reducedMotion?.matches) fx.chipsAt(worm, color);
       }
+      return;
+    }
+    // 猫を押したら、なでる（飾りの反応だけ。猫は機械より前に描くので、重なる機械より先）
+    if (!spot && cat.hit(w)) {
+      emitHover(null);
+      cat.pet();
+      canvas.dataset.catPets = String(++catPets);
       return;
     }
     // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
@@ -315,7 +331,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const updateHover = (p: Pt | null) => {
     const w = p && screenToWorld(cam, p, view);
     const overFace = !!w && contains(layout.digFace, w);
-    const over = overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w)));
+    const over = overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w) || cat.hit(w)));
     terrain.setHover(overFace);
     // ドラッグ中は説明を出さない
     const machine = p && !over && tracker.active === 0 ? machineHit(p) : null;
@@ -448,6 +464,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
     const vr = viewRect(cam, view, 32);
     terrain.still = reducedMotion?.matches ?? false;
+    cat.still = terrain.still;
     terrain.setWorkshop(s.craft.level, s.craft.make.length > 0);
     const city = terrain.setCity(s.city.built);
     if (city !== cityAttr) {
