@@ -8,6 +8,7 @@ import {
   GUIDE_STEPS,
   guideFromSave,
   guideLine,
+  guideReview,
   guideTarget,
   hideGuide,
   settleGuide,
@@ -229,5 +230,24 @@ describe("first-play guide", () => {
     // 差し替え（はじめから）も同じ
     g.replaceState(newGame(2_000));
     expect(guideLine(g.state)).toMatchObject({ index: 0, id: "dig" });
+  });
+});
+
+describe("reviewing the guide (play-test: it vanished early, and could not be read again)", () => {
+  it("lists every step with what is done, even when hidden or finished", () => {
+    const s = newGame(0);
+    s.stats.clicks = 1;
+    buy(s, "drill");
+    updateGuide(s, CONTENT);
+    const states = () => guideReview(s, CONTENT).map((r) => r.state);
+    expect(guideReview(s, CONTENT).map((r) => r.id)).toEqual(ids());
+    expect(states().slice(0, 4)).toEqual(["done", "done", "current", "todo"]);
+    hideGuide(s);
+    expect(states().slice(0, 3)).toEqual(["done", "done", "current"]);
+    // 先に済ませた段（餌）は、いまの段より後ろでも済み
+    s.cat.lastFedAt = 1;
+    expect(states()[4]).toBe("done");
+    s.guide.step = GUIDE_FINISHED;
+    expect(states().every((x) => x === "done")).toBe(true);
   });
 });

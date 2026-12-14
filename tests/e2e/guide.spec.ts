@@ -76,7 +76,7 @@ test("the guide pill lets the pointer through to the map; only its × catches it
   await page.evaluate(() => {
     const { game } = window.__ugf!;
     game.state.money = 1000;
-    // 最前線を下げておく（案内は掘削面とその上の掘る案内に重なると隠れるので、離しておく）
+    // 最前線を下げておく（案内は掘削面とその上の掘る案内に重なると掘削面の下へずれるので、離しておく）
     game.state.depth = 40;
     game.buyMachine("drill", "topsoil");
   });
@@ -204,4 +204,48 @@ test.describe("on a phone", () => {
     // シートが閉じているので、「機械」のタブが光る
     await expect(page.getByRole("tab", { name: "機械" })).toHaveClass(/guide-target/);
   });
+});
+
+test("the whole guide can be read again from 「その他」, hidden or not (play-test)", async ({
+  page,
+}) => {
+  await boot(page);
+  await page.getByRole("button", { name: "ガイドを隠す" }).click();
+  await expect(page.getByTestId("guide")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "セーブのその他の操作" }).click();
+  await page
+    .getByRole("dialog", { name: "セーブのその他の操作" })
+    .getByRole("button", { name: "遊び方のガイドを見る" })
+    .click();
+  const review = page.getByRole("dialog", { name: "遊び方のガイド" });
+  await expect(review).toBeVisible();
+  const rows = review.getByTestId("guide-review").locator("li");
+  await expect(rows).toHaveCount(8);
+  await expect(rows.first()).toContainText("掘削面をクリックして掘ろう");
+  await expect(rows.first()).toContainText("いまここ");
+  // 隠しているときは、ここからも帯を出し直せる
+  await review.getByRole("button", { name: "ガイドを表示" }).click();
+  await expect(review).toBeHidden();
+  await expect(page.getByTestId("guide")).toBeVisible();
+});
+
+test("the guide pill moves below the dig face instead of vanishing", async ({ page }) => {
+  await boot(page);
+  const guide = page.getByTestId("guide");
+  await expect(guide).toBeVisible();
+  const pill = await boxOf(guide);
+  // 掘削面が案内の帯の高さに来るよう、カメラを動かす
+  await page.evaluate(
+    (targetY) => {
+      const u = window.__ugf!;
+      const f = u.layout().digFace;
+      const cam = u.map.camera();
+      const camY = f.y + f.h / 2 - (targetY - innerHeight / 2) / cam.zoom;
+      u.map.jumpToDepth(((camY - 192) / 384) * 50);
+    },
+    pill.y + pill.height / 2,
+  );
+  await expect(guide).toBeVisible();
+  await expect.poll(async () => overlap(await boxOf(guide), await faceBox(page))).toBe(false);
 });

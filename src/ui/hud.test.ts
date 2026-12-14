@@ -15,6 +15,8 @@ import {
   createHud,
   faceOnScreen,
   formatCount,
+  guideReviewRows,
+  guideShift,
   guideText,
   overlaps,
   type HudSaver,
@@ -1157,5 +1159,30 @@ describe("createHud keyboard", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("the guide pill moves below the dig face instead of vanishing (play-test)", () => {
+  const box = { x: 16, y: 100, w: 400, h: 40 };
+  it("stays where it is when it does not cover the face", () => {
+    expect(guideShift(box, { x: 500, y: 0, w: 100, h: 100 }, 800)).toBe(0);
+  });
+  it("moves just below the face when it would cover it", () => {
+    expect(guideShift(box, { x: 0, y: 60, w: 200, h: 120 }, 800)).toBe(60 + 120 + 8 - 100);
+  });
+  it("hides only when there is no room below the face", () => {
+    expect(guideShift(box, { x: 0, y: 60, w: 200, h: 700 }, 800)).toBeNull();
+  });
+});
+
+describe("guide review rows", () => {
+  it("uses the same words as the pill and marks the current step", () => {
+    const s = newGame(0);
+    const rows = guideReviewRows(s, CONTENT, false);
+    expect(rows).toHaveLength(8);
+    expect(rows[0]).toMatchObject({ n: "1/8", state: "current" });
+    expect(rows[0]!.text).toContain("掘削面をクリックして掘ろう");
+    expect(guideReviewRows(s, CONTENT, true)[0]!.text).toContain("タップ");
+    expect(rows.slice(1).every((r) => r.state === "todo")).toBe(true);
   });
 });

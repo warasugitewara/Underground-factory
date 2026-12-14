@@ -9,11 +9,14 @@ import { isCatHappy } from "../core/effects";
 import type { Game } from "../core/game";
 import type { NodeStage } from "../core/graph";
 import {
+  GUIDE_STEPS,
   guideFinished,
   guideLine,
+  guideReview,
   guideTarget,
   secondLayerDepth,
   type GuideLine,
+  type GuideReviewStep,
   type GuideTarget,
 } from "../core/guide";
 import { liveFor } from "../core/live";
@@ -418,6 +421,26 @@ function guideView(s: GameState): GuideView | null {
   return line ? { line, target: guideTarget(s) } : null;
 }
 
+/** 見返す案内の一覧の1行（「その他」→「遊び方のガイドを見る」）。 */
+export interface GuideReviewRow {
+  id: string;
+  /** 「1/8」 */
+  n: string;
+  text: string;
+  state: GuideReviewStep["state"];
+}
+
+/** 案内の全段を、上の帯と同じ文言で（隠していても、終わっていても）。 */
+export function guideReviewRows(s: GameState, c: Content, mobile: boolean): GuideReviewRow[] {
+  const total = GUIDE_STEPS.length;
+  return guideReview(s, c).map((r) => ({
+    id: r.id,
+    n: `${r.index + 1}/${total}`,
+    text: guideText({ kind: "step", index: r.index, total, id: r.id }, mobile, c).text,
+    state: r.state,
+  }));
+}
+
 /** 案内の一行の文言。label は「次にやること 2/8」（締めの一行には無い）。 */
 export function guideText(
   line: GuideLine,
@@ -445,6 +468,19 @@ export function faceOnScreen(s: GameState, c: Content, cam: CameraInfo): Rect {
     w: f.w * cam.zoom,
     h: f.h * cam.zoom,
   };
+}
+
+/**
+ * 案内の帯を掘削面に重ねないための縦のずらし（px）。box は帯のもとの場所、zone は掘削面とその上の
+ * 掘る案内。重ならなければ 0、重なるなら掘削面のすぐ下へ（bottom より下にはみ出さないとき）。
+ * どこにも入らなければ null（そのときだけ隠す）。以前は重なるたびに隠していたので、掘り進んだり
+ * 地図を動かしたりすると、案内が途中で消えて見えた（試遊の声）。
+ */
+export function guideShift(box: Rect, zone: Rect, bottom: number, gap = 8): number | null {
+  if (!overlaps(box, zone)) return 0;
+  const below = zone.y + zone.h + gap - box.y;
+  if (box.y + below + box.h <= bottom) return Math.round(below);
+  return null;
 }
 
 /** 2 つの四角が重なるか（辺が触れるだけなら重ならない）。 */
