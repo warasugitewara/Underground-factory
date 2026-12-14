@@ -903,6 +903,7 @@ export const ja: Record<string, string> = {
   "ui.house.collar": "首輪",
   "ui.house.need": "家具{n}個で",
   "ui.house.lookHint": "家具をたくさん持つと、選べる見た目がふえる。見た目は生産に関わらない。",
+  "ui.house.locked": "家具は、はじめて移転したあと（2周目）から買える。猫の見た目は今から選べる。",
   "ui.house.bought": "「{name}」を買った",
 };
 

@@ -1,7 +1,7 @@
 // 家の中の画面（HouseRoom.svelte）に出すもの。純粋：状態と中身から、家具の行・枠の数・猫の見た目の選択肢を作る。
 import { t, type Content, type FurnitureSpot } from "../content";
 import { CAT_COATS, CAT_COLLARS, HOUSE } from "../content/house";
-import { hasFreeSlot, lookUnlocked, ownedFurniture, placedIn } from "../core/house";
+import { furnitureOpen, hasFreeSlot, lookUnlocked, ownedFurniture, placedIn } from "../core/house";
 import { formatJa } from "../core/numbers";
 import type { GameState } from "../core/types";
 
@@ -34,6 +34,9 @@ export interface LookOption {
 }
 
 export interface HouseView {
+  /** 家具を買えるか（2周目から）。買えないあいだは locked の文を出す。 */
+  open: boolean;
+  locked: string | null;
   /** 「家具 n/12個 所持ボーナス：全体の生産 +n%」。 */
   owned: string;
   /** 「壁 n/3・床 n/3」。 */
@@ -48,6 +51,7 @@ const SHOW_AHEAD = 2;
 
 export function buildHouseView(s: GameState, c: Content): HouseView {
   const n = ownedFurniture(s, c);
+  const open = furnitureOpen(s);
   const pct = Math.round(HOUSE.ownedBonus * 100 * n * 10) / 10;
   let ahead = 0;
   const rows = c.furniture.map((f): FurnitureRow => {
@@ -66,7 +70,7 @@ export function buildHouseView(s: GameState, c: Content): HouseView {
       cost: `${formatJa(f.cost)} G`,
       owned,
       placed,
-      canBuy: !owned && s.money >= f.cost,
+      canBuy: open && !owned && s.money >= f.cost,
       canPlace: owned && !placed && free,
       full: owned && !placed && !free,
     };
@@ -80,6 +84,8 @@ export function buildHouseView(s: GameState, c: Content): HouseView {
       lock: t("ui.house.need", { n: x.need }),
     }));
   return {
+    open,
+    locked: open ? null : t("ui.house.locked"),
     owned: t("ui.house.owned", { n, total: c.furniture.length, pct }),
     slots: t("ui.house.slots", {
       wall: placedIn(s, c, "wall").length,

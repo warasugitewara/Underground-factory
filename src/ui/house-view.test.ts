@@ -5,6 +5,12 @@ import { buildHouseView } from "./house-view";
 import { compose, FLOOR_SLOTS, ROOM_H, ROOM_W, roomPieces, WALL_SLOTS } from "./house-room";
 
 const fresh = () => newGame(0);
+/** 2周目（家具を買える）。 */
+const second = () => {
+  const s = newGame(0);
+  s.stats.relocations = 1;
+  return s;
+};
 
 describe("家の中の画面の中身", () => {
   it("はじめは家具0個、次の2つだけ名前が見え、ほかは？？？", () => {
@@ -21,9 +27,19 @@ describe("家の中の画面の中身", () => {
     expect(v.rows[0]!.bonus).toBe("置くと：猫の機嫌が下がる速さ ×0.75");
     expect(v.rows[2]!.name).toBe("？？？");
     expect(v.rows.every((r) => !r.canBuy)).toBe(true);
+    expect(buildHouseView(second(), CONTENT)).toMatchObject({ open: true, locked: null });
+  });
+  it("はじめての周回では、お金があっても買えず、2周目からと書く", () => {
+    const s = fresh();
+    s.money = 1e20;
+    const v = buildHouseView(s, CONTENT);
+    expect(v.open).toBe(false);
+    expect(v.locked).toContain("2周目");
+    expect(v.rows.some((r) => r.canBuy)).toBe(false);
+    expect(v.coats.filter((o) => o.unlocked).length).toBe(5);
   });
   it("お金があれば買える。持てば所持ボーナスが出て、次の家具の名前が見える", () => {
-    const s = fresh();
+    const s = second();
     s.money = 1e6;
     expect(buildHouseView(s, CONTENT).rows[0]!.canBuy).toBe(true);
     s.house.owned = ["cushion", "clock"];

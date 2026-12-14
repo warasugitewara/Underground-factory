@@ -5,6 +5,7 @@ import { effectSources, mult, collectEffects } from "./effects";
 import { Game } from "./game";
 import {
   buyFurniture,
+  furnitureOpen,
   hasFreeSlot,
   houseEffects,
   lookUnlocked,
@@ -22,8 +23,14 @@ import { newGame } from "./state";
 const c = CONTENT;
 const ids = (spot: "wall" | "floor") => c.furniture.filter((f) => f.spot === spot).map((f) => f.id);
 const cost = (id: string) => c.furniture.find((f) => f.id === id)!.cost;
-const rich = () => {
+/** 2周目（家具を買える）のゲーム。 */
+const second = () => {
   const s = newGame(0);
+  s.stats.relocations = 1;
+  return s;
+};
+const rich = () => {
+  const s = second();
   s.money = 1e20;
   return s;
 };
@@ -52,8 +59,19 @@ describe("buying and placing", () => {
     expect(effectSources(s, c).some((x) => x.source === "house")).toBe(false);
   });
 
-  it("buys once, pays the price, and places it when a slot is free", () => {
+  it("cannot buy furniture in the first run (the first run keeps its pace), but can from the second", () => {
     const s = newGame(0);
+    s.money = 1e20;
+    expect(furnitureOpen(s)).toBe(false);
+    expect(buyFurniture(s, c, "cushion")).toBe(false);
+    expect(s.house.owned).toEqual([]);
+    s.stats.relocations = 1;
+    expect(furnitureOpen(s)).toBe(true);
+    expect(buyFurniture(s, c, "cushion")).toBe(true);
+  });
+
+  it("buys once, pays the price, and places it when a slot is free", () => {
+    const s = second();
     s.money = cost("cushion") - 1;
     expect(buyFurniture(s, c, "cushion")).toBe(false);
     s.money = cost("cushion") + 5;

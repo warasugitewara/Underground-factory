@@ -4,6 +4,14 @@ import type { Content, Effect, FurnitureDef, FurnitureSpot } from "../content";
 import { CAT_COATS, CAT_COLLARS, HOUSE } from "../content/house";
 import type { GameState } from "./types";
 
+/**
+ * 家具を買えるか：2周目（移転1回）から。はじめての周回の速さ（バランスのテスト）を変えないため
+ * （工場都市と同じ。家に入って猫の見た目を選ぶのは、はじめからできる）。一度買ったらそのあとも開いている。
+ */
+export function furnitureOpen(s: GameState): boolean {
+  return s.stats.relocations >= 1 || s.house.owned.length > 0;
+}
+
 /** 家具の定義（知らない id なら undefined）。 */
 export function furnitureDef(c: Content, id: string): FurnitureDef | undefined {
   return c.furniture.find((f) => f.id === id);
@@ -48,12 +56,12 @@ export function houseEffects(s: GameState, c: Content): Effect[] {
 }
 
 /**
- * 家具 id を買う：まだ持っていなくて、お金が足りれば払って持つ。その場所に空いた枠があれば、そのまま置く。
+ * 家具 id を買う：2周目からで、まだ持っていなくて、お金が足りれば払って持つ。その場所に空いた枠があれば、そのまま置く。
  * 買えたら true。
  */
 export function buyFurniture(s: GameState, c: Content, id: string): boolean {
   const d = furnitureDef(c, id);
-  if (!d || s.house.owned.includes(id) || !(s.money >= d.cost)) return false;
+  if (!d || !furnitureOpen(s) || s.house.owned.includes(id) || !(s.money >= d.cost)) return false;
   s.money -= d.cost;
   s.house.owned.push(id);
   if (hasFreeSlot(s, c, d.spot)) s.house.placed.push(id);

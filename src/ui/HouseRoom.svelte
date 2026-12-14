@@ -74,6 +74,9 @@
         >
       </div>
       {#if tab === "furniture"}
+        {#if hv.locked}
+          <p class="locked" data-house-locked>{hv.locked}</p>
+        {/if}
         <p class="hint">{t("ui.house.ownedHint", { pct: HOUSE.ownedBonus * 100 })}</p>
         <p class="slots" data-house-slots>{hv.slots}</p>
         <ul class="rows">
@@ -154,6 +157,10 @@
   .sum {
     color: var(--amber-soft);
     font-family: var(--num);
+  }
+  .locked {
+    color: var(--amber-soft);
+    font-size: 13px;
   }
   .hint,
   .slots {
