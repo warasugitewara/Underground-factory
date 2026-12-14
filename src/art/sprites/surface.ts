@@ -184,7 +184,56 @@ const workshop3 = make("workshop-3", 24, 32, 2, 3, (c, i) => {
   c.hline(0, 30, 24, "q");
 });
 
+/** 太陽（昼夜、core/daytime.ts）。ドットの円と、4 方向の短い光。縁取りなし。 */
+const sun = make(
+  "sun",
+  16,
+  16,
+  1,
+  0,
+  (c) => {
+    c.disc(7.5, 7.5, 4.6, ["A", "A", "a"]);
+    c.px(6, 5, "h").px(5, 6, "h");
+    for (const [x, y] of [
+      [7, 0],
+      [8, 0],
+      [7, 15],
+      [8, 15],
+      [0, 7],
+      [0, 8],
+      [15, 7],
+      [15, 8],
+      [2, 2],
+      [13, 2],
+      [2, 13],
+      [13, 13],
+    ] as const)
+      c.px(x, y, "A");
+  },
+  false,
+);
+
+/** 月（昼夜）。欠けた月：明るい円から、右上にずらした円の分を抜く。縁取りなし。 */
+const moon = make(
+  "moon",
+  12,
+  12,
+  1,
+  0,
+  (c) => {
+    c.disc(5.5, 5.5, 4.6, ["h", "h", "S"]);
+    for (let y = 0; y < 12; y++)
+      for (let x = 0; x < 12; x++) {
+        if ((x - 7.6) ** 2 + (y - 3.8) ** 2 < 3.9 ** 2) c.px(x, y, ".");
+      }
+    c.px(3, 6, "S").px(4, 8, "S");
+  },
+  false,
+);
+
 export const surfaceSprites: SpriteDef[] = [
+  sun,
+  moon,
   wheel,
   smoke,
   flag,

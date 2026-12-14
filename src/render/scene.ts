@@ -5,6 +5,7 @@ import { feverClaimText } from "../content/fever-text";
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import type { ClickResult } from "../core/actions";
+import { clockOf } from "../core/daytime";
 import { formatJa } from "../core/numbers";
 import { liveFor, type LiveView } from "../core/live";
 import type { LayerLine, Rates } from "../core/rates";
@@ -461,6 +462,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   // 通しテスト用：地図の数字を出しているか・いちばん上の層の採掘の行（canvas の中は DOM から見えない）
   let numbersAttr: string | null | undefined;
   let cityAttr = -1;
+  let periodAttr = "";
   const updateNumbersAttr = () => {
     const text = terrain.firstMineText();
     if (text === numbersAttr) return;
@@ -499,6 +501,14 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       cityAttr = city;
       // 通しテスト用：地上に描いている工場都市の建物の数
       canvas.dataset.cityBuildings = String(city);
+    }
+    // 地上の昼夜（24 分で一日）。空の濃さと太陽・月の位置だけを変える
+    const clock = clockOf(s);
+    terrain.setDaytime(clock.hours);
+    if (clock.period !== periodAttr) {
+      periodAttr = clock.period;
+      // 通しテスト用：地上の時間帯（morning / day / evening / night）
+      canvas.dataset.daytime = clock.period;
     }
     terrain.update(layout, time, belts, uncovered(viewRect(cam, view), labelCover(), cam.zoom));
     // 同じ live なら何もしない（層を作り直した直後だけ、新しい文字に書き直す）

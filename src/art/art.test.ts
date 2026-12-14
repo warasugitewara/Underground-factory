@@ -30,6 +30,8 @@ const REQUIRED: Record<string, number> = {
   smoke: 1,
   flag: 3,
   worker: 4,
+  sun: 1,
+  moon: 1,
   "workshop-1": 2,
   "workshop-2": 2,
   "workshop-3": 2,

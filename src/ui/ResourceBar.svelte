@@ -10,6 +10,22 @@
   const powerPct = $derived(
     v.powerGen > 0 ? Math.min(100, (v.powerUse / v.powerGen) * 100) : v.powerUse > 0 ? 100 : 0,
   );
+
+  // 日付が変わったら、日付を少しのあいだ光らせる（開いたときは光らせない）
+  const DAY_FLASH_MS = 2400;
+  let shownDay = 0;
+  let fresh = $state(false);
+  let freshTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const day = v.clock.day;
+    if (shownDay !== 0 && day !== shownDay) {
+      fresh = true;
+      clearTimeout(freshTimer);
+      freshTimer = setTimeout(() => (fresh = false), DAY_FLASH_MS);
+    }
+    shownDay = day;
+  });
+  $effect(() => () => clearTimeout(freshTimer));
 </script>
 
 <section class="hud-resources" aria-label={t("ui.resources")}>
@@ -40,5 +56,11 @@
     {#if v.nextLayer}
       <span class="sub next" data-testid="next-layer">{v.nextLayer}</span>
     {/if}
+  </span>
+  <span class="res clock {v.clock.period}" title={t("ui.clock.title")} data-testid="clock">
+    <span class="label">{t(`ui.clock.period.${v.clock.period}`)}</span>
+    <b class="clock-value" class:fresh
+      >{t("ui.clock.day", { n: formatCount(v.clock.day) })} {v.clock.time}</b
+    >
   </span>
 </section>

@@ -152,6 +152,39 @@
   font-variant-numeric: tabular-nums;
   min-width: 10ch;
 }
+/* 地上の日付と時刻（毎秒 1 分進むので、数字の幅をそろえる）。時間帯で見出しの色を変える */
+.hud-resources .clock-value {
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+}
+.hud-resources .clock.morning .label {
+  color: #ffc98a;
+}
+.hud-resources .clock.day .label {
+  color: #a9d4f0;
+}
+.hud-resources .clock.evening .label {
+  color: #f0a070;
+}
+.hud-resources .clock.night .label {
+  color: #b9b2e0;
+}
+.hud-resources .clock-value.fresh {
+  animation: hud-new-day 2.4s ease-out;
+}
+@keyframes hud-new-day {
+  0%,
+  40% {
+    color: var(--amber);
+    background: var(--amber-bg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-resources .clock-value.fresh {
+    animation: none;
+    color: var(--amber);
+  }
+}
 .hud-resources .power b {
   color: var(--teal);
 }
