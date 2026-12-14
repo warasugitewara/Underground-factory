@@ -24,7 +24,7 @@
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const px = compose(roomPieces(hud.game.state, hud.game.content, hud.now / 1000));
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(px), ROOM_W, ROOM_H), 0, 0);
+    ctx.putImageData(new ImageData(px, ROOM_W, ROOM_H), 0, 0);
   });
 
   function focusFirst(node: HTMLElement): void {
@@ -35,8 +35,11 @@
     if (e.key === "Escape") hud.closeHouse();
   }
 
-  function buy(id: string, name: string) {
-    if (hud.act((g) => g.buyFurniture(id))) hud.toast(t("ui.house.bought", { name }));
+  // 名前が「？？？」の家具を買っても、お知らせには本当の名前を出す（買えば一覧でも見える）
+  function buy(id: string) {
+    if (hud.act((g) => g.buyFurniture(id))) {
+      hud.toast(t("ui.house.bought", { name: t(`furniture.${id}.name`) }));
+    }
   }
 </script>
 
@@ -87,7 +90,7 @@
               <div class="act">
                 {#if !r.owned}
                   <span class="cost">{r.cost}</span>
-                  <button class="btn" disabled={!r.canBuy} onclick={() => buy(r.id, r.name)}
+                  <button class="btn" disabled={!r.canBuy} onclick={() => buy(r.id)}
                     >{t("ui.house.buy")}</button
                   >
                 {:else if r.placed}
