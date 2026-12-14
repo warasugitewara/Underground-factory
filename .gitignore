@@ -4,3 +4,6 @@ test-results
 playwright-report
 .wrangler
 .claude/worktrees/
+
+# scripts/deploy-proxmox.sh の手元の設定
+deploy/deploy.env

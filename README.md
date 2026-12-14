@@ -105,6 +105,17 @@ bunx vp build
 bunx wrangler deploy
 ```
 
+## 公開（自宅の Proxmox・準備中）
+
+自宅の Proxmox の LXC（CT）から nginx で配るための設定とスクリプトがあります（まだ使っていません）。サイトのルートに置くので `BASE_PATH=/` でビルドし、版ごとのディレクトリに送ってから一度で切り替えます。CT の作り方・Cloudflare Tunnel・セーブの移し方・AdSense の注意は [docs/配信/Proxmox配信の手順.md](docs/配信/Proxmox配信の手順.md) にあります。
+
+```bash
+cp deploy/deploy.env.example deploy/deploy.env   # 送り先（ssh の Host 名）を書く
+scripts/deploy-proxmox.sh --dry-run
+scripts/deploy-proxmox.sh
+scripts/deploy-proxmox.sh --rollback
+```
+
 ## ライセンス
 
 2つのライセンスを組み合わせています。Copyright (c) 2026 warasugi
