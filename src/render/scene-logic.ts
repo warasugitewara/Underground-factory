@@ -292,6 +292,42 @@ const CAT_HOP_PX = 6;
 export const CAT_HEART_S = 1.1;
 const CAT_HEART_RISE = 26;
 
+/**
+ * しつこくなですぎると威嚇する（試遊レビュー。飾りだけで数字は変わらない）：CAT_ANNOY_S 秒のうちに
+ * CAT_ANNOY_PETS 回なでると、背中を丸めて毛を逆立て「シャーッ！」。威嚇のあいだ（CAT_HISS_S 秒）は
+ * なでても反応しない。威嚇が済むと数え直し。
+ */
+export const CAT_ANNOY_PETS = 6;
+export const CAT_ANNOY_S = 5;
+export const CAT_HISS_S = 1.8;
+/** 威嚇の始めに体がぶるぶる震える長さ（秒）。 */
+const CAT_SHAKE_S = 0.6;
+
+/** なでた時刻（秒、古い順）に now を足す。CAT_ANNOY_S 秒のうちに CAT_ANNOY_PETS 回に届いたら威嚇（数え直し）。 */
+export function catPetCount(
+  recent: readonly number[],
+  now: number,
+): { recent: number[]; hiss: boolean } {
+  const kept = recent.filter((t) => now - t < CAT_ANNOY_S && t <= now);
+  kept.push(now);
+  if (kept.length >= CAT_ANNOY_PETS) return { recent: [], hiss: true };
+  return { recent: kept, hiss: false };
+}
+
+/** 威嚇してから since 秒の、横の震え（ワールド px）。動きを減らす設定では震えない。 */
+export function catHissShake(since: number, still = false): number {
+  if (still || !(since >= 0) || since >= CAT_SHAKE_S) return 0;
+  return Math.floor(since / 0.05) % 2 === 0 ? 1 : -1;
+}
+
+/** 威嚇の怒りマーク（💢）：威嚇のあいだ頭の上で小さく脈打つ。動きを減らす設定では動かない。 */
+export function catAngryAt(since: number, still = false): { dy: number; scale: number } | null {
+  if (!(since >= 0) || since >= CAT_HISS_S) return null;
+  if (still) return { dy: 0, scale: 1 };
+  const beat = Math.floor(since / 0.25) % 2 === 0;
+  return { dy: beat ? 0 : -1, scale: beat ? 1 : 1.2 };
+}
+
 /** なでてから since 秒の猫の浮き（上が負）。動きを減らす設定（still）では浮かない。 */
 export function catPetHop(since: number, still = false): number {
   if (still || !(since >= 0) || since >= CAT_HOP_S) return 0;

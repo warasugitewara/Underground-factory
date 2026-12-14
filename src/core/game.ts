@@ -4,7 +4,7 @@ import type { ClickResult } from "./actions";
 import { feedCat } from "./cat";
 import { pourCity, type PourResult } from "./city";
 import * as craft from "./craft";
-import { claimFever } from "./fever";
+import { catPetFever, claimFever, newCatPetMemo } from "./fever";
 import { hideGuide, settleGuide, showGuide, updateGuide } from "./guide";
 import * as layerSettings from "./layer-settings";
 import { applyOffline, type OfflineReport } from "./offline";
@@ -66,6 +66,7 @@ export class Game {
   private pendingMs = 0;
   private offlineReport: OfflineReport | null = null;
   private viewHint: (() => FeverViewHint | null) | undefined;
+  private readonly catPet = newCatPetMemo();
 
   constructor(o: { content: Content; state: GameState; rng?: Rng }) {
     this.content = o.content;
@@ -215,6 +216,16 @@ export class Game {
       this.emit("change");
     }
     return claim;
+  }
+
+  /**
+   * 猫をなでた（威嚇されていないとき）。ごく低い確率で短い鉱脈フィーバーが起き、起きたら true。
+   * 連打で狙えないよう、くじは数秒に1回まで・当たったあとはしばらく引かない（catPetFever）。
+   */
+  petCat(): boolean {
+    const hit = catPetFever(this.state, this.rng, this.catPet);
+    if (hit) this.emit("change");
+    return hit;
   }
 
   /** 地底のワームの巣穴を開ける（C6）。 */

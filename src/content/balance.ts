@@ -25,6 +25,12 @@ export const BALANCE = {
   /** 時間つきのフィーバーをつかまえたとき、次の鉱脈が早まる確率。 */
   feverComboChance: 0.25,
   /**
+   * 猫をなでたときのフィーバー（試遊レビュー）：なでるたびにごく低い確率で、短い鉱脈フィーバー（生産x7）。
+   * 連打で狙えないよう、くじを引けるのは rollGapMs に1回まで、当たったら cooldownMs のあいだは引かない。
+   * 効果時間は feverDuration で伸びない（鉱脈のほうの強化を猫に流さない）。
+   */
+  catPetFever: { chance: 1 / 300, rollGapMs: 2_000, cooldownMs: 600_000, durationMs: 15_000 },
+  /**
    * 機械のティア（I2）：同じ種類・同じ層の機械を tierSize 台まとめると1つ上のティア（10台分・100台分）。
    * まとめた機械の生産は1ティアごとに ×tierOutputBonus、電力は ×tierPowerMul。まとめる値段は、その層で
    * 次の1台の値段の tierMergeCost 倍（改良型 2倍、上位型 20倍）。

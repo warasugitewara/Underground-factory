@@ -6,8 +6,14 @@ import {
   BELT_MIN,
   beltSpeed,
   CAT_EAT_MS,
+  CAT_ANNOY_PETS,
+  CAT_ANNOY_S,
   CAT_HEART_S,
+  CAT_HISS_S,
+  catAngryAt,
   catHeartAt,
+  catHissShake,
+  catPetCount,
   catPetHop,
   MAX_ITEMS,
   congestion,
@@ -302,5 +308,41 @@ describe("petting the cat (play-test: touching the cat did nothing)", () => {
     const at = catHeartAt(CAT_HEART_S * 0.8, true)!;
     expect([at.dx, at.dy]).toEqual([0, 0]);
     expect(at.alpha).toBeLessThan(1);
+  });
+});
+
+describe("petting the cat too much (play-test: it should hiss)", () => {
+  const mash = (times: number[]) => {
+    let recent: number[] = [];
+    const out: boolean[] = [];
+    for (const t of times) {
+      const r = catPetCount(recent, t);
+      recent = r.recent;
+      out.push(r.hiss);
+    }
+    return out;
+  };
+  it(`hisses on the ${CAT_ANNOY_PETS}th pet within ${CAT_ANNOY_S}s, then counts again`, () => {
+    const quick = Array.from({ length: CAT_ANNOY_PETS * 2 }, (_, i) => i * 0.3);
+    const out = mash(quick);
+    expect(out.indexOf(true)).toBe(CAT_ANNOY_PETS - 1);
+    expect(out.lastIndexOf(true)).toBe(CAT_ANNOY_PETS * 2 - 1);
+    expect(out.filter(Boolean)).toHaveLength(2);
+  });
+  it("never hisses at a calm pace", () => {
+    const calm = Array.from({ length: 30 }, (_, i) => i * (CAT_ANNOY_S / (CAT_ANNOY_PETS - 1)));
+    expect(mash(calm).some(Boolean)).toBe(false);
+  });
+  it("shakes briefly, not with reduced motion", () => {
+    expect(Math.abs(catHissShake(0))).toBe(1);
+    expect(catHissShake(0.01)).not.toBe(catHissShake(0.06));
+    expect(catHissShake(1)).toBe(0);
+    expect(catHissShake(0, true)).toBe(0);
+  });
+  it("the anger mark shows only while hissing and stays put with reduced motion", () => {
+    expect(catAngryAt(0)).not.toBeNull();
+    expect(catAngryAt(CAT_HISS_S)).toBeNull();
+    expect(catAngryAt(Number.NEGATIVE_INFINITY)).toBeNull();
+    expect(catAngryAt(0.3, true)).toEqual({ dy: 0, scale: 1 });
   });
 });

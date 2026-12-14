@@ -157,4 +157,44 @@ const catHeart = make("cat-heart", 8, 8, 1, 0, (c) => {
   c.px(5, 3, "r").px(4, 4, "r").px(3, 5, "r");
 });
 
-export const catSprites: SpriteDef[] = [catWalk, catSleep, catEat, catPet, catHeart];
+/**
+ * しつこくなですぎたときの威嚇：背中を丸めて毛を逆立て、しっぽを太く立て、口を開けて牙を見せる。
+ * 2 こまで背中の毛としっぽの先がざわざわする。
+ */
+const catHiss = make("cat-hiss", 16, 16, 2, 8, (c, i) => {
+  // 太く立てたしっぽ（2 px 幅、先がこまごとに揺れる）
+  c.rect(1, 3, 2, 6, "c").vline(1, 3, 6, "C");
+  c.px(1 + i, 2, "c").px(2 - i, 1, "d");
+  // 突っ張った 4 本足（長く伸ばす）
+  for (const x of [3, 5, 10, 12]) {
+    c.vline(x, 8, 6, "c");
+    c.px(x, 13, "d");
+  }
+  // 山なりに丸めた背中（真ん中が高い）
+  c.ellipse(7.5, 6.5, 5, 2.6, FUR);
+  c.hline(5, 3, 5, "c");
+  // 逆立った背中の毛（こまごとに互い違い）
+  for (let k = 0; k < 3; k++) c.px(5 + k * 2 + i, 2, "d");
+  c.px(4, 4, "d").px(6, 4, "d").px(8, 4, "d").px(10, 4, "d");
+  // 低く構えた頭：耳を伏せ、目をつり上げ、口を開けて牙
+  c.bevel(10, 7, 6, 5, FUR);
+  c.px(10, 7, "d").px(15, 7, "d");
+  c.px(11, 8, "e").px(12, 9, "e").px(14, 8, "e").px(13, 9, "e");
+  c.rect(12, 10, 3, 2, "r").px(12, 10, "h").px(14, 10, "h");
+});
+
+/** 威嚇のときに頭の上に出る怒りマーク（8x8）。 */
+const catAngry = make("cat-angry", 8, 8, 1, 0, (c) => {
+  const rows = [".R...R..", "RR...RR.", "........", "........", "RR...RR.", ".R...R.."];
+  rows.forEach((r, y) => r.split("").forEach((ch, x) => ch !== "." && c.px(x, y + 1, ch)));
+});
+
+export const catSprites: SpriteDef[] = [
+  catWalk,
+  catSleep,
+  catEat,
+  catPet,
+  catHeart,
+  catHiss,
+  catAngry,
+];

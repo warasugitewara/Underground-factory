@@ -253,6 +253,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
 
   // 通しテスト用：猫をなでた回数（canvas の中は DOM から見えない）
   let catPets = 0;
+  let catHisses = 0;
+  let catFevers = 0;
   const tap = (screen: Pt) => {
     const w = screenToWorld(cam, screen, view);
     const spot = fever.hit(w);
@@ -271,8 +273,22 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     // 猫を押したら、なでる（飾りの反応だけ。猫は機械より前に描くので、重なる機械より先）
     if (!spot && cat.hit(w)) {
       emitHover(null);
-      cat.pet();
+      const r = cat.pet();
       canvas.dataset.catPets = String(++catPets);
+      if (r === "hiss") {
+        // しつこくなですぎた：威嚇（飾りだけ）
+        canvas.dataset.catHisses = String(++catHisses);
+        fx.float(t("map.cat.hiss"), cat.head(), 0xe8836a, 18);
+      } else if (r === "pet" && game.petCat?.()) {
+        // ごく低い確率で、猫がごきげんになって短い鉱脈フィーバー
+        canvas.dataset.catFevers = String(++catFevers);
+        const at = cat.head();
+        fx.float(t("fever.cat"), at, 0xffd98a, 20);
+        if (!reducedMotion?.matches) {
+          fx.ring(at, 0xffd98a);
+          fx.chipsAt(at, 0xffd98a);
+        }
+      }
       return;
     }
     // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
