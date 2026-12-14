@@ -58,6 +58,7 @@ const map: MapView = {
   setInsetRight: () => {},
   setInsetTop: () => {},
   setNumbers: () => {},
+  onOpenHouse: () => () => {},
   // プレビューでは ?info を付けると、採掘ドリルの説明を出しておく
   onMachineHover: (cb) => {
     const m = s.machines.find((x) => x.type === "drill");

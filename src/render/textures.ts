@@ -73,11 +73,19 @@ export class SpriteTextures {
     }
   }
 
-  /** アニメのコマ。名前が無ければ例外（登録簿と同じ）。 */
+  /**
+   * アニメのコマ。名前が無ければ例外（登録簿と同じ）。猫の見た目の違い（cat-<姿勢>~<毛色>~<首輪>）は
+   * はじめて使うときに作る（登録簿の getSprite が作る）。
+   */
   anim(name: string): Texture[] {
     const f = this.frames.get(name);
-    if (!f) throw new Error(`unknown sprite: ${name}`);
-    return f;
+    if (f) return f;
+    if (!name.includes("~")) throw new Error(`unknown sprite: ${name}`);
+    const def = getSprite(name);
+    const made = def.frames.map((_, i) => frameTexture(def, i));
+    this.frames.set(name, made);
+    this.fps.set(name, def.fps);
+    return made;
   }
   first(name: string): Texture {
     return this.anim(name)[0]!;

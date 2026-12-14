@@ -1,4 +1,5 @@
 // 動くもの：鉱脈フィーバーの光る鉱脈と、地上を歩く猫。
+import { catSpriteName } from "../art/sprites/cat-look";
 import { Container, Graphics, Sprite } from "pixi.js";
 import type { GameState } from "../core/types";
 import {
@@ -173,10 +174,9 @@ export class CatView {
       if (this.x > CAT_X_MAX) [this.x, this.dir] = [CAT_X_MAX, -1];
       if (this.x < CAT_X_MIN) [this.x, this.dir] = [CAT_X_MIN, 1];
     }
+    const look = catSpriteName(pose, s.house.coat, s.house.collar);
     this.sprite.texture =
-      this.still && (petting || hissing)
-        ? this.tex.first(`cat-${pose}`)
-        : this.tex.at(`cat-${pose}`, time);
+      this.still && (petting || hissing) ? this.tex.first(look) : this.tex.at(look, time);
     this.sprite.scale.x = PX * this.dir;
     this.sprite.position.set(
       Math.round(this.x) + (hissing ? catHissShake(hissSince, this.still) : 0),

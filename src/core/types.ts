@@ -125,6 +125,27 @@ export interface GameState {
    * 移転しても残る（どの版の移転も、この欄には触らない：Ruling AW のセーブの決め事）。core/city.ts。
    */
   city: CityState;
+  /**
+   * 家の中（家具と猫の見た目）。あとで足した欄（古いセーブには無い。読み込みで既定値にする）。
+   * 移転しても残る（工場都市と同じく、どの版の移転もこの欄には触らない）。core/house.ts。
+   */
+  house: HouseState;
+}
+/** 家の中。 */
+export interface HouseState {
+  /** 持っている家具の id（買った順）。 */
+  owned: string[];
+  /** 枠に置いている家具の id（壁・床それぞれ、並んだ順に左の枠から）。どれも owned にある。 */
+  placed: string[];
+  /** 猫の毛色（content/house.ts の CAT_COATS の id）。 */
+  coat: string;
+  /** 猫の首輪（CAT_COLLARS の id）。 */
+  collar: string;
+  /**
+   * 家に入れることの案内をどこまで見たか（地図の猫小屋の目印と「家に入る」の印を消すため）。
+   * 0：まだ入っていない、1：入った（家具はまだ買えない周回）、2：家具を買えるようになってから入った。
+   */
+  seen: number;
 }
 /** 工場都市の進み具合。 */
 export interface CityState {

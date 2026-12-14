@@ -1113,13 +1113,39 @@
   font-size: 11px;
   white-space: nowrap;
 }
-.hud-cat .feed {
+.hud-cat .feed,
+.hud-cat .house {
   height: 44px;
   padding: 0 14px;
   background: var(--row);
   border: 1px solid var(--amber);
   border-radius: 22px;
   font-size: 12px;
+}
+/* 家に入れることをまだ知らせているあいだの印（入ったら消える） */
+.hud-cat .house {
+  position: relative;
+}
+.hud-cat .house.news {
+  border-color: var(--amber-soft);
+  color: var(--amber-soft);
+}
+.hud-cat .dot,
+.hud-cat .face.news::after {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.hud-cat .face.news {
+  position: relative;
+}
+.hud-cat .face.news::after {
+  content: "";
 }
 .hud-cat .feed:disabled {
   border-color: var(--line);

@@ -46,9 +46,7 @@ function walk(c: Canvas, i: number): void {
   head(c, 9, 3 + (i % 2));
 }
 
-const catWalk = make("cat-walk", 16, 16, 4, 8, walk);
-
-const catSleep = make("cat-sleep", 16, 16, 2, 1.5, (c, i) => {
+function sleep(c: Canvas, i: number): void {
   c.ellipse(7.5, 11 - i * 0.5, 6, 3.2 + i * 0.4, FUR);
   c.hline(2, 13, 9, "d");
   c.bevel(9, 8 + i, 5, 5, FUR);
@@ -71,9 +69,9 @@ const catSleep = make("cat-sleep", 16, 16, 2, 1.5, (c, i) => {
     [12, 3],
   ];
   for (const [x, y] of z) c.px(x + i, y + o + 1, "h");
-});
+}
 
-const catEat = make("cat-eat", 16, 16, 2, 3, (c, i) => {
+function eat(c: Canvas, i: number): void {
   c.vline(2, 12, 2, "c").vline(4, 12, 2, "c").vline(7, 12, 2, "c");
   c.px(2, 13, "d").px(4, 13, "d").px(7, 13, "d");
   c.ellipse(5, 8.5, 4.5, 3, FUR);
@@ -102,12 +100,12 @@ const catEat = make("cat-eat", 16, 16, 2, 3, (c, i) => {
   c.px(10, 9 + i, "e")
     .px(12, 9 + i, "e")
     .px(11, 10 + i, "p");
-});
+}
 
 /**
  * なでられた猫（地図の猫を押したとき）：座って目を細め、しっぽを立てて振る。2 こまで頭が少し弾む。
  */
-const catPet = make("cat-pet", 16, 16, 2, 6, (c, i) => {
+function pet(c: Canvas, i: number): void {
   // しっぽ：立てて先を振る（体の左に出す）
   const tail: [number, number][] = i
     ? [
@@ -147,21 +145,13 @@ const catPet = make("cat-pet", 16, 16, 2, 6, (c, i) => {
     .px(13, y + 2, "e");
   c.px(9, y + 3, "p").px(13, y + 3, "p");
   c.px(11, y + 3, "e");
-});
-
-/** なでたときに猫の上に浮かぶハート（8x8）。 */
-const catHeart = make("cat-heart", 8, 8, 1, 0, (c) => {
-  const rows = [".RR.RR..", "RRRRRRR.", "RRRRRRR.", ".RRRRR..", "..RRR...", "...R...."];
-  rows.forEach((r, y) => r.split("").forEach((ch, x) => ch !== "." && c.px(x, y + 1, ch)));
-  c.px(1, 2, "p").px(2, 2, "p");
-  c.px(5, 3, "r").px(4, 4, "r").px(3, 5, "r");
-});
+}
 
 /**
  * しつこくなですぎたときの威嚇：背中を丸めて毛を逆立て、しっぽを太く立て、口を開けて牙を見せる。
  * 2 こまで背中の毛としっぽの先がざわざわする。
  */
-const catHiss = make("cat-hiss", 16, 16, 2, 8, (c, i) => {
+function hiss(c: Canvas, i: number): void {
   // 太く立てたしっぽ（2 px 幅、先がこまごとに揺れる）
   c.rect(1, 3, 2, 6, "c").vline(1, 3, 6, "C");
   c.px(1 + i, 2, "c").px(2 - i, 1, "d");
@@ -181,6 +171,14 @@ const catHiss = make("cat-hiss", 16, 16, 2, 8, (c, i) => {
   c.px(10, 7, "d").px(15, 7, "d");
   c.px(11, 8, "e").px(12, 9, "e").px(14, 8, "e").px(13, 9, "e");
   c.rect(12, 10, 3, 2, "r").px(12, 10, "h").px(14, 10, "h");
+}
+
+/** なでたときに猫の上に浮かぶハート（8x8）。 */
+const catHeart = make("cat-heart", 8, 8, 1, 0, (c) => {
+  const rows = [".RR.RR..", "RRRRRRR.", "RRRRRRR.", ".RRRRR..", "..RRR...", "...R...."];
+  rows.forEach((r, y) => r.split("").forEach((ch, x) => ch !== "." && c.px(x, y + 1, ch)));
+  c.px(1, 2, "p").px(2, 2, "p");
+  c.px(5, 3, "r").px(4, 4, "r").px(3, 5, "r");
 });
 
 /** 威嚇のときに頭の上に出る怒りマーク（8x8）。 */
@@ -189,12 +187,30 @@ const catAngry = make("cat-angry", 8, 8, 1, 0, (c) => {
   rows.forEach((r, y) => r.split("").forEach((ch, x) => ch !== "." && c.px(x, y + 1, ch)));
 });
 
+/** 猫の姿勢：歩く・眠る・食べる・なでられる・威嚇（スプライトは cat-<姿勢>）。 */
+export type CatPose = "walk" | "sleep" | "eat" | "pet" | "hiss";
+/** 姿勢ごとの描き方・こま数・こまの速さ・頭の左下（首輪を巻く所。こま i ごと）。 */
+export const CAT_POSES: Record<
+  CatPose,
+  {
+    draw: (c: Canvas, i: number) => void;
+    n: number;
+    fps: number;
+    neck: (i: number) => [number, number];
+  }
+> = {
+  walk: { draw: walk, n: 4, fps: 8, neck: (i) => [9, 7 + (i % 2)] },
+  sleep: { draw: sleep, n: 2, fps: 1.5, neck: (i) => [9, 12 + i] },
+  eat: { draw: eat, n: 2, fps: 3, neck: (i) => [8, 11 + i] },
+  pet: { draw: pet, n: 2, fps: 6, neck: (i) => [8, 7 + i] },
+  hiss: { draw: hiss, n: 2, fps: 8, neck: () => [10, 11] },
+};
+
 export const catSprites: SpriteDef[] = [
-  catWalk,
-  catSleep,
-  catEat,
-  catPet,
+  ...(Object.keys(CAT_POSES) as CatPose[]).map((pose) => {
+    const p = CAT_POSES[pose];
+    return make(`cat-${pose}`, 16, 16, p.n, p.fps, p.draw);
+  }),
   catHeart,
-  catHiss,
   catAngry,
 ];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { CONTENT } from "../content";
 import { Game, seededRng } from "../core/game";
-import { newCity } from "../core/state";
+import { newCity, newHouse } from "../core/state";
 import type { GameState } from "../core/types";
 import saves from "./__fixtures__/58040e8-saves.json";
 import { decode as decode58040e8 } from "./__fixtures__/58040e8-serialize";
@@ -41,11 +41,13 @@ describe("saves written by the 58040e8 page (worms, seasons, craft)", () => {
     expect(json(got.seasons)).toEqual(state.seasons);
     expect(json(got.craft)).toEqual(state.craft);
     // ほかの欄もそのまま。この版で足した放置の記録だけ 0 から始まる（工場都市も空から）
-    const { stats, city, ...rest } = json(got);
+    const { stats, city, house, ...rest } = json(got);
     const { stats: theirStats, ...theirRest } = json(state);
     expect(rest).toEqual(theirRest);
     // 工場都市（Ruling AW）はこの版で足した欄なので、まだ何も建てていない状態から
     expect(city).toEqual(newCity());
+    // 家の中もこの版で足した欄なので、家具なし・茶トラから
+    expect(house).toEqual(newHouse());
     expect(stats).toEqual({ ...theirStats, ...Object.fromEntries(NEW_STATS.map((k) => [k, 0])) });
   });
 });

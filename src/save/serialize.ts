@@ -13,6 +13,7 @@ import {
   type ModuleKind,
 } from "../core/types";
 import { cityFromSave } from "./city";
+import { houseFromSave } from "./house";
 import { packMachines, unpackMachines } from "./compact";
 import { craftFromSave, seasonsFromSave, wormsFromSave } from "./extras";
 import { migrate } from "./migrations";
@@ -224,6 +225,8 @@ function withDefaults(raw: unknown, fromVersion: number): unknown {
   out.craft = craftFromSave(raw.craft);
   // 工場都市（あとで足した欄・Ruling AW）：無ければまだ何も建てていない、壊れた値は直す
   out.city = cityFromSave(raw.city);
+  // 家の中（あとで足した欄）：無ければ家具なし・茶トラ、壊れた値は直す
+  out.house = houseFromSave(raw.house);
   // 機械のティア（あとで足した欄）：無ければふつうの機械、おかしい値はふつうの機械にする（捨てない）
   if (Array.isArray(raw.machines) && raw.machines.some(badTier)) {
     out.machines = raw.machines.map((m: unknown) => {
@@ -274,6 +277,7 @@ function isGameState(x: unknown): x is GameState {
   if (!isObj(x.seasons) || !strArr(x.seasons.found)) return false;
   if (!isObj(x.craft) || !isObj(x.craft.stock)) return false;
   if (!isObj(x.city) || !isNum(x.city.built) || !isNum(x.city.poured)) return false;
+  if (!isObj(x.house) || !strArr(x.house.owned) || !strArr(x.house.placed)) return false;
   return true;
 }
 

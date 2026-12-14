@@ -2,6 +2,7 @@ import { achievements } from "./achievements";
 import { blueprintUpgrades } from "./blueprintUpgrades";
 import { catUpgrades } from "./catUpgrades";
 import { city } from "./city";
+import { furniture } from "./house";
 import { layers } from "./layers";
 import { machines } from "./machines";
 import { partUpgrades, parts } from "./parts";
@@ -20,6 +21,7 @@ export const CONTENT: Content = {
   parts,
   partUpgrades,
   city,
+  furniture,
 };
 export { BALANCE } from "./balance";
 export { t, ja } from "./strings";

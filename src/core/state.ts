@@ -5,6 +5,7 @@ import {
   SAVE_VERSION,
   type CityState,
   type CraftState,
+  type HouseState,
   type GameState,
   type WormState,
 } from "./types";
@@ -53,6 +54,7 @@ export function newGame(now: number): GameState {
     seasons: { found: [], progress: 0 },
     craft: newCraft(),
     city: newCity(),
+    house: newHouse(),
   };
 }
 
@@ -77,4 +79,9 @@ export function newCraft(): CraftState {
 /** 工場都市の欄の既定値（まだ何も建てていない）。 */
 export function newCity(): CityState {
   return { built: 0, poured: 0, clearedAtPlayMs: null, bestClearMs: null };
+}
+
+/** 家の中の既定値（家具なし、茶トラで首輪なし）。 */
+export function newHouse(): HouseState {
+  return { owned: [], placed: [], coat: "tabby", collar: "none", seen: 0 };
 }
