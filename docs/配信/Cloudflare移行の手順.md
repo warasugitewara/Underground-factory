@@ -135,10 +135,10 @@ NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # �
 | 段階 | やり方 | ゲーム側の変更 |
 | --- | --- | --- |
 | A（移行の日から） | 引っ越しページでコピーかファイル保存 → 新しい場所で「セーブを読み込む」 | 不要 |
-| B（あとで） | 引っ越しページのボタン1つで `https://dig.warasugi.com/#ugf-import=<セーブ>` へ移る | 新しい場所が `#ugf-import=` を読めるようにする |
+| B（ゲーム側は対応済み） | 引っ越しページのボタン1つで `https://dig.warasugi.com/#ugf-import=<セーブ>` へ移る | 対応済み（`src/save/handoff.ts`、2026-12-15）。`HANDOFF=1` で出す |
 | C（API ができたら） | 旧サイトで遊んでいる人にも、ログインしてクラウドに上げてもらう | API とログイン |
 
-**段階 B の決めごと**（ゲーム側を直すときの仕様）:
+**段階 B の決めごと**（ゲーム側は 2026-12-15 にこのとおり実装済み。`src/save/handoff.ts`・`src/main.ts`・`src/ui/ResetDialogs.svelte`。旧サイトの `moved.js` と形式が合うことは `src/save/handoff.test.ts` で確かめている）:
 
 - 値はセーブの文字列（localStorage の `ugf.save.main` そのもの、封筒の JSON）を UTF-8 → base64url（`=` なし）にしたもの。終盤のセーブでも 50 KB ほどなので、URL の長さは問題にならない。
 - `#` の後ろはサーバーに送られない（アクセスの記録にも残らない）。
@@ -156,9 +156,11 @@ NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # �
 
 ---
 
-## 10. ゲーム側で直すところ（移行のあとに、ゲームのセッションで）
+## 10. ゲーム側で直すところ
 
-ここではゲームのコードに触れていません。移行したら直す場所:
+2026-12-15 に、下の 4 つ（about・privacy・README・`#ugf-import=`）はこのブランチ（`claude/project-thread-j6zqe0`）で直しました。あわせて、ルート向けのビルド（`BASE_PATH=/`）にだけ canonical・`og:url`・`robots.txt`・`sitemap.xml` を入れています。残りは最後の「任意」だけです。週末の流れは [週末の移行の順番.md](週末の移行の順番.md)。
+
+もとの一覧:
 
 - `src/site/about.ts` の「サイトは GitHub Pages で配信しています。」→ Cloudflare に。
 - プライバシーポリシー（`src/site/privacy.ts`）の配信元の説明。Cloudflare もアクセスの記録を扱う。クラウドセーブを入れるときはアカウントの情報の扱いも書き足す（[設計](クラウドセーブとログインの設計.md) の「プライバシー」）。

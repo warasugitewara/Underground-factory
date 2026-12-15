@@ -2,12 +2,14 @@
 
 地面を掘り進めながら地下に工場を広げていく、ブラウザで遊ぶクリッカー＆放置ゲームです。採掘・運搬・精錬・出荷の機械を並べてラインを組み、深い層を目指します。登録は要らず、閉じているあいだも工場は動きます。音は出ません。
 
-**遊ぶ**：https://warasugitewara.github.io/Underground-factory/
+**遊ぶ**：https://dig.warasugi.com/
 
-- [遊び方・攻略](https://warasugitewara.github.io/Underground-factory/guide/)
-- [更新履歴](https://warasugitewara.github.io/Underground-factory/changelog/)（日本語のざっくり版は [CHANGELOG.md](CHANGELOG.md)）
-- [プライバシーポリシー](https://warasugitewara.github.io/Underground-factory/privacy/)
-- [運営者情報](https://warasugitewara.github.io/Underground-factory/about/)
+- [遊び方・攻略](https://dig.warasugi.com/guide/)
+- [更新履歴](https://dig.warasugi.com/changelog/)（日本語のざっくり版は [CHANGELOG.md](CHANGELOG.md)）
+- [プライバシーポリシー](https://dig.warasugi.com/privacy/)
+- [運営者情報](https://dig.warasugi.com/about/)
+
+前の住所（https://warasugitewara.github.io/Underground-factory/ ）で遊んでいた人は、前の住所を開くとセーブを持って来られます。
 
 不具合の報告やご意見は [Issues](https://github.com/warasugitewara/Underground-factory/issues) へ。お問い合わせはメール（contact@warasugi.com）でも受け付けています。
 
@@ -73,11 +75,22 @@ bun install
 BASE_PATH=/sub/ bunx vp build
 ```
 
-## 公開（GitHub Pages）
+## 公開（Cloudflare Workers の静的アセット）
 
-https://warasugitewara.github.io/Underground-factory/ で公開しています。中身は `gh-pages` ブランチ（`dist/` の中身と `.nojekyll` だけ）です。
+https://dig.warasugi.com/ で公開します。設定は `wrangler.jsonc`（`dist/` をそのまま配信）と `deploy/cloudflare/_headers`（`/assets/*` を 1 年キャッシュ、セキュリティのヘッダー）。サイトのルートに置くので `BASE_PATH=/` でビルドします（このときだけ canonical・`og:url`・`robots.txt`・`sitemap.xml` が新しい住所で入ります）。初回は `bunx wrangler login` か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
 
-更新するときは、次のスクリプトを実行します。`BASE_PATH=/Underground-factory/` でビルドし、`dist/` だけを持つ親なしのコミットを作って `gh-pages` へ強制 push します（作業ツリーやいまのブランチには触れません）。
+```bash
+scripts/deploy-cloudflare.sh --dry-run   # ビルドと確認だけ
+scripts/deploy-cloudflare.sh             # 公開
+```
+
+移行の順番は [docs/配信/週末の移行の順番.md](docs/配信/週末の移行の順番.md)（1枚の流れ）と [docs/配信/Cloudflare移行の手順.md](docs/配信/Cloudflare移行の手順.md)（くわしい手順）にあります。
+
+## 前の住所（GitHub Pages）
+
+https://warasugitewara.github.io/Underground-factory/ は、移行のあとは「引っ越しました」のページにします（`scripts/deploy-pages-moved.sh`）。前の住所のセーブはこのページで読み、コピー・ファイル・ボタン1つ（`HANDOFF=1`、新しい住所の `#ugf-import=` で受け取る）のどれかで持って来られます。
+
+ゲームを GitHub Pages にもう一度出すとき（移行を戻すとき）は、次のスクリプトを実行します。`BASE_PATH=/Underground-factory/` でビルドし、`dist/` だけを持つ親なしのコミットを作って `gh-pages` へ強制 push します（作業ツリーやいまのブランチには触れません）。
 
 ```bash
 scripts/deploy-pages.sh
@@ -95,17 +108,6 @@ unset GIT_INDEX_FILE
 commit="$(git commit-tree "$tree" -m "deploy: $(git rev-parse --short HEAD)")"
 git push --force origin "$commit:refs/heads/gh-pages"
 ```
-
-## 公開（Cloudflare Workers の静的アセット・移行予定）
-
-GitHub Pages から Cloudflare Workers の静的アセット（`https://dig.warasugi.com/`）へ移す予定です。設定は `wrangler.jsonc`（`dist/` をそのまま配信）と `deploy/cloudflare/_headers`（`/assets/*` を 1 年キャッシュ、セキュリティのヘッダー）。サイトのルートに置くので `BASE_PATH=/` でビルドします。初回は `bunx wrangler login` か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
-
-```bash
-scripts/deploy-cloudflare.sh --dry-run   # ビルドと確認だけ
-scripts/deploy-cloudflare.sh             # 公開
-```
-
-移行の順番（ドメインの付け方、旧サイトを「引っ越しました」ページにしてセーブを持って行けるようにする `scripts/deploy-pages-moved.sh`、AdSense の注意）は [docs/配信/Cloudflare移行の手順.md](docs/配信/Cloudflare移行の手順.md) にあります。
 
 ## クラウドセーブとログイン（設計中）
 
