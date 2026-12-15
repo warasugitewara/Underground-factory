@@ -96,14 +96,22 @@ commit="$(git commit-tree "$tree" -m "deploy: $(git rev-parse --short HEAD)")"
 git push --force origin "$commit:refs/heads/gh-pages"
 ```
 
-## 公開（Cloudflare Workers の静的アセット）
+## 公開（Cloudflare Workers の静的アセット・移行予定）
 
-設定は `wrangler.jsonc`（`dist/` をそのまま配信）。サイトのルートに置くので `BASE_PATH` は付けずにビルドします。Cloudflare へのログイン（`bunx wrangler login`）か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
+GitHub Pages から Cloudflare Workers の静的アセット（`https://dig.warasugi.com/`）へ移す予定です。設定は `wrangler.jsonc`（`dist/` をそのまま配信）と `deploy/cloudflare/_headers`（`/assets/*` を 1 年キャッシュ、セキュリティのヘッダー）。サイトのルートに置くので `BASE_PATH=/` でビルドします。初回は `bunx wrangler login` か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
 
 ```bash
-bunx vp build
-bunx wrangler deploy
+scripts/deploy-cloudflare.sh --dry-run   # ビルドと確認だけ
+scripts/deploy-cloudflare.sh             # 公開
 ```
+
+移行の順番（ドメインの付け方、旧サイトを「引っ越しました」ページにしてセーブを持って行けるようにする `scripts/deploy-pages-moved.sh`、AdSense の注意）は [docs/配信/Cloudflare移行の手順.md](docs/配信/Cloudflare移行の手順.md) にあります。
+
+## クラウドセーブとログイン（設計中）
+
+自宅の Proxmox の CT に API だけを置き、Cloudflare Tunnel で `https://dig-api.warasugi.com/` として出す予定です（まだコードはありません）。ゲームはサーバーが無くても手元のセーブで遊べるままにします。設計は [docs/配信/クラウドセーブとログインの設計.md](docs/配信/クラウドセーブとログインの設計.md)。
+
+自宅からゲームそのものを配るための設定（nginx を 127.0.0.1:8080 で待たせ、版ごとのディレクトリに送って一度で切り替える `scripts/deploy-proxmox.sh`）は予備として残しています。使い方は [docs/配信/Proxmox配信の手順.md](docs/配信/Proxmox配信の手順.md)。
 
 ## ライセンス
 
