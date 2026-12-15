@@ -37,26 +37,77 @@ export interface RenderOptions {
 
 export function renderPage(o: RenderOptions): string {
   const page = pageOf(o.id);
+  return renderShell({
+    base: o.base,
+    current: o.id,
+    title: page.title,
+    description: page.description,
+    canonical: canonicalUrl(o.base, page.path),
+    noindex: false,
+    main: `<h1>${escapeHtml(page.title)}</h1>
+      ${o.lead ? `<p class="lead">${o.lead}</p>` : ""}
+      ${o.body}
+      ${o.updated ? `<p class="muted">${o.updated}</p>` : ""}`,
+  });
+}
+
+/**
+ * 知らないパスで出すページ（404.html）。Cloudflare では wrangler.jsonc の not_found_handling "404-page" で、
+ * GitHub Pages ではそのまま、404 の状態コードと一緒に返る。どの深さのパスでも出るので、リンクは base からの絶対パス。
+ * 検索結果には載せない（noindex、canonical なし）。
+ */
+export function renderNotFound(base: string): string {
+  const game = joinBase(base);
+  return renderShell({
+    base,
+    current: null,
+    title: NOT_FOUND_TITLE,
+    description: "お探しのページは見つかりませんでした。",
+    canonical: null,
+    noindex: true,
+    main: `<h1>${NOT_FOUND_TITLE}</h1>
+      <p class="lead">お探しのページは、このあたりの地層には埋まっていないようです。</p>
+      <p>住所が変わったか、打ち間違いかもしれません。<a href="${game}">ゲームのはじめのページ</a>から、遊ぶか案内のページを開いてください。</p>
+      <p>以前の住所（GitHub Pages）で遊んでいたセーブは、以前の住所を開くと持って来られます。</p>
+      <p><a class="play" href="${game}">ゲームを遊ぶ</a></p>`,
+  });
+}
+
+export const NOT_FOUND_TITLE = "ページが見つかりません";
+
+interface ShellOptions {
+  base: string;
+  /** ナビで「いまのページ」にする案内のページ（無ければ null）。 */
+  current: PageId | null;
+  title: string;
+  description: string;
+  canonical: string | null;
+  noindex: boolean;
+  /** <main> の中身。 */
+  main: string;
+}
+
+function renderShell(o: ShellOptions): string {
   const nav = PAGES.map(
     (p) =>
-      `<li><a href="${joinBase(o.base, p.path)}"${p.id === o.id ? ' aria-current="page"' : ""}>${escapeHtml(p.nav)}</a></li>`,
+      `<li><a href="${joinBase(o.base, p.path)}"${p.id === o.current ? ' aria-current="page"' : ""}>${escapeHtml(p.nav)}</a></li>`,
   ).join("");
   const footLinks = PAGES.map(
     (p) => `<li><a href="${joinBase(o.base, p.path)}">${escapeHtml(p.nav)}</a></li>`,
   ).join("");
   const game = joinBase(o.base);
-  const canonical = canonicalUrl(o.base, page.path);
+  const canonical = o.canonical;
   return `<!doctype html>
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>${escapeHtml(page.title)} | ${SITE_NAME}</title>
-    <meta name="description" content="${escapeHtml(page.description)}" />
-    ${canonical ? `<link rel="canonical" href="${canonical}" />\n    <meta property="og:url" content="${canonical}" />\n    ` : ""}<meta property="og:type" content="website" />
+    <title>${escapeHtml(o.title)} | ${SITE_NAME}</title>
+    <meta name="description" content="${escapeHtml(o.description)}" />
+    ${o.noindex ? `<meta name="robots" content="noindex" />\n    ` : ""}${canonical ? `<link rel="canonical" href="${canonical}" />\n    <meta property="og:url" content="${canonical}" />\n    ` : ""}<meta property="og:type" content="website" />
     <meta property="og:site_name" content="${SITE_NAME}" />
-    <meta property="og:title" content="${escapeHtml(page.title)} | ${SITE_NAME}" />
-    <meta property="og:description" content="${escapeHtml(page.description)}" />
+    <meta property="og:title" content="${escapeHtml(o.title)} | ${SITE_NAME}" />
+    <meta property="og:description" content="${escapeHtml(o.description)}" />
     <meta name="theme-color" content="#17140f" />
     <link rel="icon" href="data:," />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -77,10 +128,7 @@ export function renderPage(o: RenderOptions): string {
       <nav class="site-nav" aria-label="案内のページ"><ul>${nav}</ul></nav>
     </header>
     <main id="main">
-      <h1>${escapeHtml(page.title)}</h1>
-      ${o.lead ? `<p class="lead">${o.lead}</p>` : ""}
-      ${o.body}
-      ${o.updated ? `<p class="muted">${o.updated}</p>` : ""}
+      ${o.main}
     </main>
     <footer>
       <div class="inner">

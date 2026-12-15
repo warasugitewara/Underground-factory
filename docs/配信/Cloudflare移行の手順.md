@@ -158,7 +158,7 @@ NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # �
 
 ## 10. ゲーム側で直すところ
 
-2026-12-15 に、下の 4 つ（about・privacy・README・`#ugf-import=`）はこのブランチ（`claude/project-thread-j6zqe0`）で直しました。あわせて、ルート向けのビルド（`BASE_PATH=/`）にだけ canonical・`og:url`・`robots.txt`・`sitemap.xml` を入れています。残りは最後の「任意」だけです。週末の流れは [週末の移行の順番.md](週末の移行の順番.md)。
+2026-12-15 に、下の 5 つ（about・privacy・README・`#ugf-import=`・404）はすべてこのブランチ（`claude/project-thread-j6zqe0`）で直しました。あわせて、ルート向けのビルド（`BASE_PATH=/`）にだけ canonical・`og:url`・`robots.txt`・`sitemap.xml` を入れています。週末の流れは [週末の移行の順番.md](週末の移行の順番.md)。
 
 もとの一覧:
 
@@ -166,7 +166,7 @@ NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # �
 - プライバシーポリシー（`src/site/privacy.ts`）の配信元の説明。Cloudflare もアクセスの記録を扱う。クラウドセーブを入れるときはアカウントの情報の扱いも書き足す（[設計](クラウドセーブとログインの設計.md) の「プライバシー」）。
 - README の公開のしかた（このブランチで Cloudflare の手順に書き換え済み）。
 - 段階 B の `#ugf-import=`。
-- 任意: 知らないパスにも 200 でゲームを返す設定（`wrangler.jsonc` の `not_found_handling: "single-page-application"`）を、404 を返す形に変えるか。ゲームは 1 ページで中にルーティングが無いので、変えても困らない。検索エンジンには 404 の方が素直。
+- ~~任意: 知らないパスにも 200 でゲームを返す設定を、404 を返す形に変えるか。~~ → 2026-12-15 本人が「404にする」と決定。`wrangler.jsonc` を `not_found_handling: "404-page"` にし、ルートに `404.html`（ゲームと案内のページへのリンク、noindex）を置いた。`wrangler dev` で、知らないパスが 404 とこのページ、`/` と `/guide/` が 200 になることを確かめた。
 
 ---
 

@@ -3,6 +3,8 @@
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application",
+    // 知らないパスはいちばん近い 404.html を 404 で返す（2026-12-15 本人が決定「404にする」）。
+    // ゲームは1ページで中にルーティングが無いので、ゲームのページを返す必要は無い
+    "not_found_handling": "404-page",
   },
 }

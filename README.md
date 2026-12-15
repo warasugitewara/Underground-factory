@@ -77,7 +77,7 @@ BASE_PATH=/sub/ bunx vp build
 
 ## 公開（Cloudflare Workers の静的アセット）
 
-https://dig.warasugi.com/ で公開します。設定は `wrangler.jsonc`（`dist/` をそのまま配信）と `deploy/cloudflare/_headers`（`/assets/*` を 1 年キャッシュ、セキュリティのヘッダー）。サイトのルートに置くので `BASE_PATH=/` でビルドします（このときだけ canonical・`og:url`・`robots.txt`・`sitemap.xml` が新しい住所で入ります）。初回は `bunx wrangler login` か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
+https://dig.warasugi.com/ で公開します。設定は `wrangler.jsonc`（`dist/` をそのまま配信）と `deploy/cloudflare/_headers`（`/assets/*` を 1 年キャッシュ、セキュリティのヘッダー）。サイトのルートに置くので `BASE_PATH=/` でビルドします（このときだけ canonical・`og:url`・`robots.txt`・`sitemap.xml` が新しい住所で入ります）。知らないパスには `404.html` を 404 で返します（`not_found_handling: "404-page"`）。初回は `bunx wrangler login` か、環境変数 `CLOUDFLARE_API_TOKEN` が必要です。
 
 ```bash
 scripts/deploy-cloudflare.sh --dry-run   # ビルドと確認だけ

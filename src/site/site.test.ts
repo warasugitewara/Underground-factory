@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIND_LABEL, inline, parseGitLog, parseSummary } from "./changelog";
 import { machinesUnlockedAt } from "./guide";
+import { NOT_FOUND_TITLE } from "./layout";
 import { buildAll, buildCrawlFiles, buildPage, type SiteSources } from "./pages";
 import { LOCAL_KEYS, SNAPSHOT_DB } from "./privacy";
 import { OLD_SITE_URL, PAGES, REPO_URL, SITE_URL, canonicalUrl, joinBase, matchPage } from "./site";
@@ -120,10 +121,23 @@ describe("git log", () => {
 
 describe("pages", () => {
   const base = "/Underground-factory/";
-  it("builds one file per page under its path", () => {
-    expect(buildAll(base, SRCS).map((p) => p.fileName)).toEqual(
-      PAGES.map((p) => `${p.path}index.html`),
-    );
+  it("builds one file per page under its path, and the 404 page at the root", () => {
+    expect(buildAll(base, SRCS).map((p) => p.fileName)).toEqual([
+      ...PAGES.map((p) => `${p.path}index.html`),
+      "404.html",
+    ]);
+  });
+  it("the 404 page links the game and every page by absolute path, and asks not to be indexed", () => {
+    for (const b of ["/", "/Underground-factory/"]) {
+      const html = buildAll(b, SRCS).find((p) => p.fileName === "404.html")!.html;
+      expect(html).toContain(`<h1>${NOT_FOUND_TITLE}</h1>`);
+      expect(html).toContain(`href="${b}"`);
+      for (const q of PAGES) expect(html).toContain(`href="${b}${q.path}"`);
+      expect(html).toContain('<meta name="robots" content="noindex" />');
+      expect(html).not.toContain("canonical");
+      expect(html.slice(html.indexOf("<body>"))).not.toContain("aria-current");
+      expect(html).not.toContain("undefined");
+    }
   });
   it("every page links the game, every other page and marks itself current", () => {
     for (const p of PAGES) {
@@ -191,6 +205,10 @@ describe("the new address (dig.warasugi.com)", () => {
       expect(old).not.toContain("canonical");
       expect(old).not.toContain("og:url");
     }
+  });
+  it("Cloudflare answers unknown paths with the 404 page, not the game", () => {
+    const wrangler = readFileSync(join(ROOT, "wrangler.jsonc"), "utf8");
+    expect(wrangler).toMatch(/"not_found_handling":\s*"404-page"/);
   });
   it("robots.txt and sitemap.xml list the game and every page, only in the root build", () => {
     expect(buildCrawlFiles("/Underground-factory/")).toEqual([]);

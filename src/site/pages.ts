@@ -2,7 +2,7 @@
 import { aboutBody } from "./about";
 import { parseSummary, renderChangelogBody, type Commit } from "./changelog";
 import { guideBody } from "./guide";
-import { renderPage } from "./layout";
+import { renderNotFound, renderPage } from "./layout";
 import { PRIVACY_ESTABLISHED, PRIVACY_REVISED, privacyBody } from "./privacy";
 import { PAGES, SITE_URL, canonicalUrl, type PageId } from "./site";
 
@@ -54,7 +54,11 @@ export function buildPage(id: PageId, base: string, src: SiteSources): string {
 }
 
 export function buildAll(base: string, src: SiteSources): { fileName: string; html: string }[] {
-  return PAGES.map((p) => ({ fileName: `${p.path}index.html`, html: buildPage(p.id, base, src) }));
+  return [
+    ...PAGES.map((p) => ({ fileName: `${p.path}index.html`, html: buildPage(p.id, base, src) })),
+    // 知らないパスのページ（Cloudflare は not_found_handling "404-page"、GitHub Pages はそのまま使う）
+    { fileName: "404.html", html: renderNotFound(base) },
+  ];
 }
 
 /**
