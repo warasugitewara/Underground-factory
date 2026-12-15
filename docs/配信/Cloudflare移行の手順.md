@@ -87,11 +87,47 @@ scripts/deploy-cloudflare.sh             # 公開
 
 ## 5. 独自ドメイン（`dig.warasugi.com`）を付ける
 
+### 5-1. 先に転送ルール「Fallback to Github」の一覧に `dig.warasugi.com` を足す（必ず Custom Domain より前）
+
+2026-12-16（日本時間）に Cloudflare を**読み取りだけ**で確かめたこと:
+
+- `warasugi.com` は Cloudflare で **Active**（Free）。MX の記録は 3 つある。
+- ゾーンの **Rules → Redirect Rules** に有効なルール「**Fallback to Github**」がある。中身は「ホスト名が一覧に**無ければ**、`https://github.com/warasugitewara` へ **301**（クエリは捨てる）」。
+- その一覧に `dig.warasugi.com` も `dig-api.warasugi.com` も**無い**。
+- `dig` / `dig-api` の DNS の記録、Worker、Custom Domain はまだ無い。
+
+このままだと、Custom Domain を付けた瞬間から `dig.warasugi.com` を開くとゲームではなく GitHub のプロフィールに飛ばされる見込みです。
+
+効くかどうかの根拠（公式資料）: Single Redirects が Workers の Custom Domain より先に動く、と直接書いた一文は見つかりませんでした。ただ次の 2 つから、Worker より先に動くと見て準備します。
+
+- Workers の静的アセットの資料に「Bulk Redirects は Worker の手前で動く」とある（[Redirects · Workers](https://developers.cloudflare.com/workers/static-assets/redirects/)）。
+- ルールのフェーズ一覧で、Single Redirects（`http_request_dynamic_redirect`、ダッシュボードの Redirect Rules）は表の**先頭**、Bulk Redirects（`http_request_redirect`）より前で、「表の順に実行する」とある（[Phases list](https://developers.cloudflare.com/ruleset-engine/reference/phases-list/)）。
+
+手順:
+
+1. ダッシュボード → `warasugi.com` → **Rules** → **Redirect Rules** → 「Fallback to Github」→ **Edit**。
+2. 条件（Hostname が一覧に含まれない）の値に `dig.warasugi.com` を足して **Save**。式の編集画面で開いたときは、`{ … }` の中に `"dig.warasugi.com"` を空白で区切って足す。ほかの名前は消さない。
+3. **足し終えるまで `dig.warasugi.com` をブラウザで開かない**。301 はブラウザが覚えることがあり、あとで一覧に足しても GitHub に飛び続けることがある。
+
+API（`dig-api.warasugi.com`）を Tunnel で出すときも、公開ホスト名を足す**前に**同じ一覧へ `dig-api.warasugi.com` を足す（[設計](クラウドセーブとログインの設計.md)「作る順番」の 5.）。
+
+### 5-2. Custom Domain を付ける
+
 1. ダッシュボード → **Workers & Pages** → `underground-factory` → **Settings** → **Domains & Routes** → **Add** → **Custom Domain**。
 2. `dig.warasugi.com` を入れて確定。DNS の記録と証明書は Cloudflare が作ります。
-3. 同じ名前の CNAME が既にあると付けられません。あれば先に消す。
+3. 同じ名前の CNAME が既にあると付けられません。あれば先に消す（12-16 の時点では無い）。
 
-出典: [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+### 5-3. 転送されていないか確かめる
+
+```bash
+curl -sI https://dig.warasugi.com/     | grep -iE '^(HTTP|location)'   # HTTP/2 200 だけ。location は出ない
+curl -sI https://dig.warasugi.com/nope | grep -iE '^(HTTP|location)'   # HTTP/2 404 だけ
+```
+
+- `HTTP/2 301` と `location: https://github.com/warasugitewara` が出たら、一覧に入っていない（綴り、`Save` し忘れ）。直してからもう一度。
+- `curl` では 200 なのにブラウザだけ GitHub に飛ぶときは、ブラウザが 301 を覚えている。シークレットウィンドウで開くか、そのサイトのデータを消す。
+
+出典: [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)、[Phases list](https://developers.cloudflare.com/ruleset-engine/reference/phases-list/)、[Redirects · Workers](https://developers.cloudflare.com/workers/static-assets/redirects/)
 
 ---
 
@@ -177,6 +213,7 @@ NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # �
 | メールが届かなくなった | Cloudflare の DNS に MX と TXT（SPF など）があるか、MX がプロキシ（オレンジの雲）になっていないか |
 | ドメインにつながらない | レジストラの DNSSEC が切れているか、ネームサーバー名が合っているか、Active になっているか |
 | Custom Domain が付けられない | 同じ名前の CNAME が残っていないか |
+| `dig.warasugi.com` を開くと GitHub のプロフィールに飛ぶ | Redirect Rules の「Fallback to Github」の一覧に `dig.warasugi.com` があるか（5-1）。足したのにブラウザだけ飛ぶなら、ブラウザが 301 を覚えている（5-3） |
 | ページは出るが絵や JS が出ない | GitHub Pages 用のビルド（`/Underground-factory/`）を送っていないか。スクリプトが止めるはずなので `SKIP_BUILD` を外してやり直す |
 | ゲームを前に戻したい | `git checkout <前の版>` して `scripts/deploy-cloudflare.sh`。`bunx wrangler rollback` で一つ前の版に戻すこともできる |
 
@@ -202,5 +239,7 @@ NEW_URL=https://dig.warasugi.com/ scripts/deploy-pages-moved.sh             # �
 - Pages から Workers への移行: https://developers.cloudflare.com/workers/static-assets/migrate-from-pages/
 - `_headers`: https://developers.cloudflare.com/workers/static-assets/headers/
 - Custom Domains: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/
+- ルールのフェーズ一覧（2026-12-16 に読んだ）: https://developers.cloudflare.com/ruleset-engine/reference/phases-list/
+- Workers 静的アセットのリダイレクト（Bulk Redirects は Worker の手前、2026-12-16 に読んだ）: https://developers.cloudflare.com/workers/static-assets/redirects/
 - 開発者プラットフォームの規約: https://www.cloudflare.com/service-specific-terms-developer-platform/
 - ネームサーバーの変更: https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/
