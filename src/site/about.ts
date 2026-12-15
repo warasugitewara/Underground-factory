@@ -1,5 +1,14 @@
 // 運営者情報。名前・連絡先は本人が決めたもの（2026-12-13）。屋号は無し（個人）。
-import { CONTACT_EMAIL, OWNER_GITHUB, OWNER_NAME, REPO_URL, SITE_NAME, joinBase } from "./site";
+import {
+  CONTACT_EMAIL,
+  OLD_SITE_URL,
+  OWNER_GITHUB,
+  OWNER_NAME,
+  REPO_URL,
+  SITE_NAME,
+  SITE_URL,
+  joinBase,
+} from "./site";
 
 export function aboutBody(base: string): string {
   return `
@@ -8,6 +17,7 @@ export function aboutBody(base: string): string {
 <h2 id="operator">運営者</h2>
 <dl class="facts">
   <dt>サイト名</dt><dd>${SITE_NAME}</dd>
+  <dt>URL</dt><dd><a href="${SITE_URL}">${SITE_URL.replace("https://", "")}</a></dd>
   <dt>運営者</dt><dd>${OWNER_NAME}（個人）</dd>
   <dt>GitHub</dt><dd><a href="${OWNER_GITHUB}">${OWNER_GITHUB.replace("https://", "")}</a></dd>
   <dt>ソースコード</dt><dd><a href="${REPO_URL}">${REPO_URL.replace("https://", "")}</a></dd>
@@ -36,7 +46,8 @@ export function aboutBody(base: string): string {
 <ul>
   <li>TypeScript、Svelte（画面の表示）、PixiJS（マップの描画）、Vite+（ビルド）</li>
   <li>ドット絵はすべてコードの中に点のデータとして描いたものです。</li>
-  <li>サイトは GitHub Pages で配信しています。</li>
+  <li>サイトは Cloudflare（Cloudflare Workers）で配信しています。</li>
 </ul>
+<p>以前は <code>${OLD_SITE_URL.replace("https://", "")}</code>（GitHub Pages）で公開していました。前の住所を開くと、このサイトへの案内と、前の住所で遊んだセーブを持って来るためのページが出ます。</p>
 `;
 }

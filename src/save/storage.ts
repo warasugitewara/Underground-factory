@@ -239,7 +239,7 @@ export async function loadBest(
   local: LocalSaveStore,
   snaps: SnapshotStore,
   now: number,
-): Promise<{ state: GameState; source: SaveSource } | null> {
+): Promise<{ state: GameState; source: SaveSource; savedAt: number } | null> {
   const found: Array<{ state: GameState; savedAt: number; source: SaveSource }> =
     local.candidates();
   try {
@@ -258,5 +258,5 @@ export async function loadBest(
       if (future(best)) best = f;
     } else if (f.savedAt > best.savedAt) best = f;
   }
-  return best ? { state: best.state, source: best.source } : null;
+  return best ? { state: best.state, source: best.source, savedAt: best.savedAt } : null;
 }

@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { parseGitLog } from "./changelog";
-import { buildAll, buildPage, type SiteSources } from "./pages";
-import { matchPage } from "./site";
+import { buildAll, buildCrawlFiles, buildPage, type SiteSources } from "./pages";
+import { canonicalUrl, matchPage } from "./site";
 
 function git(root: string, args: string[]): string | null {
   try {
@@ -60,9 +60,21 @@ export function sitePages(): Plugin {
         res.end(buildPage(page.id, base, readSources(root)));
       });
     },
+    // ゲームのページ（index.html）にも正しい住所を書く（新しい住所に出すビルドのときだけ）
+    transformIndexHtml() {
+      const href = canonicalUrl(base);
+      if (!href) return [];
+      return [
+        { tag: "link", attrs: { rel: "canonical", href }, injectTo: "head" },
+        { tag: "meta", attrs: { property: "og:url", content: href }, injectTo: "head" },
+      ];
+    },
     generateBundle() {
       for (const p of buildAll(base, readSources(root))) {
         this.emitFile({ type: "asset", fileName: p.fileName, source: p.html });
+      }
+      for (const f of buildCrawlFiles(base)) {
+        this.emitFile({ type: "asset", fileName: f.fileName, source: f.text });
       }
     },
   };

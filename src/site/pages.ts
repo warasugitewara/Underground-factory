@@ -3,8 +3,8 @@ import { aboutBody } from "./about";
 import { parseSummary, renderChangelogBody, type Commit } from "./changelog";
 import { guideBody } from "./guide";
 import { renderPage } from "./layout";
-import { PRIVACY_ESTABLISHED, privacyBody } from "./privacy";
-import { PAGES, type PageId } from "./site";
+import { PRIVACY_ESTABLISHED, PRIVACY_REVISED, privacyBody } from "./privacy";
+import { PAGES, SITE_URL, canonicalUrl, type PageId } from "./site";
 
 export interface SiteSources {
   /** CHANGELOG.md の中身（無ければ空）。 */
@@ -46,7 +46,7 @@ export function buildPage(id: PageId, base: string, src: SiteSources): string {
         base,
         lead: "当サイトが扱う情報と、広告・Cookie についての説明です。",
         body: privacyBody(base),
-        updated: `制定日：${jaDate(PRIVACY_ESTABLISHED)}`,
+        updated: `制定日：${jaDate(PRIVACY_ESTABLISHED)}　改定日：${jaDate(PRIVACY_REVISED)}`,
       });
     case "about":
       return renderPage({ id, base, body: aboutBody(base) });
@@ -55,4 +55,28 @@ export function buildPage(id: PageId, base: string, src: SiteSources): string {
 
 export function buildAll(base: string, src: SiteSources): { fileName: string; html: string }[] {
   return PAGES.map((p) => ({ fileName: `${p.path}index.html`, html: buildPage(p.id, base, src) }));
+}
+
+/**
+ * 検索エンジン向けのファイル（robots.txt と sitemap.xml）。新しい住所に出すビルド（base "/"）のときだけ作る。
+ * サイトは知らないパスにもゲームのページを返す（wrangler.jsonc の single-page-application）ので、
+ * 置かないと /robots.txt にも HTML が返ってしまう。
+ */
+export function buildCrawlFiles(base: string): { fileName: string; text: string }[] {
+  if (canonicalUrl(base) === null) return [];
+  const urls = [canonicalUrl(base)!, ...PAGES.map((p) => canonicalUrl(base, p.path)!)];
+  const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
+</urlset>
+`;
+  const robots = `User-agent: *
+Allow: /
+
+Sitemap: ${SITE_URL}sitemap.xml
+`;
+  return [
+    { fileName: "robots.txt", text: robots },
+    { fileName: "sitemap.xml", text: sitemap },
+  ];
 }

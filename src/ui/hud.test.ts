@@ -1039,6 +1039,100 @@ describe("createHud import", () => {
   });
 });
 
+describe("createHud handoff from the old site", () => {
+  const earned = (n: number) => {
+    const s = newGame(T0);
+    s.earnedAllTime = n;
+    s.money = n;
+    return s;
+  };
+
+  it("loads straight away when this browser had no save", () => {
+    const g = game();
+    const saver = stubSaver();
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      hud.offerHandoff(toShareText(earned(500), T0), null);
+      expect(hud.incomingSave).toBeNull();
+      expect(g.state.earnedAllTime).toBe(500);
+      expect(saver.saveNow).toHaveBeenCalledOnce();
+      expect(hud.toasts.at(-1)?.text).toBe(t("ui.handoff.done"));
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("never overwrites an existing save without asking, and keeps it on decline", () => {
+    const g = game((s) => (s.earnedAllTime = 900));
+    const saver = stubSaver();
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      hud.offerHandoff(toShareText(earned(500), T0 + 5), T0 + 9);
+      expect(hud.incomingSave).toMatchObject({
+        incoming: { earned: 500, savedAt: T0 + 5 },
+        local: { earned: 900, savedAt: T0 + 9 },
+      });
+      expect(g.state.earnedAllTime).toBe(900);
+      expect(saver.saveNow).not.toHaveBeenCalled();
+      expect(saver.snapshotNow).not.toHaveBeenCalled();
+
+      hud.declineHandoff();
+      expect(hud.incomingSave).toBeNull();
+      expect(g.state.earnedAllTime).toBe(900);
+      expect(saver.saveNow).not.toHaveBeenCalled();
+      expect(hud.toasts.at(-1)?.text).toBe(t("ui.handoff.kept"));
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("loads the incoming save on accept, keeping the current one in a snapshot first", () => {
+    const g = game((s) => (s.earnedAllTime = 100));
+    const snapshotNow = vi.fn(() => (expect(g.state.earnedAllTime).toBe(100), true));
+    const saver = stubSaver({ snapshotNow });
+    const hud = createHud(g, stubMap(), saver, () => ({ kind: "ok", at: T0 }));
+    try {
+      hud.offerHandoff(toShareText(earned(5_000), T0), T0);
+      expect(hud.acceptHandoff()).toBe(true);
+      expect(hud.incomingSave).toBeNull();
+      expect(g.state.earnedAllTime).toBe(5_000);
+      expect(snapshotNow).toHaveBeenCalledOnce();
+      expect(saver.saveNow).toHaveBeenCalledOnce();
+      expect(hud.welcome).toBeNull();
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("checks the incoming save like any import and shows no dialog when it fails", () => {
+    const g = game((s) => (s.earnedAllTime = 100));
+    const hud = createHud(g, stubMap(), stubSaver(), () => ({ kind: "ok", at: T0 }));
+    try {
+      hud.offerHandoff('{"app":"something-else"}', T0);
+      expect(hud.incomingSave).toBeNull();
+      expect(g.state.earnedAllTime).toBe(100);
+      expect(hud.toasts.at(-1)?.text).toBe(
+        t("ui.handoff.error", { reason: t("ui.import.reason.app") }),
+      );
+    } finally {
+      hud.destroy();
+    }
+  });
+
+  it("does not load while another tab owns the save", () => {
+    const g = game((s) => (s.earnedAllTime = 100));
+    const hud = createHud(g, stubMap(), stubSaver(), () => ({ kind: "otherTab" }));
+    try {
+      hud.offerHandoff(toShareText(earned(5_000), T0), T0);
+      expect(hud.acceptHandoff()).toBe(false);
+      expect(g.state.earnedAllTime).toBe(100);
+      expect(hud.toasts.at(-1)?.text).toBe(t("ui.otherTab"));
+    } finally {
+      hud.destroy();
+    }
+  });
+});
+
 describe("first-play guide in the HUD", () => {
   it("shows the current step with its target, and nothing once hidden or finished", () => {
     const v = buildView(game());

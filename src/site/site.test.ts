@@ -4,9 +4,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { KIND_LABEL, inline, parseGitLog, parseSummary } from "./changelog";
 import { machinesUnlockedAt } from "./guide";
-import { buildAll, buildPage, type SiteSources } from "./pages";
+import { buildAll, buildCrawlFiles, buildPage, type SiteSources } from "./pages";
 import { LOCAL_KEYS, SNAPSHOT_DB } from "./privacy";
-import { PAGES, REPO_URL, joinBase, matchPage } from "./site";
+import { OLD_SITE_URL, PAGES, REPO_URL, SITE_URL, canonicalUrl, joinBase, matchPage } from "./site";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "..");
@@ -172,6 +172,54 @@ describe("pages", () => {
     expect(html).toContain("warasugi（個人）");
     expect(html).toContain('href="mailto:contact@warasugi.com"');
     expect(html).toContain("建築コミュニティ「IRAQ」");
+  });
+});
+
+describe("the new address (dig.warasugi.com)", () => {
+  it("is https at the root with a trailing slash", () => {
+    expect(SITE_URL).toBe("https://dig.warasugi.com/");
+    expect(canonicalUrl("/")).toBe(SITE_URL);
+    expect(canonicalUrl("/", "guide/")).toBe(`${SITE_URL}guide/`);
+  });
+  it("only the root build names a canonical address, so the GitHub Pages build never points at it", () => {
+    expect(canonicalUrl("/Underground-factory/", "guide/")).toBeNull();
+    for (const p of PAGES) {
+      const root = buildPage(p.id, "/", SRCS);
+      expect(root).toContain(`<link rel="canonical" href="${SITE_URL}${p.path}" />`);
+      expect(root).toContain(`<meta property="og:url" content="${SITE_URL}${p.path}" />`);
+      const old = buildPage(p.id, "/Underground-factory/", SRCS);
+      expect(old).not.toContain("canonical");
+      expect(old).not.toContain("og:url");
+    }
+  });
+  it("robots.txt and sitemap.xml list the game and every page, only in the root build", () => {
+    expect(buildCrawlFiles("/Underground-factory/")).toEqual([]);
+    const files = Object.fromEntries(buildCrawlFiles("/").map((f) => [f.fileName, f.text]));
+    expect(files["robots.txt"]).toContain(`Sitemap: ${SITE_URL}sitemap.xml`);
+    const locs = [...files["sitemap.xml"]!.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(locs).toEqual([SITE_URL, ...PAGES.map((p) => `${SITE_URL}${p.path}`)]);
+  });
+  it("the operator page and the privacy policy name Cloudflare as the host, and GitHub Pages only for the old address", () => {
+    for (const id of ["about", "privacy"] as const) {
+      const html = buildPage(id, "/", SRCS);
+      expect(html).toContain("Cloudflare");
+      expect(html).not.toContain("GitHub Pages で配信");
+      expect(html).toContain(OLD_SITE_URL.replace("https://", ""));
+    }
+    const privacy = buildPage("privacy", "/", SRCS);
+    expect(privacy).toContain("https://www.cloudflare.com/ja-jp/privacypolicy/");
+    expect(privacy).toContain("改定日");
+    expect(buildPage("about", "/", SRCS)).toContain(`href="${SITE_URL}"`);
+  });
+  it("no game or site source still says the site is served from github.io, except the old-address constant", () => {
+    const hits = files(SRC)
+      .concat(
+        readdirSync(join(SRC, "site"))
+          .filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"))
+          .map((f) => join(SRC, "site", f)),
+      )
+      .filter((f) => readFileSync(f, "utf8").includes("github.io"));
+    expect(hits.map((f) => f.slice(SRC.length + 1))).toEqual(["site/site.ts"]);
   });
 });
 

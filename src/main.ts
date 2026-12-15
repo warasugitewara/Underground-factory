@@ -8,6 +8,7 @@ import { createScene } from "./render/scene";
 import { logFirstErrorPerStage, startLoop } from "./loop";
 import { layoutWorld, type WorldLayout } from "./render/world";
 import { createAutosaver, type SaveStatus } from "./save/autosave";
+import { takeHandoff } from "./save/handoff";
 import {
   createIndexedDbSnapshots,
   loadBest,
@@ -49,6 +50,8 @@ const storage: KeyValue = {
 const realNow = () => Date.now();
 
 async function start(): Promise<void> {
+  // 前の住所から #ugf-import= でセーブが届いていれば、取り出してすぐ URL から消す（読み込むのは HUD ができてから）
+  const handoff = takeHandoff(window);
   // 消されにくい保存領域を頼む（断られても続ける）
   void navigator.storage?.persist?.().catch(() => false);
 
@@ -126,6 +129,9 @@ async function start(): Promise<void> {
   addEventListener("resize", syncInsetTop);
   if (keptBroken) hud.toast(t("ui.brokenSaveKept"));
   if (loaded && loaded.source !== "main") hud.toast(t("ui.loadedFromBackup"));
+  // 届いたセーブ：ふだんの読み込みと同じ検証を通す。このブラウザにセーブがあれば、どちらで遊ぶかを聞く
+  if (handoff.kind === "broken") hud.toast(t("ui.handoff.broken"));
+  else if (handoff.kind === "text") hud.offerHandoff(handoff.text, loaded?.savedAt ?? null);
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saver.saveNow();

@@ -966,6 +966,41 @@
 .hud-dialog .error {
   color: #ffb39c;
 }
+/* 前の住所から届いたセーブと、このブラウザのセーブを並べる */
+.hud-dialog .handoff-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.hud-dialog .handoff-save {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row);
+}
+.hud-dialog .handoff-save.ahead {
+  border-color: var(--teal);
+}
+.hud-dialog .handoff-save h3 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.hud-dialog .handoff-save dl {
+  margin: 0;
+  font-size: 12px;
+}
+.hud-dialog .handoff-save dt {
+  color: var(--sub);
+}
+.hud-dialog .handoff-save dd {
+  margin: 0 0 4px;
+  font-family: var(--num);
+}
+.hud-dialog .handoff-save .note {
+  font-size: 12px;
+  color: var(--teal-soft);
+}
 
 /* ショップ左隣：マップ操作 */
 .hud-mapctl {

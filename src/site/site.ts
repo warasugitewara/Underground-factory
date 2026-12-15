@@ -7,6 +7,13 @@ export const OWNER_NAME = "warasugi";
 export const OWNER_GITHUB = "https://github.com/warasugitewara";
 /** お問い合わせ先（本人が決めたもの、2026-12-13）。 */
 export const CONTACT_EMAIL = "contact@warasugi.com";
+/**
+ * サイトの住所（本人が決めたもの、2026-12-14）。Cloudflare Workers の静的アセットで、ルート（base "/"）に置く。
+ * canonical・og:url・sitemap.xml はこの住所で書く。
+ */
+export const SITE_URL = "https://dig.warasugi.com/";
+/** 前の住所（GitHub Pages）。移行のあとは「引っ越しました」のページになる（deploy/github-pages-moved）。 */
+export const OLD_SITE_URL = "https://warasugitewara.github.io/Underground-factory/";
 
 export type PageId = "guide" | "changelog" | "privacy" | "about";
 
@@ -77,6 +84,16 @@ export function matchPage(url: string | undefined, base: string): PageDef | null
     if (path === dir || path === dir.slice(0, -1) || path === `${dir}index.html`) return p;
   }
   return null;
+}
+
+/**
+ * そのページの正しい住所（canonical）。新しい住所に出すビルド（base が "/"）のときだけ返す。
+ * GitHub Pages 向けのビルド（base "/Underground-factory/"）では null：まだ移っていない間に、
+ * 開けない住所を正しい住所として検索エンジンに伝えないように。
+ */
+export function canonicalUrl(base: string, path = ""): string | null {
+  if (base !== "/") return null;
+  return SITE_URL + path.replace(/^\/+/, "");
 }
 
 const ESC: Record<string, string> = {

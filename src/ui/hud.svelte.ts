@@ -54,6 +54,19 @@ export interface Toast {
   names?: string[];
 }
 export type ImportOutcome = { ok: true } | { ok: false; message: string };
+/** 前の住所から持って来たセーブと、このブラウザのセーブを並べるときの一方。 */
+export interface SaveSummary {
+  /** これまでに稼いだお金（earnedAllTime。移転しても減らない）。 */
+  earned: number;
+  /** 保存した時刻。 */
+  savedAt: number;
+}
+/** 前の住所から届いたセーブ（どちらで遊ぶかの確認を出しているあいだだけ）。 */
+export interface IncomingSave {
+  text: string;
+  incoming: SaveSummary;
+  local: SaveSummary;
+}
 /** HUD が使う保存の操作。 */
 export interface HudSaver {
   saveNow(): void;
@@ -118,6 +131,17 @@ export interface HudModel {
   exportText(): string;
   downloadSave(): void;
   importSave(text: string): ImportOutcome;
+  /** 前の住所から届いたセーブで、どちらで遊ぶかの確認を出しているとき（それ以外は null）。 */
+  readonly incomingSave: IncomingSave | null;
+  /**
+   * 前の住所から #ugf-import= で届いたセーブを受け取る（起動のときに一度）。ふだんの読み込みと同じ検証を通す。
+   * このブラウザにセーブが無ければ（localSavedAt が null）そのまま読む。あれば黙って上書きせず、確認を出す。
+   */
+  offerHandoff(text: string, localSavedAt: number | null): void;
+  /** 届いたセーブで遊ぶ（いまの工場はスナップショットへ）。読み込めたら true。 */
+  acceptHandoff(): boolean;
+  /** いまのセーブのまま続ける（届いたセーブは捨てる。前の住所のページからまた持って来られる）。 */
+  declineHandoff(): void;
   /** 大きなバランス調整より前のセーブを読んだとき、一度だけ出すお知らせ。 */
   readonly balanceNotice: boolean;
   /** お知らせを閉じる（印をつけて保存する。もう出さない）。 */
@@ -171,6 +195,7 @@ class Hud implements HudModel {
   resetKeepsEarlier: boolean = $state(false);
   hasBeforeReset: boolean = $state(false);
   restoreConfirm: boolean = $state(false);
+  incomingSave: IncomingSave | null = $state.raw(null);
 
   private readonly offs: (() => void)[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
@@ -398,6 +423,48 @@ class Hud implements HudModel {
   }
 
   importSave(text: string): ImportOutcome {
+    return this.loadSave(text, t("ui.import.done"));
+  }
+
+  offerHandoff(text: string, localSavedAt: number | null): void {
+    const r = importText(text);
+    if (!r.ok) {
+      this.toast(t("ui.handoff.error", { reason: t(`ui.import.reason.${r.reason}`) }));
+      return;
+    }
+    if (localSavedAt === null) {
+      const out = this.loadSave(text, t("ui.handoff.done"));
+      if (!out.ok) this.toast(out.message);
+      return;
+    }
+    this.incomingSave = {
+      text,
+      incoming: { earned: r.state.earnedAllTime, savedAt: r.savedAt },
+      local: { earned: this.game.state.earnedAllTime, savedAt: localSavedAt },
+    };
+  }
+
+  acceptHandoff(): boolean {
+    const inc = this.incomingSave;
+    if (!inc) return false;
+    this.incomingSave = null;
+    const out = this.loadSave(inc.text, t("ui.handoff.done"));
+    if (!out.ok) {
+      this.toast(out.message);
+      return false;
+    }
+    // 「おかえり」は読み込む前の工場のものなので閉じる
+    this.welcome = null;
+    return true;
+  }
+
+  declineHandoff(): void {
+    if (!this.incomingSave) return;
+    this.incomingSave = null;
+    this.toast(t("ui.handoff.kept"));
+  }
+
+  private loadSave(text: string, done: string): ImportOutcome {
     if (!this.canSave) return { ok: false, message: t("ui.otherTab") };
     const r = importText(text);
     if (!r.ok) {
@@ -412,7 +479,7 @@ class Hud implements HudModel {
     this.balanceNotice = r.state.balanceRev < BALANCE_REV;
     this.saver.saveNow();
     this.refresh();
-    this.toast(t("ui.import.done"));
+    this.toast(done);
     return { ok: true };
   }
 

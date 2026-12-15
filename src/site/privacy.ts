@@ -1,5 +1,5 @@
 // プライバシーポリシー。端末に保存するものは、コードにある名前と食い違わないようテスト（site.test.ts）で確かめる。
-import { CONTACT_EMAIL, joinBase } from "./site";
+import { CONTACT_EMAIL, OLD_SITE_URL, joinBase } from "./site";
 
 /** ゲームがこの端末の localStorage に置くもの。コードの "ugf.…" と一致させる。 */
 export const LOCAL_KEYS: readonly { key: string; what: string }[] = [
@@ -17,6 +17,8 @@ export const LOCAL_KEYS: readonly { key: string; what: string }[] = [
 export const SNAPSHOT_DB = "ugf";
 
 export const PRIVACY_ESTABLISHED = "2026-12-13";
+/** 改定日。配信元を GitHub Pages から Cloudflare に移したときの書き換え（公開する日に合わせてよい）。 */
+export const PRIVACY_REVISED = "2026-12-15";
 
 export function privacyBody(base: string): string {
   const rows = LOCAL_KEYS.map(
@@ -35,7 +37,8 @@ export function privacyBody(base: string): string {
 
 <h2 id="services">利用している外部のサービス</h2>
 <ul>
-  <li><strong>GitHub Pages</strong>（GitHub, Inc.）：当サイトを配信しています。ページを開くと、配信のためにアクセス元の IP アドレスなどが GitHub に記録されます。扱いは <a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement">GitHub の一般プライバシーステートメント</a>のとおりです。</li>
+  <li><strong>Cloudflare</strong>（Cloudflare, Inc.）：当サイトを配信しています。ページを開くと、配信のためにアクセス元の IP アドレスなどの通信の情報を Cloudflare が扱います。扱いは <a href="https://www.cloudflare.com/ja-jp/privacypolicy/">Cloudflare のプライバシーポリシー</a>のとおりです。</li>
+  <li><strong>GitHub Pages</strong>（GitHub, Inc.）：以前の住所（<code>${OLD_SITE_URL.replace("https://", "")}</code>）に、当サイトへの案内のページを置いています。そのページを開くと、アクセス元の IP アドレスなどが GitHub に記録されます。扱いは <a href="https://docs.github.com/ja/site-policy/privacy-policies/github-general-privacy-statement">GitHub の一般プライバシーステートメント</a>のとおりです。案内のページは、前の住所で遊んだセーブをこの端末の中で読み、持って来られるようにするだけで、セーブをどこかへ送ることはありません。</li>
   <li><strong>Google Fonts</strong>（Google LLC）：文字の見た目（フォント）を読み込んでいます。フォントを読み込むとき、ブラウザから Google のサーバーに接続します。</li>
 </ul>
 <p>当サイトは、アクセス解析のツールを使っていません。</p>

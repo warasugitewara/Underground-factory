@@ -1,7 +1,16 @@
 // 案内のページの外枠：地上（ロゴとゲームへのボタン）・地層の帯・ナビ・フッター。
 import { layers } from "../content/layers";
 import { SITE_CSS } from "./style";
-import { OWNER_NAME, PAGES, SITE_NAME, escapeHtml, joinBase, pageOf, type PageId } from "./site";
+import {
+  OWNER_NAME,
+  PAGES,
+  SITE_NAME,
+  canonicalUrl,
+  escapeHtml,
+  joinBase,
+  pageOf,
+  type PageId,
+} from "./site";
 
 const FONTS =
   "https://fonts.googleapis.com/css2?family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap";
@@ -36,6 +45,7 @@ export function renderPage(o: RenderOptions): string {
     (p) => `<li><a href="${joinBase(o.base, p.path)}">${escapeHtml(p.nav)}</a></li>`,
   ).join("");
   const game = joinBase(o.base);
+  const canonical = canonicalUrl(o.base, page.path);
   return `<!doctype html>
 <html lang="ja">
   <head>
@@ -43,7 +53,7 @@ export function renderPage(o: RenderOptions): string {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>${escapeHtml(page.title)} | ${SITE_NAME}</title>
     <meta name="description" content="${escapeHtml(page.description)}" />
-    <meta property="og:type" content="website" />
+    ${canonical ? `<link rel="canonical" href="${canonical}" />\n    <meta property="og:url" content="${canonical}" />\n    ` : ""}<meta property="og:type" content="website" />
     <meta property="og:site_name" content="${SITE_NAME}" />
     <meta property="og:title" content="${escapeHtml(page.title)} | ${SITE_NAME}" />
     <meta property="og:description" content="${escapeHtml(page.description)}" />
