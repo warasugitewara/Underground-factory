@@ -137,6 +137,14 @@ describe("pages", () => {
       expect(html).not.toContain("canonical");
       expect(html.slice(html.indexOf("<body>"))).not.toContain("aria-current");
       expect(html).not.toContain("undefined");
+      expect(html).toContain('class="dig404"');
+    }
+  });
+  it("only the 404 page carries the cat scene and its styles", () => {
+    for (const p of PAGES) {
+      const html = buildPage(p.id, base, SRCS);
+      expect(html).not.toContain("dig404");
+      expect(html).not.toContain("ugf404");
     }
   });
   it("every page links the game, every other page and marks itself current", () => {

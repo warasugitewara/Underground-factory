@@ -1,5 +1,6 @@
 // 案内のページの外枠：地上（ロゴとゲームへのボタン）・地層の帯・ナビ・フッター。
 import { layers } from "../content/layers";
+import { NOT_FOUND_CSS, notFoundScene } from "./notfound-art";
 import { SITE_CSS } from "./style";
 import {
   OWNER_NAME,
@@ -65,8 +66,10 @@ export function renderNotFound(base: string): string {
     description: "お探しのページは見つかりませんでした。",
     canonical: null,
     noindex: true,
+    css: NOT_FOUND_CSS,
     main: `<h1>${NOT_FOUND_TITLE}</h1>
       <p class="lead">お探しのページは、このあたりの地層には埋まっていないようです。</p>
+      ${notFoundScene()}
       <p>住所が変わったか、打ち間違いかもしれません。<a href="${game}">ゲームのはじめのページ</a>から、遊ぶか案内のページを開いてください。</p>
       <p>以前の住所（GitHub Pages）で遊んでいたセーブは、以前の住所を開くと持って来られます。</p>
       <p><a class="play" href="${game}">ゲームを遊ぶ</a></p>`,
@@ -85,6 +88,8 @@ interface ShellOptions {
   noindex: boolean;
   /** <main> の中身。 */
   main: string;
+  /** このページだけで使う CSS（共通の SITE_CSS のあとに足す）。 */
+  css?: string;
 }
 
 function renderShell(o: ShellOptions): string {
@@ -113,7 +118,7 @@ function renderShell(o: ShellOptions): string {
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="${FONTS}" rel="stylesheet" />
-    <style>${SITE_CSS}</style>
+    <style>${SITE_CSS}${o.css ?? ""}</style>
   </head>
   <body>
     <a class="skip" href="#main">本文へ移動</a>
