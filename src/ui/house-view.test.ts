@@ -40,6 +40,13 @@ describe("家の中の画面の中身", () => {
     expect(v.rows.some((r) => r.canBuy)).toBe(false);
     expect(v.coats.filter((o) => o.unlocked).length).toBe(5);
   });
+  it("「？？？」の家具は、お金が足りていても買えない", () => {
+    const s = second();
+    s.money = 1e20;
+    const rows = buildHouseView(s, CONTENT).rows;
+    expect(rows.filter((r) => r.canBuy).map((r) => r.id)).toEqual(["cushion", "clock"]);
+    expect(rows.filter((r) => r.hidden).every((r) => !r.canBuy)).toBe(true);
+  });
   it("お金があれば買える。持てば所持ボーナスが出て、次の家具の名前が見える", () => {
     const s = second();
     s.money = 1e6;

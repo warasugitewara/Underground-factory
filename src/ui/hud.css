@@ -152,37 +152,57 @@
   font-variant-numeric: tabular-nums;
   min-width: 10ch;
 }
-/* 地上の日付と時刻（毎秒 1 分進むので、数字の幅をそろえる）。時間帯で見出しの色を変える */
-.hud-resources .clock-value {
-  font-variant-numeric: tabular-nums;
-  border-radius: 6px;
+/* 地上の日付と時刻：地図の操作の列（＋の上）に浮かせる。列の位置は変えない（パソコンは上、スマホは下に付く列） */
+.hud-mapctl .clock {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 3px 8px;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  white-space: nowrap;
+  line-height: 1.25;
+  pointer-events: none;
 }
-.hud-resources .clock.morning .label {
+.hud-mapctl .clock .label {
+  font-size: 11px;
+}
+/* 毎秒 1 分進むので、数字の幅をそろえる */
+.hud-mapctl .clock-value {
+  font-family: var(--num);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.hud-mapctl .clock.morning .label {
   color: #ffc98a;
 }
-.hud-resources .clock.day .label {
+.hud-mapctl .clock.day .label {
   color: #a9d4f0;
 }
-.hud-resources .clock.evening .label {
+.hud-mapctl .clock.evening .label {
   color: #f0a070;
 }
-.hud-resources .clock.night .label {
+.hud-mapctl .clock.night .label {
   color: #b9b2e0;
 }
-.hud-resources .clock-value.fresh {
+.hud-mapctl .clock.fresh {
   animation: hud-new-day 2.4s ease-out;
 }
 @keyframes hud-new-day {
   0%,
   40% {
-    color: var(--amber);
+    border-color: var(--amber);
     background: var(--amber-bg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hud-resources .clock-value.fresh {
+  .hud-mapctl .clock.fresh {
     animation: none;
-    color: var(--amber);
+    border-color: var(--amber);
   }
 }
 .hud-resources .power b {

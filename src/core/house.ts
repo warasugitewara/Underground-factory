@@ -71,13 +71,31 @@ export function houseEffects(s: GameState, c: Content): Effect[] {
   return out;
 }
 
+/** 買っていない家具のうち、並び（安い順）の先頭から何個まで名前を見せるか。それより先は「？？？」で、まだ買えない。 */
+export const FURNITURE_SHOW_AHEAD = 2;
+
+/** 家具 id の名前と特典を見せているか（持っているか、買っていないものの先頭から FURNITURE_SHOW_AHEAD 個まで）。 */
+export function furnitureShown(s: GameState, c: Content, id: string): boolean {
+  let ahead = 0;
+  for (const f of c.furniture) {
+    if (s.house.owned.includes(f.id)) {
+      if (f.id === id) return true;
+      continue;
+    }
+    if (f.id === id) return ahead < FURNITURE_SHOW_AHEAD;
+    ahead++;
+  }
+  return false;
+}
+
 /**
- * 家具 id を買う：2周目からで、まだ持っていなくて、お金が足りれば払って持つ。その場所に空いた枠があれば、そのまま置く。
- * 買えたら true。
+ * 家具 id を買う：2周目からで、まだ持っていなくて、名前を見せていて（「？？？」は買えない）、お金が足りれば
+ * 払って持つ。その場所に空いた枠があれば、そのまま置く。買えたら true。
  */
 export function buyFurniture(s: GameState, c: Content, id: string): boolean {
   const d = furnitureDef(c, id);
   if (!d || !furnitureOpen(s) || s.house.owned.includes(id) || !(s.money >= d.cost)) return false;
+  if (!furnitureShown(s, c, id)) return false;
   s.money -= d.cost;
   s.house.owned.push(id);
   if (hasFreeSlot(s, c, d.spot)) s.house.placed.push(id);

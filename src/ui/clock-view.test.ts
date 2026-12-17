@@ -4,7 +4,7 @@ import { GAME_HOUR_MS } from "../core/daytime";
 import { newGame } from "../core/state";
 import { clockView } from "./hud-view";
 
-describe("clock in the top band", () => {
+describe("clock above the map controls", () => {
   it("shows the day and the time of a new game", () => {
     expect(clockView(newGame(0))).toEqual({ day: 1, time: "07:00", period: "morning" });
   });
