@@ -35,13 +35,30 @@ export const MAX_TOASTS = 3;
 const TOAST_NAMES = 2;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
+/** フォーカスを動かす・ボタンを押すキー（押したら、いまのフォーカスはキーボードのもの）。 */
+const MOVES_FOCUS = new Set([
+  "Tab",
+  "Enter",
+  "Escape",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+]);
 /** キーの + / − で拡大・縮小する倍率（地図の「＋／−」ボタンと同じ）。 */
 const KEY_ZOOM_STEP = 1.25;
 /**
  * PC で画面の右がショップと拡大縮小の列に隠れる幅（px）：右の余白 16 + ショップ 300 + 16 +
- * 列 44 + 8。スマホではショップは下のシートで、列は小さいので 0。
+ * 列 44 + 8。
  */
 export const MAP_INSET_RIGHT = 384;
+/**
+ * スマホで画面の右が地図の操作の列に隠れる幅（px）：右の余白 8 + 列 44 + 8。ショップは下のシート。
+ * 世界の右端（層の見出しの右側や機械の列）を、横に動かせば列の手前まで出せるようにする。
+ */
+export const MOBILE_MAP_INSET_RIGHT = 60;
 
 export interface Toast {
   id: number;
@@ -227,7 +244,7 @@ class Hud implements HudModel {
       const mq = globalThis.matchMedia(MOBILE_QUERY);
       const sync = () => {
         this.mobile = mq.matches;
-        map.setInsetRight(mq.matches ? 0 : MAP_INSET_RIGHT);
+        map.setInsetRight(mq.matches ? MOBILE_MAP_INSET_RIGHT : MAP_INSET_RIGHT);
       };
       sync();
       mq.addEventListener("change", sync);
@@ -235,15 +252,30 @@ class Hud implements HudModel {
     }
     // キーボード：Space で掘る、+ / − で拡大・縮小（ボタンや入力欄・ダイアログのキーは横取りしない）
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+      // いまのフォーカスがマウスや指の操作のあとか（キーボードで動かしたあとなら false）。
+      // マウスで押したボタンや、マウスで閉じたダイアログから戻ったボタンにフォーカスが残っているだけなら、
+      // Space は掘る（押し直さない）。Tab や矢印でボタンに来たときは、Space はボタンのもの
+      let viaPointer = false;
+      const onPress = () => {
+        viaPointer = true;
+      };
       const onKey = (e: KeyboardEvent) => {
-        const a = keyAction(e, focusOf(document.activeElement));
+        if (MOVES_FOCUS.has(e.key)) viaPointer = false;
+        const focus = focusOf(document.activeElement, document, viaPointer);
+        const a = keyAction(e, focus);
         if (!a) return;
         e.preventDefault();
+        // 押したボタンからフォーカスを外す：離したとき（keyup）にボタンが押されないように
+        if (a === "dig" && focus.byPointer) (document.activeElement as HTMLElement | null)?.blur();
         if (a === "dig") this.act((g) => g.click());
         else map.zoomBy(a === "zoomIn" ? KEY_ZOOM_STEP : 1 / KEY_ZOOM_STEP);
       };
+      document.addEventListener("pointerdown", onPress, true);
       document.addEventListener("keydown", onKey);
-      this.offs.push(() => document.removeEventListener("keydown", onKey));
+      this.offs.push(() => {
+        document.removeEventListener("pointerdown", onPress, true);
+        document.removeEventListener("keydown", onKey);
+      });
     }
     // タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）。作り直しの例外は記録して、
     // 次の回でまた試す（HUD の不具合でゲームのループは止まらない：ループとは別のタイマー）

@@ -103,6 +103,7 @@ function oldMachineLayout(s: GameState): Pick<WorldLayout, "slots" | "overflow">
         w: g.grid.cols * SLOT,
         h: 24,
       },
+      align: g.layer === "surface" ? "start" : "end",
     });
   }
   return { slots, overflow };

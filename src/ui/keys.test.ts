@@ -38,6 +38,17 @@ describe("keyAction", () => {
     expect(keyAction(key(" "), on("DIV", { editable: true }))).toBeNull();
   });
 
+  it("digs with Space when a button only kept the focus from a mouse press (keyboard focus stays the button's)", () => {
+    for (const tag of ["BUTTON", "SUMMARY", "LABEL"]) {
+      expect(keyAction(key(" "), on(tag, { byPointer: true }))).toBe("dig");
+      expect(keyAction(key(" "), on(tag, { byPointer: false }))).toBeNull();
+    }
+    for (const tag of ["A", "INPUT", "TEXTAREA", "SELECT"]) {
+      expect(keyAction(key(" "), on(tag, { byPointer: true }))).toBeNull();
+    }
+    expect(keyAction(key(" "), on("BUTTON", { byPointer: true, inDialog: true }))).toBeNull();
+  });
+
   it("digs once per press: a held key's repeats do not dig", () => {
     expect(keyAction(key(" ", { repeat: true }), on("BODY"))).toBeNull();
   });
@@ -114,11 +125,17 @@ describe("focusOf", () => {
       tag: "BODY",
       editable: false,
       inDialog: true,
+      byPointer: false,
     });
     expect(focusOf(null, root(true)).inDialog).toBe(true);
     expect(focusOf(null, root(false)).inDialog).toBe(false);
     // そのときは Space で掘らず、+ − でも拡大しない
     expect(keyAction(key(" "), focusOf(el("BODY"), root(true)))).toBeNull();
     expect(keyAction(key("+"), focusOf(null, root(true)))).toBeNull();
+  });
+  it("marks the focus as from the mouse only when the last move was the mouse's", () => {
+    expect(focusOf(el("BUTTON"), root(false), true).byPointer).toBe(true);
+    expect(focusOf(el("BUTTON"), root(false), false).byPointer).toBe(false);
+    expect(focusOf(el("BUTTON"), root(false)).byPointer).toBe(false);
   });
 });

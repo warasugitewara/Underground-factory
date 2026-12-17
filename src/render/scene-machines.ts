@@ -145,7 +145,7 @@ export class Machines {
       if (!o) return;
       const text = t("map.overflow", { n: o.count });
       if (tx.text !== text) tx.text = text;
-      tx.position.set(o.at.x + o.at.w - tx.width, o.at.y);
+      tx.position.set(o.align === "start" ? o.at.x : o.at.x + o.at.w - tx.width, o.at.y);
     });
   }
 }

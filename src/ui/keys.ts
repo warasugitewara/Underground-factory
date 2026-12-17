@@ -20,10 +20,14 @@ export interface FocusLike {
   editable: boolean;
   /** ダイアログの中か。 */
   inDialog: boolean;
+  /** いまのフォーカスがマウスや指の操作のあとか（キーボードで動かしたあとではない）。 */
+  byPointer?: boolean;
 }
 
 /** Space を押すとそれ自体が動く（ボタンを押す・文字を打つ・選ぶ）要素。 */
 const OWN_SPACE = new Set(["BUTTON", "A", "INPUT", "TEXTAREA", "SELECT", "SUMMARY", "LABEL"]);
+/** マウスで押してフォーカスが残っただけなら、Space を掘るほうに回す要素（文字を打つ所と、移動するリンクは除く）。 */
+const PRESSABLE = new Set(["BUTTON", "SUMMARY", "LABEL"]);
 /** + と − を文字として打つ要素。 */
 const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 
@@ -32,12 +36,17 @@ const TYPING = new Set(["INPUT", "TEXTAREA", "SELECT"]);
  * - 押しっぱなしの繰り返しは数えない（1回押して1回掘る。クリックと同じ）
  * - Ctrl・⌘・Alt つきはブラウザの操作（Ctrl＋＋ の拡大など）なので触らない
  * - ボタンなどにフォーカスがあるときの Space はそのボタンのもの。文字を打つ場所の + − も
+ *   ただし、マウスで押したボタンにフォーカスが残っているだけなら Space は掘る（押し直さない）。
+ *   キーボード（Tab）でボタンに来たときは、これまでどおりボタンのもの
  * - ダイアログが開いているあいだは何もしない
  */
 export function keyAction(e: KeyLike, focus: FocusLike): KeyAction | null {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return null;
   if (focus.inDialog || focus.editable) return null;
-  if (e.key === " " || e.key === "Spacebar") return OWN_SPACE.has(focus.tag) ? null : "dig";
+  if (e.key === " " || e.key === "Spacebar") {
+    if (focus.byPointer && PRESSABLE.has(focus.tag)) return "dig";
+    return OWN_SPACE.has(focus.tag) ? null : "dig";
+  }
   if (TYPING.has(focus.tag)) return null;
   if (e.key === "+" || e.key === "=") return "zoomIn";
   if (e.key === "-" || e.key === "_") return "zoomOut";
@@ -52,15 +61,18 @@ const MODAL_SELECTOR = '[aria-modal="true"]';
 /**
  * document.activeElement から FocusLike を作る。フォーカスが body にあっても、aria-modal の
  * ダイアログが開いていれば「ダイアログの中」（後ろで掘ったり拡大したりしない）。
- * root はモーダルを探す場所（既定は document）。
+ * root はモーダルを探す場所（既定は document）。viaPointer は、いまのフォーカスがマウスや指の操作の
+ * あとか（キーボードでフォーカスを動かしたあとなら false）。
  */
 export function focusOf(
   el: Element | null,
   root: Pick<ParentNode, "querySelector"> | null = globalThis.document ?? null,
+  viaPointer = false,
 ): FocusLike {
   const modal = typeof root?.querySelector === "function" && !!root.querySelector(MODAL_SELECTOR);
   if (!el) return { tag: "BODY", editable: false, inDialog: modal };
   return {
+    byPointer: viaPointer,
     tag: el.tagName.toUpperCase(),
     editable:
       typeof HTMLElement !== "undefined" && el instanceof HTMLElement && el.isContentEditable,
