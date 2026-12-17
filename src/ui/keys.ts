@@ -20,7 +20,7 @@ export interface FocusLike {
   editable: boolean;
   /** ダイアログの中か。 */
   inDialog: boolean;
-  /** マウスや指で押したときにフォーカスが移ったボタンか（キーボードで移ったものではない）。 */
+  /** いまのフォーカスがマウスや指の操作のあとか（キーボードで動かしたあとではない）。 */
   byPointer?: boolean;
 }
 
@@ -61,18 +61,18 @@ const MODAL_SELECTOR = '[aria-modal="true"]';
 /**
  * document.activeElement から FocusLike を作る。フォーカスが body にあっても、aria-modal の
  * ダイアログが開いていれば「ダイアログの中」（後ろで掘ったり拡大したりしない）。
- * root はモーダルを探す場所（既定は document）。pressed は最後にマウスや指で押した要素
- * （それにフォーカスが残っていれば byPointer）。
+ * root はモーダルを探す場所（既定は document）。viaPointer は、いまのフォーカスがマウスや指の操作の
+ * あとか（キーボードでフォーカスを動かしたあとなら false）。
  */
 export function focusOf(
   el: Element | null,
   root: Pick<ParentNode, "querySelector"> | null = globalThis.document ?? null,
-  pressed: Element | null = null,
+  viaPointer = false,
 ): FocusLike {
   const modal = typeof root?.querySelector === "function" && !!root.querySelector(MODAL_SELECTOR);
   if (!el) return { tag: "BODY", editable: false, inDialog: modal };
   return {
-    byPointer: pressed !== null && pressed === el,
+    byPointer: viaPointer,
     tag: el.tagName.toUpperCase(),
     editable:
       typeof HTMLElement !== "undefined" && el instanceof HTMLElement && el.isContentEditable,

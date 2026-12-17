@@ -133,10 +133,9 @@ describe("focusOf", () => {
     expect(keyAction(key(" "), focusOf(el("BODY"), root(true)))).toBeNull();
     expect(keyAction(key("+"), focusOf(null, root(true)))).toBeNull();
   });
-  it("marks the focus as from a mouse press only when it is still on the element that was pressed", () => {
-    const button = el("BUTTON");
-    expect(focusOf(button, root(false), button).byPointer).toBe(true);
-    expect(focusOf(button, root(false), el("BUTTON")).byPointer).toBe(false);
-    expect(focusOf(button, root(false)).byPointer).toBe(false);
+  it("marks the focus as from the mouse only when the last move was the mouse's", () => {
+    expect(focusOf(el("BUTTON"), root(false), true).byPointer).toBe(true);
+    expect(focusOf(el("BUTTON"), root(false), false).byPointer).toBe(false);
+    expect(focusOf(el("BUTTON"), root(false)).byPointer).toBe(false);
   });
 });

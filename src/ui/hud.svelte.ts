@@ -35,6 +35,18 @@ export const MAX_TOASTS = 3;
 const TOAST_NAMES = 2;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
+/** フォーカスを動かす・ボタンを押すキー（押したら、いまのフォーカスはキーボードのもの）。 */
+const MOVES_FOCUS = new Set([
+  "Tab",
+  "Enter",
+  "Escape",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+]);
 /** キーの + / − で拡大・縮小する倍率（地図の「＋／−」ボタンと同じ）。 */
 const KEY_ZOOM_STEP = 1.25;
 /**
@@ -240,17 +252,16 @@ class Hud implements HudModel {
     }
     // キーボード：Space で掘る、+ / − で拡大・縮小（ボタンや入力欄・ダイアログのキーは横取りしない）
     if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      // 最後にマウスや指で押したボタン。フォーカスがそれに残っているだけなら、Space は掘る
-      let pressed: Element | null = null;
-      const onPress = (e: PointerEvent) => {
-        pressed = e.target instanceof Element ? e.target.closest("button, summary, label") : null;
-      };
-      // フォーカスが押したボタンから離れたら（Tab で移った・外した）、もう「押しただけ」ではない
-      const onLeave = (e: FocusEvent) => {
-        if (e.target === pressed) pressed = null;
+      // いまのフォーカスがマウスや指の操作のあとか（キーボードで動かしたあとなら false）。
+      // マウスで押したボタンや、マウスで閉じたダイアログから戻ったボタンにフォーカスが残っているだけなら、
+      // Space は掘る（押し直さない）。Tab や矢印でボタンに来たときは、Space はボタンのもの
+      let viaPointer = false;
+      const onPress = () => {
+        viaPointer = true;
       };
       const onKey = (e: KeyboardEvent) => {
-        const focus = focusOf(document.activeElement, document, pressed);
+        if (MOVES_FOCUS.has(e.key)) viaPointer = false;
+        const focus = focusOf(document.activeElement, document, viaPointer);
         const a = keyAction(e, focus);
         if (!a) return;
         e.preventDefault();
@@ -260,11 +271,9 @@ class Hud implements HudModel {
         else map.zoomBy(a === "zoomIn" ? KEY_ZOOM_STEP : 1 / KEY_ZOOM_STEP);
       };
       document.addEventListener("pointerdown", onPress, true);
-      document.addEventListener("focusout", onLeave);
       document.addEventListener("keydown", onKey);
       this.offs.push(() => {
         document.removeEventListener("pointerdown", onPress, true);
-        document.removeEventListener("focusout", onLeave);
         document.removeEventListener("keydown", onKey);
       });
     }

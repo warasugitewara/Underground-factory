@@ -108,8 +108,11 @@ test("Space digs and + / − zoom from the keyboard; the shop tabs move with the
   await page.keyboard.press("Space");
   await expect.poll(clicks).toBe(before + 3);
   await expect(numbers).toHaveAttribute("aria-pressed", pressedAfter!);
-  // キーボードで来たボタンなら、Space はこれまでどおりボタンのもの
+  // キーボード（Tab）で来たボタンなら、Space はこれまでどおりボタンのもの
   await numbers.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(numbers).toBeFocused();
   await page.keyboard.press("Space");
   await expect(numbers).toHaveAttribute("aria-pressed", pressedBefore!);
   expect(await clicks()).toBe(before + 3);
