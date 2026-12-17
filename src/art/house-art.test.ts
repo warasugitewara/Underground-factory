@@ -43,4 +43,14 @@ describe("家の中の絵", () => {
   it("知らない毛色・首輪は元の色で描く（落ちない）", () => {
     expect(() => getSprite("cat-eat~zzz~qqq")).not.toThrow();
   });
+  it("Object の持ち物の名前（constructor など）は毛色・首輪として扱わない", () => {
+    expect(catSpriteName("walk", "constructor", "toString")).toBe("cat-walk");
+    expect(() => getSprite("cat-eat~constructor~toString")).not.toThrow();
+  });
+  it("見た目の違いは cat.ts のどの姿勢でも作れて、知らない姿勢は例外", () => {
+    for (const pose of Object.keys(CAT_POSES)) {
+      expect(getSprite(`cat-${pose}~gray~red`).name).toBe(`cat-${pose}~gray~red`);
+    }
+    expect(() => getSprite("cat-dance~gray~red")).toThrow(/unknown sprite/);
+  });
 });

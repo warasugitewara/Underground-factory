@@ -85,12 +85,31 @@ export function roomPieces(s: GameState, c: Content, time: number): RoomPiece[] 
   return out;
 }
 
-/** 重ねた絵（ROOM_W x ROOM_H の RGBA）。透明でないところだけ上書きする。 */
-export function compose(pieces: readonly RoomPiece[]): Uint8ClampedArray {
+/**
+ * こまの RGBA（名前とこまで覚える）。部屋を開いているあいだ 10Hz で描き直すので、毎回スプライトの
+ * 文字から色に直すと背景だけで 2 万点ぶんになる。覚えるのは部屋の背景・家具・猫の見た目のこまだけ。
+ * 返した配列は書きかえない（compose は読むだけ）。
+ */
+const frames = new Map<string, Uint8ClampedArray>();
+function rgbaOf(def: ReturnType<typeof getSprite>, frame: number): Uint8ClampedArray {
+  const key = `${def.name}#${frame}`;
+  let px = frames.get(key);
+  if (!px) {
+    px = toRgba(def, frame);
+    frames.set(key, px);
+  }
+  return px;
+}
+
+/**
+ * 重ねた絵（ROOM_W x ROOM_H の RGBA）。透明でないところだけ上書きする。毎回新しい配列を返す
+ * （ImageData にそのまま渡せる。写さなくてよい）。
+ */
+export function compose(pieces: readonly RoomPiece[]): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(ROOM_W * ROOM_H * 4);
   for (const p of pieces) {
     const def = getSprite(p.name);
-    const src = toRgba(def, p.frame);
+    const src = rgbaOf(def, p.frame);
     for (let y = 0; y < def.h; y++) {
       const ty = p.y + y;
       if (ty < 0 || ty >= ROOM_H) continue;

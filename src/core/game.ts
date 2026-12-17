@@ -280,12 +280,12 @@ export class Game {
     return r;
   }
 
-  /** 家具 id を買う（空いた枠があれば、そのまま置く）。 */
   /** 家に入った（案内の印を消す）。 */
   visitHouse(): boolean {
     return this.mutate(house.visitHouse(this.state));
   }
 
+  /** 家具 id を買う（空いた枠があれば、そのまま置く）。 */
   buyFurniture(id: string): boolean {
     return this.mutate(house.buyFurniture(this.state, this.content, id));
   }

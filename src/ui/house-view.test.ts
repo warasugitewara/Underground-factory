@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
+import { toRgba } from "../art/build";
+import { getSprite } from "../art/registry";
 import { CONTENT } from "../content";
 import { newGame } from "../core/state";
 import { buildHouseView } from "./house-view";
@@ -103,5 +105,36 @@ describe("家の中の部屋の絵", () => {
     const px = compose(roomPieces(fresh(), CONTENT, 0));
     expect(px.length).toBe(ROOM_W * ROOM_H * 4);
     for (let i = 3; i < px.length; i += 4) expect(px[i]).toBe(255);
+  });
+  it("重ねた絵はこまを覚えて使い回しても、毎回1から描いたものと同じ（返した絵を書きかえても次に響かない）", () => {
+    // 1から描く（覚えない）重ね方
+    const naive = (pieces: ReturnType<typeof roomPieces>) => {
+      const out = new Uint8ClampedArray(ROOM_W * ROOM_H * 4);
+      for (const p of pieces) {
+        const def = getSprite(p.name);
+        const src = toRgba(def, p.frame);
+        for (let y = 0; y < def.h; y++)
+          for (let x = 0; x < def.w; x++) {
+            const i = (y * def.w + (p.flip ? def.w - 1 - x : x)) * 4;
+            const tx = p.x + x;
+            const ty = p.y + y;
+            if (src[i + 3] === 0 || tx < 0 || tx >= ROOM_W || ty < 0 || ty >= ROOM_H) continue;
+            const o = (ty * ROOM_W + tx) * 4;
+            out.set([src[i]!, src[i + 1]!, src[i + 2]!, 255], o);
+          }
+      }
+      return out;
+    };
+    const s = second();
+    s.house.owned = CONTENT.furniture.map((f) => f.id);
+    s.house.placed = CONTENT.furniture.filter((f) => f.id !== "cushion").map((f) => f.id);
+    s.house.coat = "black";
+    s.house.collar = "bell";
+    for (const t of [0, 0.4, 3.3, 9.9, 17.2]) {
+      const pieces = roomPieces(s, CONTENT, t);
+      const a = compose(pieces);
+      a.fill(0);
+      expect(compose(pieces)).toEqual(naive(pieces));
+    }
   });
 });

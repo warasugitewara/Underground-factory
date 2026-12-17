@@ -22,10 +22,13 @@
     return houseNews(hud.game.state);
   });
   const pose: CatPose = $derived(eating ? "eat" : v.catHappy ? "walk" : "sleep");
-  // 家の中で選んだ毛色と首輪の猫（いつもの見た目なら今までの絵）
-  const spriteName = $derived(
-    catSpriteName(pose, hud.game.state.house.coat, hud.game.state.house.collar),
-  );
+  // 家の中で選んだ毛色と首輪の猫（いつもの見た目なら今までの絵）。ゲームの状態は $state ではないので、
+  // view（10Hz・押したとき）に合わせて読み直す（でないと姿勢が変わるまで前の毛色のままになる）
+  const spriteName = $derived.by(() => {
+    void hud.view;
+    const { coat, collar } = hud.game.state.house;
+    return catSpriteName(pose, coat, collar);
+  });
   const frame = $derived.by(() => {
     const def = getSprite(spriteName);
     if (def.fps <= 0 || def.frames.length < 2) return 0;
