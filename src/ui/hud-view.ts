@@ -4,6 +4,7 @@ import { BALANCE, t } from "../content";
 import type { Content, Placement, Unlock } from "../content";
 import { machineLevelCost, ownedCount, type BuyAmount } from "../core/actions";
 import { canFeed, feedsToNextPoint } from "../core/cat";
+import { clockOf, formatClock, type DayPeriod } from "../core/daytime";
 import { isUnlocked, unlockedLayers } from "../core/dig";
 import { isCatHappy } from "../core/effects";
 import type { Game } from "../core/game";
@@ -90,6 +91,8 @@ export interface HudView {
   depth: number;
   /** 「鉄鉱層まで あと5分」（いちばん深い層まで来ていれば null）。 */
   nextLayer: string | null;
+  /** 地上の日付と時刻（24 分で一日、core/daytime.ts）。 */
+  clock: { day: number; time: string; period: DayPeriod };
   mood: number;
   catHappy: boolean;
   canFeed: boolean;
@@ -346,6 +349,7 @@ export function buildView(
     catPoints: s.cat.points,
     depth: s.depth,
     nextLayer: nextLayerText(s.depth, c, r.digMetersPerSec),
+    clock: clockView(s),
     mood: s.cat.mood,
     catHappy: isCatHappy(s),
     canFeed: canFeed(s),
@@ -415,6 +419,12 @@ export function buildView(
 const NO_ACHIEVEMENTS: AchievementList = { header: "", done: 0, total: 0, rows: [] };
 /** 「実績」タブを開いていないときの空の記録。 */
 const NO_RECORDS: RecordList = { title: "", rows: [] };
+
+/** 上の帯の「3日目 14:05」と時間帯。 */
+export function clockView(s: GameState): HudView["clock"] {
+  const c = clockOf(s);
+  return { day: c.day, time: formatClock(c), period: c.period };
+}
 
 function guideView(s: GameState): GuideView | null {
   const line = guideLine(s);

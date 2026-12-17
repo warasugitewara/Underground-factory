@@ -1,7 +1,14 @@
 // 家の中の画面（HouseRoom.svelte）に出すもの。純粋：状態と中身から、家具の行・枠の数・猫の見た目の選択肢を作る。
 import { t, type Content, type FurnitureSpot } from "../content";
 import { CAT_COATS, CAT_COLLARS, HOUSE } from "../content/house";
-import { furnitureOpen, hasFreeSlot, lookUnlocked, ownedFurniture, placedIn } from "../core/house";
+import {
+  furnitureOpen,
+  furnitureShown,
+  hasFreeSlot,
+  lookUnlocked,
+  ownedFurniture,
+  placedIn,
+} from "../core/house";
 import { formatJa } from "../core/numbers";
 import type { GameState } from "../core/types";
 
@@ -16,7 +23,7 @@ export interface FurnitureRow {
   cost: string;
   owned: boolean;
   placed: boolean;
-  /** 買える（まだ持っていなくて、お金が足りる）。 */
+  /** 買える（まだ持っていなくて、「？？？」でなく、お金が足りる）。 */
   canBuy: boolean;
   /** 置ける（持っていて、置いていなくて、その場所に空いた枠がある）。 */
   canPlace: boolean;
@@ -46,18 +53,14 @@ export interface HouseView {
   collars: LookOption[];
 }
 
-/** 買っていない家具のうち、先頭（安い順）から何個まで名前を見せるか。 */
-const SHOW_AHEAD = 2;
-
 export function buildHouseView(s: GameState, c: Content): HouseView {
   const n = ownedFurniture(s, c);
   const open = furnitureOpen(s);
   const pct = Math.round(HOUSE.ownedBonus * 100 * n * 10) / 10;
-  let ahead = 0;
   const rows = c.furniture.map((f): FurnitureRow => {
     const owned = s.house.owned.includes(f.id);
     const placed = owned && s.house.placed.includes(f.id);
-    const hidden = !owned && ahead++ >= SHOW_AHEAD;
+    const hidden = !furnitureShown(s, c, f.id);
     const free = hasFreeSlot(s, c, f.spot);
     return {
       id: f.id,
@@ -70,7 +73,7 @@ export function buildHouseView(s: GameState, c: Content): HouseView {
       cost: `${formatJa(f.cost)} G`,
       owned,
       placed,
-      canBuy: open && !owned && s.money >= f.cost,
+      canBuy: open && !owned && !hidden && s.money >= f.cost,
       canPlace: owned && !placed && free,
       full: owned && !placed && !free,
     };

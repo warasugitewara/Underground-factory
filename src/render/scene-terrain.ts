@@ -10,6 +10,7 @@ import {
 } from "pixi.js";
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
+import { skyAt } from "../core/daytime";
 import type { LiveView } from "../core/live";
 import { LayerLiveView } from "./scene-live";
 import {
@@ -124,6 +125,30 @@ function starTexture(): Texture {
   return new Texture({ source });
 }
 
+/** 昼の空の色（上から 6 段。夜の空と同じ段の分け方）。土の茶色に合うよう、少しくすんだ青。 */
+const DAY_BANDS = [0x3f6d99, 0x4a79a3, 0x5786ad, 0x6693b5, 0x78a0ba, 0x8cabbb] as const;
+/** 朝焼け・夕焼けの空（上は紫、地平線は橙）。 */
+const GLOW_BANDS = [0x2e2c4c, 0x45355a, 0x6a4160, 0x96505c, 0xc0684f, 0xdc8a52] as const;
+/** 朝焼け・夕焼けをいちばん濃くしたときの濃さ（下の空が少し透ける）。 */
+const GLOW_MAX = 0.85;
+
+/** 空の段（地平線まで）。いちばん上の色は世界の上の外まで続ける。 */
+function skyBands(bands: readonly number[], fullW: number): Graphics {
+  const g = new Graphics();
+  const bh = Math.ceil(GROUND_Y / bands.length);
+  g.rect(0, -OUTSIDE_Y, fullW, OUTSIDE_Y).fill(bands[0]!);
+  bands.forEach((col, i) => g.rect(0, i * bh, fullW, Math.min(bh, GROUND_Y - i * bh)).fill(col));
+  g.alpha = 0;
+  g.visible = false;
+  return g;
+}
+
+/** 濃さを変える。ほぼ 0 なら描かない（重ねた大きな四角を描く手間を省く）。 */
+function setAlpha(g: Graphics, a: number): void {
+  g.alpha = a;
+  g.visible = a > 0.004;
+}
+
 function rectSprite(color: number, alpha = 1): Sprite {
   const s = new Sprite(Texture.WHITE);
   s.tint = color;
@@ -193,6 +218,11 @@ export class Terrain {
   private surfaceBelt: TilingSprite;
   private hover = false;
   private starTile: Texture | null = null;
+  /** 昼の空・朝焼けと夕焼けの空（buildSky で作る）。 */
+  private daySky!: Graphics;
+  private glowSky!: Graphics;
+  /** やぐらの明かりの光の輪。 */
+  private lamp = new Graphics();
   /** まだ届いていない層の「？？？ 50m」。見えている部分の中に置き直す。 */
   private lockedLabels: Array<{ text: Text; home: { x: number; y: number }; layer: number }> = [];
   private drawnFaceY = Number.NaN;
@@ -280,6 +310,23 @@ export class Terrain {
     };
     stars(WORLD_W, -OUTSIDE_Y, OUTSIDE_X, OUTSIDE_Y + STAR_BOTTOM);
     stars(0, -OUTSIDE_Y, WORLD_W, OUTSIDE_Y);
+    // 昼の空と、朝焼け・夕焼けの空。夜の空（と星）の上に重ねて、濃さ（alpha）だけを毎フレーム変える
+    // （描き直さない）。世界の外の空も同じ広さで覆う
+    this.daySky = skyBands(DAY_BANDS, fullW);
+    this.glowSky = skyBands(GLOW_BANDS, fullW);
+    this.back.addChild(this.daySky, this.glowSky);
+  }
+
+  /**
+   * 地上の時刻（0..24 の小数、core/daytime.ts）。空の濃さ・やぐらの灯り・太陽と月・星に反映する。
+   * 毎フレーム呼んでよい（濃さと位置を変えるだけ）。
+   */
+  setDaytime(hours: number): void {
+    const light = skyAt(hours);
+    setAlpha(this.daySky, light.day);
+    setAlpha(this.glowSky, light.glow * GLOW_MAX);
+    this.lamp.alpha = 1 - 0.85 * light.day;
+    this.life.setDaytime(hours, light);
   }
 
   private buildSurface(): void {
@@ -297,12 +344,14 @@ export class Terrain {
     hf.rect(SHAFT_X - 1, top - 6, 2, GROUND_Y - top + 6).fill({ color: 0x120e09, alpha: 0.6 });
     // 小さな明かり
     hf.rect(SHAFT_LEFT + SHAFT_W + 6, top + 14, 6, 6).fill(0xffd98a);
-    hf.circle(SHAFT_LEFT + SHAFT_W + 9, top + 17, 18).fill({ color: 0xf2a33a, alpha: 0.12 });
+    // 明かりの光の輪は夜だけ（昼は薄く）。setDaytime が濃さを変える
+    this.lamp.circle(SHAFT_LEFT + SHAFT_W + 9, top + 17, 18).fill({ color: 0xf2a33a, alpha: 0.12 });
 
     // 星・車輪・旗 → やぐら → 固定の建物 → ベルト → 煙（作業員は people として地図のほぼいちばん上）
     this.surface.addChild(
       this.life.behind,
       hf,
+      this.lamp,
       this.life.buildings,
       this.surfaceBelt,
       this.life.front,

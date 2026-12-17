@@ -1,7 +1,9 @@
-// 地上の飾りの動き：やぐらの巻き上げ車輪・旗・本社と工房の煙・作業員・建物のこま送り・星のまたたき。
+// 地上の飾りの動き：やぐらの巻き上げ車輪・旗・本社と工房の煙・作業員・建物のこま送り・星のまたたき、
+// 昼夜（core/daytime.ts）の太陽と月。
 // ゲームの数字には関わらない飾り。数は決まっていて（スプライト 30 個ほど）、機械の台数では増えない。
 // 地上が画面に見えていないときは何も更新しない。動きを減らす設定では、車輪（実際の流れの速さ）だけ動かす。
 import { Container, Graphics, Sprite, Texture } from "pixi.js";
+import { moonAt, sunAt, type Arc, type SkyLight } from "../core/daytime";
 import { PX, beltFrame, type BeltClock } from "./scene-logic";
 import {
   WORKSHOP_CHIMNEY,
@@ -53,6 +55,17 @@ interface Smoke {
 /** 決まった位置の小さな星（またたくもの）。 */
 const TWINKLE = 10;
 
+/** 太陽と月の通り道：地平線の高さ（中心）と、真上に来たときにどれだけ上がるか。 */
+const ARC_HORIZON = GROUND_Y - 20;
+const ARC_RISE = GROUND_Y - 70;
+/** 空を渡るものの位置（世界の左の外から右の外まで）。 */
+export function arcPoint(a: Arc): { x: number; y: number } {
+  return {
+    x: Math.round(-16 + a.p * (WORLD_W + 32)),
+    y: Math.round(ARC_HORIZON - a.alt * ARC_RISE),
+  };
+}
+
 export class SurfaceLife {
   /** 建物より後ろ（星・車輪・旗）。 */
   readonly behind = new Container();
@@ -78,6 +91,10 @@ export class SurfaceLife {
   private hqSmoke: Smoke;
   private shopSmoke: Smoke;
   private stars: Array<{ s: Sprite; speed: number; phase: number; base: number }> = [];
+  /** 星の見え方（夜は 1、昼は 0）。 */
+  private night = 1;
+  private sun: Sprite;
+  private moon: Sprite;
   private stage: 0 | 1 | 2 | 3 = 0;
   private crafting = false;
   /** 飾りの時計（動きを減らす設定では止まる）。 */
@@ -101,6 +118,15 @@ export class SurfaceLife {
       this.stars.push({ s, speed: 1.2 + rnd() * 2, phase: rnd() * 6.28, base });
       this.behind.addChild(s);
     }
+
+    // 太陽と月（星より前、建物より後ろ）。setDaytime が動かす
+    this.sun = this.sprite("sun");
+    this.moon = this.sprite("moon");
+    for (const sp of [this.sun, this.moon]) {
+      sp.anchor.set(0.5);
+      sp.visible = false;
+    }
+    this.behind.addChild(this.moon, this.sun);
 
     // 工場都市の建物（星より前、やぐらの旗と本社の列より後ろ）。完成するまで出さない
     this.city = CITY_SPOTS.map((at, i) => {
@@ -184,6 +210,26 @@ export class SurfaceLife {
     this.shopSmoke.y = this.workshop.y + c.y * PX;
   }
 
+  /** 地上の時刻（0..24）と空の明るさ。太陽と月を動かし、昼は星を消す。 */
+  setDaytime(hours: number, light: SkyLight): void {
+    this.night = 1 - light.day;
+    const sun = sunAt(hours);
+    this.sun.visible = sun.visible;
+    if (sun.visible) {
+      const p = arcPoint(sun);
+      this.sun.position.set(p.x, p.y);
+      // 低いところでは赤みを帯びる
+      this.sun.tint = sun.alt < 0.3 ? 0xffb37a : 0xffffff;
+    }
+    const moon = moonAt(hours);
+    this.moon.visible = moon.visible && this.night > 0.05;
+    if (this.moon.visible) {
+      const p = arcPoint(moon);
+      this.moon.position.set(p.x, p.y);
+      this.moon.alpha = this.night;
+    }
+  }
+
   /** 工場都市の完成した段階の数（Ruling AW）。完成した建物だけ見せる。見せている数を返す。 */
   setCity(built: number): number {
     const n = cityBuildings(built);
@@ -219,8 +265,12 @@ export class SurfaceLife {
     for (let i = 0; i < this.cityShown; i++)
       this.city[i]!.texture = this.tex.at(`city-${i + 1}`, t);
 
+    const starsOut = this.night > 0.01;
     for (const st of this.stars) {
-      st.s.alpha = still ? st.base : st.base + 0.3 * Math.sin(t * st.speed + st.phase);
+      st.s.visible = starsOut;
+      if (!starsOut) continue;
+      const a = still ? st.base : st.base + 0.3 * Math.sin(t * st.speed + st.phase);
+      st.s.alpha = a * this.night;
     }
 
     this.hqSmoke.amount = 0.45 + 0.55 * this.flowing;

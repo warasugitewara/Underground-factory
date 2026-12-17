@@ -10,6 +10,7 @@
   const powerPct = $derived(
     v.powerGen > 0 ? Math.min(100, (v.powerUse / v.powerGen) * 100) : v.powerUse > 0 ? 100 : 0,
   );
+
 </script>
 
 <section class="hud-resources" aria-label={t("ui.resources")}>

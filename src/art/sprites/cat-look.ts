@@ -24,13 +24,14 @@ const COLLAR_KEYS: Record<string, { band: string; bell?: string }> = {
 
 /** 姿勢 pose・毛色 coat・首輪 collar の猫のスプライト名（いつもの見た目なら cat-<姿勢>）。 */
 export function catSpriteName(pose: CatPose, coat = "tabby", collar = "none"): string {
-  const c = coat in COAT_COLORS ? coat : "tabby";
-  const k = collar in COLLAR_KEYS ? collar : "none";
+  // in ではなく Object.hasOwn（"constructor" など Object の持ち物の名前を毛色と取りちがえない）
+  const c = Object.hasOwn(COAT_COLORS, coat) ? coat : "tabby";
+  const k = Object.hasOwn(COLLAR_KEYS, collar) ? collar : "none";
   return c === "tabby" && k === "none" ? `cat-${pose}` : `cat-${pose}~${c}~${k}`;
 }
 
 function collarOn(c: Canvas, pose: CatPose, i: number, collar: string): void {
-  const key = COLLAR_KEYS[collar];
+  const key = Object.hasOwn(COLLAR_KEYS, collar) ? COLLAR_KEYS[collar] : undefined;
   if (!key) return;
   const [x, y] = CAT_POSES[pose].neck(i);
   c.hline(x, y, 3, key.band);
@@ -48,7 +49,7 @@ export function catLookSprite(pose: CatPose, coat = "tabby", collar = "none"): S
   const hit = cache.get(name);
   if (hit) return hit;
   const p = CAT_POSES[pose];
-  const col = COAT_COLORS[coat] ?? COAT_COLORS.tabby!;
+  const col = (Object.hasOwn(COAT_COLORS, coat) && COAT_COLORS[coat]) || COAT_COLORS.tabby!;
   const def = make(name, 16, 16, p.n, p.fps, (c, i) => {
     p.draw(c, i);
     collarOn(c, pose, i, collar);

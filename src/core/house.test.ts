@@ -5,6 +5,7 @@ import { effectSources, mult, collectEffects } from "./effects";
 import { Game } from "./game";
 import {
   buyFurniture,
+  furnitureShown,
   furnitureOpen,
   houseNews,
   visitHouse,
@@ -86,10 +87,28 @@ describe("buying and placing", () => {
     expect(buyFurniture(s, c, "unknown")).toBe(false);
   });
 
+  it("does not sell a piece still shown as ？？？, and shows the next one once one is bought", () => {
+    const s = rich();
+    const [a, b, hidden] = c.furniture.map((f) => f.id);
+    expect(furnitureShown(s, c, a!)).toBe(true);
+    expect(furnitureShown(s, c, b!)).toBe(true);
+    expect(furnitureShown(s, c, hidden!)).toBe(false);
+    expect(buyFurniture(s, c, hidden!)).toBe(false);
+    expect(s.house.owned).toEqual([]);
+    expect(buyFurniture(s, c, a!)).toBe(true);
+    expect(furnitureShown(s, c, hidden!)).toBe(true);
+    expect(buyFurniture(s, c, hidden!)).toBe(true);
+  });
+
   it("keeps a bought piece in storage when its slots are full, and places it after one is cleared", () => {
     const s = rich();
     const walls = ids("wall");
-    for (const id of walls) buyFurniture(s, c, id);
+    // 「？？？」は買えないので安い順に買い、床の家具はしまって床の枠を空けておく（壁を4つ持つまで）
+    for (const f of c.furniture) {
+      if (s.house.owned.filter((id) => walls.includes(id)).length > HOUSE.slots.wall) break;
+      expect(buyFurniture(s, c, f.id)).toBe(true);
+      if (f.spot === "floor") storeFurniture(s, f.id);
+    }
     expect(placedIn(s, c, "wall").map((f) => f.id)).toEqual(walls.slice(0, HOUSE.slots.wall));
     expect(hasFreeSlot(s, c, "wall")).toBe(false);
     expect(hasFreeSlot(s, c, "floor")).toBe(true);
@@ -99,7 +118,7 @@ describe("buying and placing", () => {
     expect(storeFurniture(s, walls[0]!)).toBe(false);
     expect(placeFurniture(s, c, extra)).toBe(true);
     expect(placeFurniture(s, c, extra)).toBe(false);
-    expect(s.house.owned).toHaveLength(6);
+    expect(s.house.owned.filter((id) => walls.includes(id))).toHaveLength(HOUSE.slots.wall + 1);
   });
 
   it("cannot place what it does not own", () => {
@@ -120,7 +139,8 @@ describe("bonuses", () => {
 
   it("a placed piece's own bonus works only while it is placed", () => {
     const s = rich();
-    buyFurniture(s, c, "desk");
+    // 「？？？」は買えないので、安い順に机まで買う
+    for (const id of ["cushion", "clock", "desk"]) expect(buyFurniture(s, c, id)).toBe(true);
     expect(mult(collectEffects(s, c), { kind: "click" })).toBe(2);
     storeFurniture(s, "desk");
     expect(mult(collectEffects(s, c), { kind: "click" })).toBe(1);
