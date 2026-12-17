@@ -96,6 +96,23 @@ test("Space digs and + / − zoom from the keyboard; the shop tabs move with the
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Space");
   await expect.poll(clicks).toBe(before + 1);
+  // マウスで押したボタンにフォーカスが残っていても、Space はボタンを押し直さずに掘る
+  const numbers = page.getByRole("button", { name: "数値" });
+  const pressedBefore = await numbers.getAttribute("aria-pressed");
+  await numbers.click();
+  const pressedAfter = await numbers.getAttribute("aria-pressed");
+  expect(pressedAfter).not.toBe(pressedBefore);
+  await page.keyboard.press("Space");
+  await expect.poll(clicks).toBe(before + 2);
+  await expect(numbers).toHaveAttribute("aria-pressed", pressedAfter!);
+  await page.keyboard.press("Space");
+  await expect.poll(clicks).toBe(before + 3);
+  await expect(numbers).toHaveAttribute("aria-pressed", pressedAfter!);
+  // キーボードで来たボタンなら、Space はこれまでどおりボタンのもの
+  await numbers.focus();
+  await page.keyboard.press("Space");
+  await expect(numbers).toHaveAttribute("aria-pressed", pressedBefore!);
+  expect(await clicks()).toBe(before + 3);
   const zoom = () => page.evaluate(() => window.__ugf!.map.camera().zoom);
   const z0 = await zoom();
   await page.keyboard.press("+");
@@ -109,7 +126,7 @@ test("Space digs and + / − zoom from the keyboard; the shop tabs move with the
   await expect(page.getByRole("tab", { name: "効果" })).toHaveAttribute("aria-selected", "true");
   // ボタンにフォーカスがあるときの Space はそのボタンのもの（掘らない）
   await page.keyboard.press("Space");
-  expect(await clicks()).toBe(before + 1);
+  expect(await clicks()).toBe(before + 3);
   // Alt・Ctrl・⌘・Shift つきの矢印や Home / End はブラウザのもの（Alt＋← で戻る）：タブは動かず、横取りもしない
   await page.evaluate(() => {
     addEventListener("keydown", (e) => {

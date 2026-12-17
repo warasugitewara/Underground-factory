@@ -1123,11 +1123,15 @@ describe("first-play guide in the HUD", () => {
 describe("createHud keyboard", () => {
   it("digs once per Space press and zooms with + and −, and stops listening after destroy", () => {
     const handlers = new Set<(e: KeyboardEvent) => void>();
+    // キー以外（押した場所・フォーカスが離れた）の受け口。片づけで消えることだけ見る
+    const others = new Set<(e: KeyboardEvent) => void>();
     vi.stubGlobal("document", {
       hidden: false,
       activeElement: null,
-      addEventListener: (_: string, h: (e: KeyboardEvent) => void) => handlers.add(h),
-      removeEventListener: (_: string, h: (e: KeyboardEvent) => void) => handlers.delete(h),
+      addEventListener: (type: string, h: (e: KeyboardEvent) => void) =>
+        type === "keydown" ? handlers.add(h) : others.add(h),
+      removeEventListener: (type: string, h: (e: KeyboardEvent) => void) =>
+        type === "keydown" ? handlers.delete(h) : others.delete(h),
     });
     try {
       const g = new Game({ content: CONTENT, state: newGame(T0) });
@@ -1157,6 +1161,7 @@ describe("createHud keyboard", () => {
       expect(zoomBy).toHaveBeenNthCalledWith(2, 1 / 1.25);
       hud.destroy();
       expect(handlers.size).toBe(0);
+      expect(others.size).toBe(0);
     } finally {
       vi.unstubAllGlobals();
     }

@@ -29,7 +29,17 @@ export interface WorldLayout {
   /** 最前線の岩の上の部屋（縦穴の底。掘削機が立つ）。 */
   digChamber: Rect;
   slots: Map<number, Rect>;
-  overflow: Array<{ layer: string; stage: string; count: number; at: Rect }>;
+  /**
+   * 並べきれない分の「×N」。align は at の中で文字を寄せる側：地下の部屋と最前線は右（end）。
+   * 地上はグリッドの左上（start）：右上だと隣の猫小屋の「押すと家に入れる」と続けて読めてしまう。
+   */
+  overflow: Array<{
+    layer: string;
+    stage: string;
+    count: number;
+    at: Rect;
+    align: "start" | "end";
+  }>;
 }
 
 export const SLOT = 3 * TILE; // 48
@@ -381,6 +391,7 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
         w: grid.cols * SLOT,
         h: 24,
       },
+      align: g.layer === "surface" ? "start" : "end",
     });
   }
 

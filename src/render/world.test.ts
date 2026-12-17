@@ -40,6 +40,21 @@ describe("world layout", () => {
     expect(depthToY(CONTENT.layers[0]!.endDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
     expect(depthToY(CONTENT.layers[1]!.startDepth, CONTENT)).toBe(SURFACE_H + LAYER_H);
   });
+  it("puts the surface overflow label at the left of its row, away from the cat house hint", () => {
+    const cap = SURFACE_GRID.ship.cols * SURFACE_GRID.ship.rows;
+    const L = CONTENT.layers[0]!.id;
+    const s = withMachines([
+      ...Array.from({ length: cap + 5 }, () => ["ship-depot", "surface"] as [string, string]),
+      ...Array.from({ length: ZONES.mine.cols * ROWS + 1 }, () => ["drill", L] as [string, string]),
+    ]);
+    s.machines.forEach((m, i) => (m.slot = i));
+    const over = layoutWorld(s, CONTENT).overflow;
+    const surface = over.find((x) => x.layer === "surface");
+    expect(surface).toMatchObject({ count: 5, align: "start" });
+    expect(surface!.at.x).toBe(SURFACE_GRID.ship.x);
+    expect(over.find((x) => x.layer === L)).toMatchObject({ count: 1, align: "end" });
+  });
+
   it("the overflow label counts units: a hidden 改良型 counts 10, a 上位型 100", () => {
     const L = CONTENT.layers[0]!.id;
     const cap = ZONES.mine.cols * ROWS;

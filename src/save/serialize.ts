@@ -136,6 +136,9 @@ const OLD_STATS = ["clicks", "relocations", "feversClaimed", "playMs"] as const;
 /**
  * あとで足した記録（Ruling BC：放置の記録と、この移転の時間）。無い（古いセーブ）・数でない・負なら 0
  * （セーブごとは捨てない）。古いページは記録を hasNums で OLD_STATS だけ見るので、欄が増えても読める。
+ * 開いたままの古いページで遊んだぶんは playMs だけ増え、これらは増えない（古いページは知らない欄）。
+ * そのぶん「この移転の時間」や放置の記録が少なめに出るだけで、セーブは消えない。古いページは
+ * 直せないので、そのままにする（2026-12-17 確認）。
  */
 const NEW_STATS = ["awayMs", "awayLongestMs", "awayEarned", "runPlayMs", "runAwayMs"] as const;
 
