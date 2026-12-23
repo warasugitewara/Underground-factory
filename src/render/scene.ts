@@ -11,9 +11,8 @@ import { liveFor, type LiveView } from "../core/live";
 import type { LayerLine, Rates } from "../core/rates";
 import { activeSeason } from "../core/season";
 import type { GameState } from "../core/types";
-import { wheelZoomStep } from "./camera";
 import { CameraControl } from "./camera-control";
-import { interpretWheel, PointerTracker, type Gesture } from "./input";
+import { bindMapInput } from "./map-input";
 import { feverViewHint, type GameLike, type MachineHover, type MapView } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
@@ -269,89 +268,19 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     }
   };
 
-  // ---- 入力 ----
-  const tracker = new PointerTracker();
-  const local = (e: { clientX: number; clientY: number }): Pt => {
-    const r = canvas.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-  const apply = (g: Gesture | null) => {
-    if (!g) return;
-    if (g.kind === "pan") camera.pan(g.dx, g.dy);
-    else if (g.kind === "zoom") camera.pinch(g.factor, g.at);
-    else tap(g.at);
-  };
-  // ピンチ中は連続で拡大縮小し、指を離したらいちばん近い段にそろえる
-  let pinchAt: Pt | null = null;
-  const applyPointer = (g: Gesture | null) => {
-    if (g?.kind === "zoom") pinchAt = g.at;
-    apply(g);
-    if (pinchAt && tracker.active < 2) {
-      camera.snap(pinchAt);
-      pinchAt = null;
-    }
-  };
-  const updateHover = (p: Pt | null) => {
+  const updateHover = (p: Pt | null, dragging: boolean) => {
     const w = p && camera.toWorld(p);
     const overFace = !!w && contains(layout.digFace, w);
     const over =
       overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w) || cat.hit(w) || isHouseDoor(w)));
     terrain.setHover(overFace);
     // ドラッグ中は説明を出さない
-    const machine = p && !over && tracker.active === 0 ? machineHit(p) : null;
+    const machine = p && !over && !dragging ? machineHit(p) : null;
     emitHover(machine);
-    canvas.style.cursor = over
-      ? "pointer"
-      : machine
-        ? "help"
-        : tracker.active > 0
-          ? "grabbing"
-          : "grab";
+    canvas.style.cursor = over ? "pointer" : machine ? "help" : dragging ? "grabbing" : "grab";
   };
 
-  const onDown = (e: PointerEvent) => {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    canvas.setPointerCapture?.(e.pointerId);
-    const p = local(e);
-    applyPointer(tracker.down(e.pointerId, p.x, p.y));
-  };
-  const onMove = (e: PointerEvent) => {
-    const p = local(e);
-    applyPointer(tracker.move(e.pointerId, p.x, p.y));
-    if (e.pointerType === "mouse") updateHover(p);
-  };
-  const onUp = (e: PointerEvent) => {
-    const p = local(e);
-    applyPointer(tracker.move(e.pointerId, p.x, p.y));
-    applyPointer(tracker.up(e.pointerId));
-    if (e.pointerType === "mouse") updateHover(p);
-  };
-  const onCancel = (e: PointerEvent) => {
-    applyPointer(tracker.cancel(e.pointerId));
-  };
-  // タッチでは指を離すと pointerleave が来るので、タップで出した説明を消さないようにマウスだけ
-  const onLeave = (e: PointerEvent) => {
-    if (e.pointerType === "mouse") updateHover(null);
-  };
-  const onWheel = (e: WheelEvent) => {
-    e.preventDefault();
-    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? camera.view.h : 1;
-    const p = local(e);
-    const deltaY = e.deltaY * unit;
-    const g = interpretWheel({ deltaY, ctrlKey: e.ctrlKey, x: p.x, y: p.y });
-    if (g.kind !== "zoom") return apply(g);
-    // Ctrl＋ホイールは 1 ノッチで 1 段
-    const r = wheelZoomStep(wheelAcc, deltaY);
-    wheelAcc = r.acc;
-    if (r.step !== 0) camera.step(r.step, g.at);
-  };
-  let wheelAcc = 0;
-  canvas.addEventListener("pointerdown", onDown);
-  canvas.addEventListener("pointermove", onMove);
-  canvas.addEventListener("pointerup", onUp);
-  canvas.addEventListener("pointercancel", onCancel);
-  canvas.addEventListener("pointerleave", onLeave);
-  canvas.addEventListener("wheel", onWheel, { passive: false });
+  const unbindInput = bindMapInput(canvas, camera, { tap, hover: updateHover });
   canvas.style.cursor = "grab";
 
   const HINT_MARGIN = 8;
@@ -508,12 +437,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       houseListeners.clear();
       app.ticker.remove(frame);
       app.renderer.off("resize", onResize);
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onCancel);
-      canvas.removeEventListener("pointerleave", onLeave);
-      canvas.removeEventListener("wheel", onWheel);
+      unbindInput();
       app.destroy({ removeView: true }, { children: true });
       tex.destroy();
     },
