@@ -17,6 +17,11 @@
     void hud.view;
     return buildHouseView(hud.game.state, hud.game.content);
   });
+  /** 猫の見た目で選ぶもの（毛色・首輪）。 */
+  const looks = $derived([
+    { kind: "coat", label: t("ui.house.coat"), list: hv.coats },
+    { kind: "collar", label: t("ui.house.collar"), list: hv.collars },
+  ] as const);
 
   $effect(() => {
     if (!canvas || !hud.houseOpen) return;
@@ -115,7 +120,7 @@
         </ul>
       {:else}
         <p class="hint">{t("ui.house.lookHint")}</p>
-        {#each [{ kind: "coat", label: t("ui.house.coat"), list: hv.coats }, { kind: "collar", label: t("ui.house.collar"), list: hv.collars }] as g (g.kind)}
+        {#each looks as g (g.kind)}
           <fieldset class="looks" data-look={g.kind}>
             <legend>{g.label}</legend>
             {#each g.list as o (o.id)}
@@ -123,8 +128,7 @@
                 class="btn"
                 aria-pressed={o.selected}
                 disabled={!o.unlocked}
-                onclick={() =>
-                  hud.act((gm) => gm.setCatLook(g.kind as "coat" | "collar", o.id))}
+                onclick={() => hud.act((gm) => gm.setCatLook(g.kind, o.id))}
               >
                 {o.name}{#if !o.unlocked}<span class="lock">{o.lock}</span>{/if}
               </button>
