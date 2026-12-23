@@ -110,28 +110,3 @@
   border-style: dashed;
   color: var(--sub);
 }
-.hud-amount {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-.hud-amount .label {
-  color: var(--sub);
-  margin-right: 2px;
-}
-.hud-amount button {
-  flex: 1;
-  min-width: 0;
-  padding: 0 4px;
-  background: var(--row);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font-family: var(--num);
-  font-size: 13px;
-}
-.hud-amount button[aria-pressed="true"] {
-  border-color: var(--amber);
-  color: var(--amber-soft);
-  background: var(--amber-bg);
-}

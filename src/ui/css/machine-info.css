@@ -1,4 +1,4 @@
-/* マップの機械の説明（ホバー・タップ）。ポインタの近くに出し、ポインタは受けない */
+/* マップの機械の説明（ホバー・タップ、MachineInfo）。ポインタの近くに出し、ポインタは受けない */
 .hud .hud-machine-info {
   position: absolute;
   pointer-events: none;

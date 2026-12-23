@@ -84,16 +84,3 @@
   font-size: 11px;
   color: var(--sub);
 }
-.hud-locked {
-  padding: 10px;
-  border: 1px dashed #5a4a38;
-  border-radius: 8px;
-  font-size: 12px;
-  color: var(--sub);
-  text-align: center;
-}
-.hud-big {
-  font-family: var(--num);
-  font-size: 18px;
-  color: var(--amber);
-}

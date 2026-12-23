@@ -1,4 +1,7 @@
-/* 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり */
+/*
+ * 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり。
+ * 都市（CityPanel）と地底（ExtrasPanel）のまとまりも、同じ枠（.hud-layer-set）を使う
+ */
 .hud-layer-set {
   /* details は display: flex が効かないブラウザがあるので、すき間は子の margin で取る */
   display: block;
@@ -36,12 +39,6 @@
 }
 .hud-layer-set > summary .sum {
   color: var(--sub);
-}
-@media (max-width: 767px) {
-  /* スマホ：開け閉めする見出しも、ほかのボタンと同じく指で押せる高さに */
-  .hud-layer-set > summary {
-    min-height: 44px;
-  }
 }
 .hud-layer-set .oc {
   display: flex;
@@ -181,4 +178,12 @@
   background: transparent;
   border: 1px dashed #5a4a38;
   color: var(--sub);
+}
+
+/* スマホ */
+@media (max-width: 767px) {
+  /* 開け閉めする見出しも、ほかのボタンと同じく指で押せる高さに */
+  .hud-layer-set > summary {
+    min-height: 44px;
+  }
 }

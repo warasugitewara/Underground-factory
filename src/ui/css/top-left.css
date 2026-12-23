@@ -1,4 +1,4 @@
-/* 左上：資源とチップ。右端はマップ操作の手前まで（ショップの下に潜らない） */
+/* 左上の列：資源の帯・効果チップ・案内・おかえり。右端はマップ操作の手前まで（ショップの下に潜らない） */
 .hud .hud-topleft {
   position: absolute;
   left: 16px;
@@ -13,6 +13,8 @@
 .hud-topleft > * {
   pointer-events: auto;
 }
+
+/* 資源の帯（ResourceBar） */
 .hud-resources {
   display: flex;
   flex-wrap: wrap;
@@ -51,59 +53,6 @@
   font-variant-numeric: tabular-nums;
   min-width: 10ch;
 }
-/* 地上の日付と時刻：地図の操作の列（＋の上）に浮かせる。列の位置は変えない（パソコンは上、スマホは下に付く列） */
-.hud-mapctl .clock {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 6px);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  padding: 3px 8px;
-  background: var(--ground-a);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  white-space: nowrap;
-  line-height: 1.25;
-  pointer-events: none;
-}
-.hud-mapctl .clock .label {
-  font-size: 11px;
-}
-/* 毎秒 1 分進むので、数字の幅をそろえる */
-.hud-mapctl .clock-value {
-  font-family: var(--num);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-.hud-mapctl .clock.morning .label {
-  color: #ffc98a;
-}
-.hud-mapctl .clock.day .label {
-  color: #a9d4f0;
-}
-.hud-mapctl .clock.evening .label {
-  color: #f0a070;
-}
-.hud-mapctl .clock.night .label {
-  color: #b9b2e0;
-}
-.hud-mapctl .clock.fresh {
-  animation: hud-new-day 2.4s ease-out;
-}
-@keyframes hud-new-day {
-  0%,
-  40% {
-    border-color: var(--amber);
-    background: var(--amber-bg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hud-mapctl .clock.fresh {
-    animation: none;
-    border-color: var(--amber);
-  }
-}
 .hud-resources .power b {
   color: var(--teal);
 }
@@ -126,8 +75,19 @@
 .hud-resources .power.short .bar i {
   background: var(--warn);
 }
+/* 1024px 前後のPC：タイトルとお金の毎秒を外して詰める */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .hud-resources {
+    column-gap: 10px;
+    padding: 8px 12px;
+  }
+  .hud-resources .title,
+  .hud-resources .money .sub {
+    display: none;
+  }
+}
 
-/* 効果チップ */
+/* 効果チップ（EffectChips） */
 .hud-chips {
   display: flex;
   flex-wrap: wrap;
@@ -140,17 +100,6 @@
 }
 .hud-chips li[title] {
   cursor: help;
-}
-/* 1024px 前後のPC：タイトルとお金の毎秒を外して詰める */
-@media (min-width: 768px) and (max-width: 1199px) {
-  .hud-resources {
-    column-gap: 10px;
-    padding: 8px 12px;
-  }
-  .hud-resources .title,
-  .hud-resources .money .sub {
-    display: none;
-  }
 }
 .hud-chips li {
   padding: 3px 10px;
@@ -198,8 +147,43 @@
   font-family: var(--num);
   animation: hud-glow 1.6s ease-in-out infinite;
 }
-@keyframes hud-glow {
-  50% {
-    box-shadow: 0 0 14px 3px #f2a33aaa;
+
+/* スマホ */
+@media (max-width: 767px) {
+  .hud .hud-topleft {
+    left: 0;
+    right: 0;
+    top: 0;
+    gap: 6px;
+  }
+  /* 幅 390px では 1 行に収まらないので、値の途中で切らずに 2 行へ折り返す */
+  .hud-resources {
+    width: 100%;
+    flex-wrap: wrap;
+    column-gap: 12px;
+    row-gap: 0;
+    padding: 4px 10px;
+    border-radius: 0;
+    border-width: 0 0 1px;
+  }
+  .hud-resources .bar {
+    width: 28px;
+  }
+  /* お金は「G」で分かるので見出しを省く。深さなどは見出しを残す（数字が続いて読めなくなるため） */
+  .hud-resources .title,
+  .hud-resources .money .label,
+  .hud-resources .money .sub {
+    display: none;
+  }
+  .hud-resources .res b {
+    font-size: 15px;
+  }
+  .hud-resources .money b {
+    font-size: 17px;
+  }
+  .hud-chips {
+    margin-left: 8px;
+    max-width: calc(100vw - 70px);
+    font-size: 11px;
   }
 }

@@ -1,4 +1,4 @@
-/* ダイアログ */
+/* ダイアログ（保存まわり・はじめから・移転・新しい版のセーブ・家の中で同じ） */
 .hud-dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -52,4 +52,80 @@
 }
 .hud-dialog .error {
   color: #ffb39c;
+}
+
+/* 見返す案内（「その他」→「遊び方のガイドを見る」） */
+.hud-dialog .guide-review {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-dialog .guide-review li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+.hud-dialog .guide-review .n {
+  font-family: var(--num);
+  font-size: 12px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.hud-dialog .guide-review .text {
+  flex: 1;
+  font-size: 13px;
+}
+.hud-dialog .guide-review .state {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--sub);
+}
+.hud-dialog .guide-review li.done .text {
+  color: var(--sub);
+}
+.hud-dialog .guide-review li.done .state {
+  color: var(--teal-soft);
+}
+.hud-dialog .guide-review li.current {
+  background: #f2a33a1f;
+  box-shadow: inset 0 0 0 1px var(--amber);
+}
+.hud-dialog .guide-review li.current .state {
+  color: var(--amber);
+}
+
+/* 「その他」の中の、案内のページへのリンク */
+.hud-dialog .site-links {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.hud-dialog .site-links h3 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sub);
+}
+.hud-dialog .site-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+}
+.hud-dialog .site-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--teal-soft);
+  text-underline-offset: 3px;
+}
+.hud-dialog .site-links a:focus-visible {
+  outline: 2px solid var(--amber-soft);
+  outline-offset: 2px;
 }

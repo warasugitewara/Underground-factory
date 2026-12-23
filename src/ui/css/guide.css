@@ -1,4 +1,4 @@
-/* はじめての案内（「次にやること」）：チップの下に一行。止めない・覆わない */
+/* はじめての案内（「次にやること」、Guide）：チップの下に一行。止めない・覆わない */
 .hud-guide {
   display: flex;
   align-items: center;
@@ -73,5 +73,16 @@
   .hud .guide-target {
     animation: none;
     box-shadow: inset 0 0 0 2px #f2a33acc;
+  }
+}
+
+/* スマホ */
+@media (max-width: 767px) {
+  .hud-guide {
+    margin: 0 8px;
+    max-width: calc(100% - 16px);
+  }
+  .hud-guide .text {
+    font-size: 12px;
   }
 }

@@ -1,4 +1,4 @@
-/* 左下：猫 */
+/* 左下：猫（CatWidget） */
 .hud-cat {
   position: absolute;
   left: 16px;
@@ -99,4 +99,24 @@
 .hud-cat .feed:disabled {
   border-color: var(--line);
   color: var(--sub);
+}
+
+/* スマホ */
+@media (max-width: 767px) {
+  .hud-cat {
+    left: 8px;
+    bottom: calc(var(--sheet-tabs) + 16px);
+    padding: 4px;
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    border-radius: 28px;
+  }
+  .hud-cat.open {
+    border-radius: 14px;
+    padding: 8px;
+  }
+  .hud-cat .care {
+    flex-direction: column;
+    align-items: stretch;
+  }
 }

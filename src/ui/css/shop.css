@@ -1,4 +1,4 @@
-/* 右：ショップ */
+/* 右：ショップの枠・タブ（ShopPanel）と、保存の行（SaveStatus） */
 .hud-shop {
   position: absolute;
   right: 16px;
@@ -80,6 +80,7 @@
 .hud-tabs .sheet-close {
   display: none;
 }
+/* タブの中身。見出し・ひとこと・まだ出ていないもの・大きな数字は、どのタブでも同じ */
 .hud-shop-body {
   flex: 1;
   min-height: 0;
@@ -100,4 +101,67 @@
   margin: 0;
   font-size: 12px;
   color: var(--sub);
+}
+.hud-locked {
+  padding: 10px;
+  border: 1px dashed #5a4a38;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--sub);
+  text-align: center;
+}
+.hud-big {
+  font-family: var(--num);
+  font-size: 18px;
+  color: var(--amber);
+}
+
+/* スマホ：画面の下から開くシートになる */
+@media (max-width: 767px) {
+  .hud-shop {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    border-radius: 14px 14px 0 0;
+    border-width: 1px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* 開いているあいだ、下に隠れる地図の操作と猫は出さない（お知らせはシートの上へ：notices.css） */
+  .hud:has(.hud-shop.open) .hud-mapctl,
+  .hud:has(.hud-shop.open) .hud-cat {
+    display: none;
+  }
+  .hud-shop.open {
+    height: 62vh;
+  }
+  .hud-shop:not(.open) .hud-shop-body {
+    display: none;
+  }
+  /* 保存状態はいつも見せる：タブの上に1行。閉じている間は書き出し・読み込みを隠す */
+  .hud-shop .hud-save:not(.other-tab) {
+    order: -2;
+  }
+  .hud-shop:not(.open) .hud-save:not(.other-tab) {
+    box-sizing: border-box;
+    height: 24px;
+  }
+  .hud-shop:not(.open) .hud-save .actions {
+    display: none;
+  }
+  .hud-shop:not(.open) .hud-save .status {
+    line-height: 24px;
+  }
+  .hud-shop:not(.open) .hud-save .status.failed {
+    white-space: nowrap;
+  }
+  .hud-shop .hud-tabs {
+    order: -1;
+  }
+  .hud-tabs .sheet-close {
+    display: block;
+    flex: 0 0 48px;
+    font-size: 18px;
+  }
 }

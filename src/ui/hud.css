@@ -1,6 +1,11 @@
 /*
  * HUD の見た目の入り口。規則は css/ の部品ごとのファイルにあり、ここは読み込む順番だけを決める。
- * 同じ強さの規則は後から読むほうが勝つので、順番も見た目の一部。
+ * スマホ（幅 768px 未満）だけの分は、どのファイルでもいちばん下にまとめてある。
+ * 家の中・都市・地底だけの分は、それぞれの .svelte（HouseRoom・CityPanel・ExtrasPanel）の <style> にある。
+ *
+ * 同じ強さの規則は後から読むほうが勝つ。順番が効いているのは次の 2 つ（ほかは入れ替えても同じ）：
+ * - base（ボタンの土台）は、いちばん前
+ * - shop（タブの中の見出し・ひとこと）は、layer-settings・achievements より前
  */
 @import "./css/base.css";
 @import "./css/top-left.css";
@@ -15,6 +20,3 @@
 @import "./css/cat.css";
 @import "./css/machine-info.css";
 @import "./css/notices.css";
-@import "./css/phone.css";
-@import "./css/toasts.css";
-@import "./css/guide-review.css";
