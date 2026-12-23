@@ -1,3 +1,5 @@
+import type { Rect } from "./world";
+
 export interface Camera {
   x: number;
   y: number;
@@ -83,6 +85,26 @@ export function screenToWorld(cam: Camera, p: Pt, view: View): Pt {
   return {
     x: cam.x + (p.x - view.w / 2) / cam.zoom,
     y: cam.y + (p.y - view.h / 2) / cam.zoom,
+  };
+}
+
+/** screenToWorld の逆。 */
+export function worldToScreen(cam: Camera, p: Pt, view: View): Pt {
+  return {
+    x: (p.x - cam.x) * cam.zoom + view.w / 2,
+    y: (p.y - cam.y) * cam.zoom + view.h / 2,
+  };
+}
+
+/** 画面に見えている世界の四角（margin だけ外へ広げる。世界 px）。 */
+export function viewRect(cam: Camera, view: View, margin = 0): Rect {
+  const w = view.w / cam.zoom;
+  const h = view.h / cam.zoom;
+  return {
+    x: cam.x - w / 2 - margin,
+    y: cam.y - h / 2 - margin,
+    w: w + 2 * margin,
+    h: h + 2 * margin,
   };
 }
 

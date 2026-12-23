@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 import { CONTENT } from "../content";
 import { newGame } from "../core/state";
-import { clampCamera } from "./camera";
+import { clampCamera, viewRect } from "./camera";
 import { FEVER_FALLBACK_U, updateFever } from "../core/fever";
 import { seededRng } from "../core/game";
 import { feverViewHint, SPOT_CLEARANCE, uncovered } from "./map-view";
-import { viewRect } from "./scene-logic";
 import { layoutWorld, type Rect, type WorldLayout } from "./world";
 
 describe("fever hint on the real 896px world", () => {

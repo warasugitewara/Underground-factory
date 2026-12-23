@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import type { LayerLine } from "../core/rates";
+import { viewRect } from "./camera";
 import {
   BeltClock,
   BELT_MAX,
@@ -31,7 +32,6 @@ import {
   lineMarks,
   newCatBrain,
   stepCat,
-  viewRect,
   zoneX,
 } from "./scene-logic";
 import { GRID_TOP, LAYER_H, ROWS, SHAFT_X, SLOT, ZONES } from "./world";

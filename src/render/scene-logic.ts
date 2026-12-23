@@ -3,7 +3,6 @@ import { t } from "../content/strings";
 import type { LayerLive, PowerLive, StageLive } from "../core/live";
 import { formatJa, formatMul } from "../core/numbers";
 import type { LayerLine } from "../core/rates";
-import type { Camera } from "./camera";
 import {
   GRID_TOP,
   HEADER_Y,
@@ -217,17 +216,7 @@ export function layerEarnText(l: LayerLive): string {
   return t("map.layer.earn", { money, pct: pct === 0 && l.share > 0 ? "<1" : pct });
 }
 
-// ---- カメラとカリング ----
-export function viewRect(cam: Camera, view: { w: number; h: number }, margin = 0): Rect {
-  const w = view.w / cam.zoom;
-  const h = view.h / cam.zoom;
-  return {
-    x: cam.x - w / 2 - margin,
-    y: cam.y - h / 2 - margin,
-    w: w + 2 * margin,
-    h: h + 2 * margin,
-  };
-}
+// ---- 見えている部分とカリング ----
 /**
  * ラベル（中心 center・大きさ size）を、層 layer の見えている部分（visible との重なり）の中に、
  * 端から margin 離して置く。見えている部分のほうが小さければ、その真ん中。層が見えていなければそのまま。
