@@ -51,12 +51,10 @@
   });
 </script>
 
-<section class="hud-cat" class:open aria-label={t("ui.cat.label")}>
+<section class={["hud-cat", { open }]} aria-label={t("ui.cat.label")}>
   {#if hud.mobile}
     <button
-      class="face"
-      class:news={news && !open}
-      class:guide-target={guideFeed && !open}
+      class={["face", { news: news && !open, "guide-target": guideFeed && !open }]}
       aria-label={t("ui.cat.open")}
       aria-expanded={open}
       onclick={() => (open = !open)}
@@ -68,7 +66,7 @@
   {/if}
   {#if showCare}
     <div class="care">
-      <div class="mood" class:sad={!v.catHappy}>
+      <div class={["mood", { sad: !v.catHappy }]}>
         <span>{t("ui.cat.label")}　{v.catHappy ? t("ui.cat.happy") : t("ui.cat.sad")}</span>
         <div
           class="meter"
@@ -92,12 +90,12 @@
         </div>
         <span class="next">{t("ui.cat.nextPoint", { n: v.feedsToNextPoint })}</span>
       </div>
-      <button class="feed" class:guide-target={guideFeed && v.canFeed} disabled={!v.canFeed} onclick={() => hud.act((g) => g.feedCat())}>
+      <button class={["feed", { "guide-target": guideFeed && v.canFeed }]} disabled={!v.canFeed} onclick={() => hud.act((g) => g.feedCat())}>
         {v.canFeed
           ? t("ui.feedCat")
           : t("ui.feedCooldown", { time: formatDuration(v.feedCooldownMs) })}
       </button>
-      <button class="house" class:news data-house-enter onclick={() => hud.openHouse()}
+      <button class={["house", { news }]} data-house-enter onclick={() => hud.openHouse()}
         >{t("ui.house.enter")}{#if news}<span class="dot" role="img" aria-label={t("ui.house.new")}
           ></span>{/if}</button
       >

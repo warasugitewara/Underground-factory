@@ -50,7 +50,7 @@
   }
 </script>
 
-<aside class="hud-shop" class:open aria-label={t("ui.shop")}>
+<aside class={["hud-shop", { open }]} aria-label={t("ui.shop")}>
   <SaveStatus {hud} />
   <div class="hud-tabs" role="tablist" tabindex="-1" onkeydown={onTabKey}>
     {#each TABS as id (id)}
@@ -59,9 +59,12 @@
         id="hud-tab-{id}"
         tabindex={focusTab === id ? 0 : -1}
         aria-selected={tab === id && (open || !hud.mobile)}
-        class:guide-target={id === "machines" &&
-          guideMachine !== null &&
-          (tab !== "machines" || (hud.mobile && !open))}
+        class={{
+          "guide-target":
+            id === "machines" &&
+            guideMachine !== null &&
+            (tab !== "machines" || (hud.mobile && !open)),
+        }}
         aria-controls="hud-shop-body"
         onclick={() => selectTab(id)}>{t(`ui.tab.${id}`)}</button
       >

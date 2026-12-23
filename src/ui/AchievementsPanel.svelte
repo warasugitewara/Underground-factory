@@ -22,7 +22,7 @@
 <p class="hud-ach-head">{v.achievements.header}</p>
 <ul class="hud-ach">
   {#each v.achievements.rows as a (a.id)}
-    <li class:done={a.done} data-ach={a.id}>
+    <li class={{ done: a.done }} data-ach={a.id}>
       <div class="top">
         <span class="name">{a.name}</span>
         {#if a.done}

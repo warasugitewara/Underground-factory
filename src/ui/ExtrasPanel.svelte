@@ -33,7 +33,7 @@
       <div class="desc">{x.worm.count}</div>
     </div>
     {#each x.worm.list as w (w.id)}
-      <button class="pop" class:golden={w.golden} data-worm={w.id} onclick={() => hud.act((g) => g.popWorm(w.id))}
+      <button class={["pop", { golden: w.golden }]} data-worm={w.id} onclick={() => hud.act((g) => g.popWorm(w.id))}
         >{#if w.golden}<span class="tag">{t("ui.extras.worm.golden")}</span>{/if}{w.text}</button
       >
     {/each}
@@ -125,10 +125,10 @@
   <div class="desc">{x.season.bonus}</div>
   <ul class="seasons">
     {#each x.season.seasons as se (se.id)}
-      <li class:now={se.id === x.season.active} data-season={se.id}>
+      <li class={{ now: se.id === x.season.active }} data-season={se.id}>
         <span class="nm">{se.name} {se.found}/{se.ores.length}</span>
         {#each se.ores as o (o.id)}
-          <span class="ore" class:found={o.found}>{o.found ? o.name : "？？？"}</span>
+          <span class={["ore", { found: o.found }]}>{o.found ? o.name : "？？？"}</span>
         {/each}
       </li>
     {/each}

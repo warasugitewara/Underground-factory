@@ -23,7 +23,7 @@
   $effect(() => () => clearTimeout(freshTimer));
 </script>
 
-<div class="clock {clock.period}" class:fresh title={t("ui.clock.title")} data-testid="clock">
+<div class={["clock", clock.period, { fresh }]} title={t("ui.clock.title")} data-testid="clock">
   <span class="label">{t(`ui.clock.period.${clock.period}`)} {t("ui.clock.day", { n: formatCount(clock.day) })}</span>
   <b class="clock-value">{clock.time}</b>
 </div>

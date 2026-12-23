@@ -39,7 +39,7 @@
 
 <!-- 値段のボタン。買えないときは「あと12秒」を添えて、読み上げの説明にもする -->
 {#snippet price(p: Priced, id: string, label: string, onclick: () => void)}
-  {@const wait = !p.affordable ? p.wait : undefined}
+  {const wait = $derived(!p.affordable ? p.wait : undefined)}
   <button
     class="price"
     disabled={!p.affordable}
@@ -54,8 +54,8 @@
 {/snippet}
 
 {#each rows as row (row.id)}
-  {@const away = row.home !== undefined && !row.home.here}
-  <div class="hud-row" class:guide-target={target === row.id} class:away data-machine={row.id}>
+  {const away = $derived(row.home !== undefined && !row.home.here)}
+  <div class={["hud-row", { "guide-target": target === row.id, away }]} data-machine={row.id}>
     <div class="info">
       <div class="name">
         {row.name}{#if row.count !== undefined && countLabel}<span class="count"
@@ -64,7 +64,7 @@
       </div>
       <div class="desc">{row.desc}</div>
       {#if row.home}
-        <div class="where" class:only={away}>{row.home.why}</div>
+        <div class={["where", { only: away }]}>{row.home.why}</div>
       {:else if row.placement === "surface" || row.placement === "frontier"}
         <div class="where">{t(`ui.placement.${row.placement}`)}</div>
       {/if}
@@ -79,9 +79,11 @@
         onclick={() => hud.setPlaceLayer(row.home!.layer)}>{row.home.go}</button
       >
     {:else}
-      {@const label = row.amountText
-        ? t("ui.buyForN", { name: row.name, n: row.buyCount ?? 1, cost: row.costText })
-        : t("ui.buyFor", { name: row.name, cost: row.costText })}
+      {const label = $derived(
+        row.amountText
+          ? t("ui.buyForN", { name: row.name, n: row.buyCount ?? 1, cost: row.costText })
+          : t("ui.buyFor", { name: row.name, cost: row.costText }),
+      )}
       {@render price(row, row.id, label, () => buy(row))}
     {/if}
   </div>

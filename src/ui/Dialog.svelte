@@ -31,7 +31,7 @@
 <div class="hud-dialog-backdrop" onkeydown={(e) => e.key === "Escape" && onclose?.()}>
   <div
     class="hud-dialog"
-    use:focusFirstButton
+    {@attach focusFirstButton}
     {role}
     aria-modal="true"
     aria-labelledby={labelledby}

@@ -41,8 +41,7 @@
 {:else}
   <div class="hud-save">
     <span
-      class="status"
-      class:failed={st?.kind === "failed"}
+      class={["status", { failed: st?.kind === "failed" }]}
       role="status"
       title={text}
       data-testid="save-status"

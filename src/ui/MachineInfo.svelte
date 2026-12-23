@@ -64,7 +64,7 @@
     <ul>
       <li>{info.count}</li>
       {#each info.lines as line (line.text)}
-        <li class:warn={line.tone === "warn"}>{line.text}</li>
+        <li class={{ warn: line.tone === "warn" }}>{line.text}</li>
       {/each}
     </ul>
     {#if info.total}

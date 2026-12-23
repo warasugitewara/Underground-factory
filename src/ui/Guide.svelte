@@ -46,8 +46,7 @@
 
 {#if guide && words}
   <div
-    class="hud-guide"
-    class:dodge
+    class={["hud-guide", { dodge }]}
     style:transform={shift ? `translateY(${shift}px)` : undefined}
     bind:this={box}
     data-testid="guide"

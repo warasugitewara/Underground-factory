@@ -53,7 +53,7 @@
   <div class="hud-dialog-backdrop" onkeydown={onKey}>
     <div
       class="hud-dialog hud-house"
-      use:focusFirst
+      {@attach focusFirst}
       role="dialog"
       aria-modal="true"
       aria-labelledby="hud-house-title"
@@ -86,7 +86,7 @@
         <p class="slots" data-house-slots>{hv.slots}</p>
         <ul class="rows">
           {#each hv.rows as r (r.id)}
-            <li class="row" class:hidden={r.hidden} data-furniture={r.id}>
+            <li class={["row", { hidden: r.hidden }]} data-furniture={r.id}>
               <div class="name">
                 <span class="spot">{t(`ui.house.spot.${r.spot}`)}</span>
                 {r.name}

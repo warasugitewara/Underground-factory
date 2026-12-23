@@ -25,7 +25,7 @@
     <span class="sub num">{t("ui.perSec", { rate: formatJa(v.orePerSec) })}</span>
   </span>
   {#if showPower}
-    <span class="res power" class:short>
+    <span class={["res power", { short }]}>
       <span class="label">{t("ui.power")}</span>
       <b>{formatCount(v.powerUse)}/{formatCount(v.powerGen)}</b>
       <span class="bar" role="presentation"><i style:width="{powerPct}%"></i></span>
