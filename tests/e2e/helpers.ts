@@ -140,7 +140,9 @@ export const hideTab = (page: Page): Promise<void> =>
 /** セーブの「その他」を開いて、そのダイアログを返す。 */
 export async function openSaveMenu(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: "セーブのその他の操作" }).click();
-  return page.getByRole("dialog", { name: "セーブのその他の操作" });
+  const menu = page.getByRole("dialog", { name: "セーブのその他の操作" });
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
 /** ショップの行（id は機械や強化の id）。 */
