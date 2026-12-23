@@ -1,37 +1,23 @@
 import type { SpriteDef } from "../types";
-import { FUR, RED, make, type Canvas } from "./draw";
+import { FUR, RED, make, sprite, type Canvas } from "./draw";
 
+/** 頭の形（幅 w・高さ 5）と両耳。顔は姿勢ごとに描く。 */
+function headShape(c: Canvas, x: number, y: number, w = 6): void {
+  c.bevel(x, y, w, 5, FUR);
+  c.dots("c", [x, y - 1], [x + w - 1, y - 1]);
+  c.dots("d", [x + 1, y - 1], [x + w - 2, y - 1]);
+}
+
+/** 目を開けた頭。 */
 function head(c: Canvas, x: number, y: number): void {
-  c.bevel(x, y, 6, 5, FUR);
-  c.px(x, y - 1, "c")
-    .px(x + 1, y - 1, "d")
-    .px(x + 4, y - 1, "d")
-    .px(x + 5, y - 1, "c");
-  c.px(x + 2, y + 2, "e")
-    .px(x + 4, y + 2, "e")
-    .px(x + 3, y + 3, "p");
+  headShape(c, x, y);
+  c.dots("e", [x + 2, y + 2], [x + 4, y + 2]).px(x + 3, y + 3, "p");
 }
 
 function walk(c: Canvas, i: number): void {
   // しっぽ（ゆらゆら）
-  const tail: [number, number][] =
-    i % 2 === 0
-      ? [
-          [2, 8],
-          [1, 7],
-          [1, 6],
-          [1, 5],
-          [2, 4],
-        ]
-      : [
-          [2, 8],
-          [1, 8],
-          [1, 7],
-          [1, 6],
-          [1, 5],
-        ];
-  for (const [x, y] of tail) c.px(x, y, "c");
-  c.px(tail[4]![0], tail[4]![1], "d");
+  if (i % 2 === 0) c.dots("c", [2, 8], [1, 7], [1, 6], [1, 5]).px(2, 4, "d");
+  else c.dots("c", [2, 8], [1, 8], [1, 7], [1, 6]).px(1, 5, "d");
   // 足：対角でふたつずつ上がる
   const legsX = [3, 5, 9, 11];
   const lifted = [[1, 2], [], [0, 3], []][i];
@@ -49,26 +35,17 @@ function walk(c: Canvas, i: number): void {
 function sleep(c: Canvas, i: number): void {
   c.ellipse(7.5, 11 - i * 0.5, 6, 3.2 + i * 0.4, FUR);
   c.hline(2, 13, 9, "d");
-  c.bevel(9, 8 + i, 5, 5, FUR);
-  c.px(9, 7 + i, "c")
-    .px(10, 7 + i, "d")
-    .px(12, 7 + i, "d")
-    .px(13, 7 + i, "c");
-  c.hline(10, 10 + i, 2, "e").hline(12, 10 + i, 2, "e");
+  headShape(c, 9, 8 + i, 5);
+  c.hline(10, 10 + i, 4, "e");
   c.px(12, 11 + i, "p");
   c.px(2, 12, "c").px(1, 11, "d");
   for (let k = 0; k < 3; k++) c.px(4 + k * 2, 9 - i, "d");
-  const o = i === 0 ? 0 : -2;
-  const z: [number, number][] = [
-    [10, 1],
-    [11, 1],
-    [12, 1],
-    [11, 2],
-    [10, 3],
-    [11, 3],
-    [12, 3],
-  ];
-  for (const [x, y] of z) c.px(x + i, y + o + 1, "h");
+  // 寝息の z（2 こま目は右上へのぼる）
+  const zx = 10 + i;
+  const zy = i === 0 ? 2 : 0;
+  c.hline(zx, zy, 3, "h")
+    .px(zx + 1, zy + 1, "h")
+    .hline(zx, zy + 2, 3, "h");
 }
 
 function eat(c: Canvas, i: number): void {
@@ -76,30 +53,11 @@ function eat(c: Canvas, i: number): void {
   c.px(2, 13, "d").px(4, 13, "d").px(7, 13, "d");
   c.ellipse(5, 8.5, 4.5, 3, FUR);
   c.px(3, 6, "d").px(5, 6, "d").px(7, 6, "d");
-  const tail: [number, number][] = i
-    ? [
-        [1, 8],
-        [0, 7],
-        [0, 6],
-        [1, 5],
-      ]
-    : [
-        [1, 8],
-        [1, 7],
-        [1, 6],
-        [1, 5],
-      ];
-  for (const [x, y] of tail) c.px(x, y, "c");
+  if (i) c.dots("c", [1, 8], [0, 7], [0, 6], [1, 5]);
+  else c.vline(1, 5, 4, "c");
   c.bevel(9, 12, 6, 2, RED);
   c.px(10, 11, "a").px(12, 11, "b");
-  c.bevel(8, 7 + i, 6, 5, FUR);
-  c.px(8, 6 + i, "c")
-    .px(9, 6 + i, "d")
-    .px(12, 6 + i, "d")
-    .px(13, 6 + i, "c");
-  c.px(10, 9 + i, "e")
-    .px(12, 9 + i, "e")
-    .px(11, 10 + i, "p");
+  head(c, 8, 7 + i);
 }
 
 /**
@@ -107,25 +65,8 @@ function eat(c: Canvas, i: number): void {
  */
 function pet(c: Canvas, i: number): void {
   // しっぽ：立てて先を振る（体の左に出す）
-  const tail: [number, number][] = i
-    ? [
-        [3, 12],
-        [2, 11],
-        [1, 10],
-        [1, 9],
-        [1, 8],
-        [2, 7],
-      ]
-    : [
-        [3, 12],
-        [2, 11],
-        [2, 10],
-        [2, 9],
-        [1, 8],
-        [1, 7],
-      ];
-  for (const [x, y] of tail) c.px(x, y, "c");
-  c.px(tail[5]![0], tail[5]![1], "d");
+  if (i) c.dots("c", [3, 12], [2, 11], [1, 10], [1, 9], [1, 8]).px(2, 7, "d");
+  else c.dots("c", [3, 12], [2, 11], [2, 10], [2, 9], [1, 8]).px(1, 7, "d");
   // 座った体（後ろ足をたたみ、前足をそろえる）
   c.ellipse(6.5, 10.5, 3.2, 3, FUR);
   c.rect(8, 8, 3, 4, "C").vline(10, 8, 4, "c");
@@ -134,17 +75,9 @@ function pet(c: Canvas, i: number): void {
   c.px(4, 8, "d").px(6, 8, "d");
   // 頭：目を細めて笑う（^ ^）、ほおを赤く
   const y = 3 + i;
-  c.bevel(8, y, 6, 5, FUR);
-  c.px(8, y - 1, "c")
-    .px(9, y - 1, "d")
-    .px(12, y - 1, "d")
-    .px(13, y - 1, "c");
-  c.px(9, y + 2, "e")
-    .px(10, y + 1, "e")
-    .px(12, y + 1, "e")
-    .px(13, y + 2, "e");
-  c.px(9, y + 3, "p").px(13, y + 3, "p");
-  c.px(11, y + 3, "e");
+  headShape(c, 8, y);
+  c.dots("e", [9, y + 2], [10, y + 1], [12, y + 1], [13, y + 2]);
+  c.dots("p", [9, y + 3], [13, y + 3]).px(11, y + 3, "e");
 }
 
 /**
@@ -174,18 +107,14 @@ function hiss(c: Canvas, i: number): void {
 }
 
 /** なでたときに猫の上に浮かぶハート（8x8）。 */
-const catHeart = make("cat-heart", 8, 8, 1, 0, (c) => {
-  const rows = [".RR.RR..", "RRRRRRR.", "RRRRRRR.", ".RRRRR..", "..RRR...", "...R...."];
-  rows.forEach((r, y) => r.split("").forEach((ch, x) => ch !== "." && c.px(x, y + 1, ch)));
-  c.px(1, 2, "p").px(2, 2, "p");
-  c.px(5, 3, "r").px(4, 4, "r").px(3, 5, "r");
-});
+const catHeart = sprite("cat-heart", 8, 8, [
+  [".kk.kk..", "kRRkRRk.", "RppRRRRk", "RRRRRrRk", "kRRRrRk.", ".kRrRk..", "..kRk...", "...k...."],
+]);
 
 /** 威嚇のときに頭の上に出る怒りマーク（8x8）。 */
-const catAngry = make("cat-angry", 8, 8, 1, 0, (c) => {
-  const rows = [".R...R..", "RR...RR.", "........", "........", "RR...RR.", ".R...R.."];
-  rows.forEach((r, y) => r.split("").forEach((ch, x) => ch !== "." && c.px(x, y + 1, ch)));
-});
+const catAngry = sprite("cat-angry", 8, 8, [
+  [".k...k..", "kRk.kRk.", "RRk.kRRk", "kk...kk.", "kk...kk.", "RRk.kRRk", "kRk.kRk.", ".k...k.."],
+]);
 
 /** 猫の姿勢：歩く・眠る・食べる・なでられる・威嚇（スプライトは cat-<姿勢>）。 */
 export type CatPose = "walk" | "sleep" | "eat" | "pet" | "hiss";

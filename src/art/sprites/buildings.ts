@@ -23,7 +23,7 @@ function window(c: Canvas, x: number, y: number, w: number, h: number): void {
 const hq = make("hq", 32, 32, 2, 1.5, (c, i) => {
   // 屋根と煙突
   c.bevel(24, 2, 4, 6, STONE);
-  c.line(7, 0, 7, 0, "M");
+  c.px(7, 0, "M");
   c.vline(6, 1, 5, "M");
   c.px(5, 1, "T")
     .px(7, 1, "T")

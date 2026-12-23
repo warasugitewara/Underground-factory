@@ -115,13 +115,7 @@ const digFace = make(
     FACE_ROCKS.forEach(([x, y, w, h], k) => {
       // 色を少しずつ変え、角を落として、れんがでなく岩に見せる
       c.bevel(x, y, w, h, k % 3 === 1 ? ["s", "q", "q"] : STONE);
-      for (const [cx, cy] of [
-        [x, y],
-        [x + w - 1, y],
-        [x, y + h - 1],
-        [x + w - 1, y + h - 1],
-      ] as const)
-        c.px(cx, cy, "k");
+      c.dots("k", [x, y], [x + w - 1, y], [x, y + h - 1], [x + w - 1, y + h - 1]);
       if (w > 10 && h > 7) c.px(x + 1, y + 1, "k").px(x + w - 2, y + h - 2, "k");
       // 岩の面のざらつき
       c.px(x + 2 + ((x * 7) % Math.max(1, w - 4)), y + 2 + ((y * 5) % Math.max(1, h - 4)), "s");
@@ -136,8 +130,7 @@ const digFace = make(
       c.disc(x, y, r, ORE);
     }
     // きらめき（こまごとに別の粒が光る）
-    const sparks =
-      i === 0 ? FACE_ORE.filter((_, k) => k % 2 === 0) : FACE_ORE.filter((_, k) => k % 2);
+    const sparks = FACE_ORE.filter((_, k) => k % 2 === i);
     for (const [x, y, r] of sparks) c.px(Math.round(x - r / 2), Math.round(y - r / 2), "h");
   },
   false,

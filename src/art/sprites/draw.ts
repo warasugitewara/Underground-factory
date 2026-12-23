@@ -17,6 +17,11 @@ export class Canvas {
     if (x >= 0 && y >= 0 && x < this.w && y < this.h) this.g[y]![x] = ch;
     return this;
   }
+  /** 同じ色の点をいくつか。 */
+  dots(ch: string, ...points: [x: number, y: number][]): this {
+    for (const [x, y] of points) this.px(x, y, ch);
+    return this;
+  }
   get(x: number, y: number): string {
     return x >= 0 && y >= 0 && x < this.w && y < this.h ? this.g[y]![x]! : ".";
   }
