@@ -881,7 +881,7 @@ export const ja: Record<string, string> = {
   "furniture.safe.name": "金庫",
   "furniture.safe.desc": "出荷 ×1.5",
   "furniture.lamp.name": "鉱夫のランプ",
-  "furniture.lamp.desc": "鉱脈が光っている時間 ×1.25",
+  "furniture.lamp.desc": "鉱脈フィーバーの効果時間 ×1.25",
   "furniture.sofa.name": "猫足のソファ",
   "furniture.sofa.desc": "ごきげんな猫の特典 ×1.25",
   "furniture.motto.name": "社訓の額",
