@@ -2,6 +2,7 @@ import { BALANCE, byId } from "../content";
 import type { Content, MachineDef } from "../content";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
 import { countOf, stageCountAt, tierCountsAt } from "./machine-index";
+import { earn } from "./money";
 import { computeRates } from "./rates";
 import { tierOf, type MergeTier } from "./tier";
 import type { GameState, MachineInstance } from "./types";
@@ -17,9 +18,7 @@ export function click(s: GameState, c: Content): ClickResult {
   const money = Number.isFinite(r.clickMoney) ? r.clickMoney : 0;
   const before = s.depth;
   s.stats.clicks++;
-  s.money += money;
-  s.earnedThisRun += money;
-  s.earnedAllTime += money;
+  earn(s, money);
   const newLayers = advanceDepth(s, c, r.clickPower);
   return { money, meters: s.depth - before, newLayers };
 }

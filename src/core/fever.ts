@@ -4,6 +4,7 @@ import { comboCount, SPECIAL_STAGES } from "./combo";
 import { unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
 import { machineIndex } from "./machine-index";
+import { earn } from "./money";
 import { computeRates, currentLayer } from "./rates";
 import { findSeasonOre } from "./season";
 import type { FeverClaim, FeverKind, FeverOutcome, FeverViewHint, GameState, Rng } from "./types";
@@ -198,10 +199,7 @@ export function claimFever(s: GameState, c: Content, rng: Rng): FeverClaim | nul
     return out;
   };
   if (kind === "lucky") {
-    const gain = Math.min(s.money * 0.15, computeRates(s, c).moneyPerSec * 900);
-    s.money += gain;
-    s.earnedThisRun += gain;
-    s.earnedAllTime += gain;
+    earn(s, Math.min(s.money * 0.15, computeRates(s, c).moneyPerSec * 900));
     return done({ kind });
   }
   const durMul = mult(collectEffects(s, c), { kind: "feverDuration" });

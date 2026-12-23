@@ -2,6 +2,7 @@ import { BALANCE } from "../content";
 import type { Content } from "../content";
 import { collectEffects, isCatHappy, mult } from "./effects";
 import { countOf } from "./machine-index";
+import { earn } from "./money";
 import type { GameState, Rng } from "./types";
 
 const HOUR_MS = 3_600_000;
@@ -82,8 +83,6 @@ export function updateCatFind(s: GameState, moneyPerSec: number, rng: Rng): numb
   if (!isCatHappy(s)) return 0;
   const income = Number.isFinite(moneyPerSec) && moneyPerSec > 0 ? moneyPerSec : 0;
   const gain = Math.max(BALANCE.catFindMinMoney, income * BALANCE.catFindIncomeSec);
-  s.money += gain;
-  s.earnedThisRun += gain;
-  s.earnedAllTime += gain;
+  earn(s, gain);
   return gain;
 }

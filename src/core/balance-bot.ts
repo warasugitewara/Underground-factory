@@ -28,6 +28,7 @@ import {
   withModule,
   type LayerMuls,
 } from "./layer-settings";
+import { earn } from "./money";
 import { applyOffline } from "./offline";
 import { pendingBlueprints } from "./prestige";
 import { computeRates, currentLayer, type Rates } from "./rates";
@@ -581,9 +582,7 @@ export function runBot(
           }
           const r = clickRates;
           s.stats.clicks += n;
-          s.money += r.clickMoney * n;
-          s.earnedThisRun += r.clickMoney * n;
-          s.earnedAllTime += r.clickMoney * n;
+          earn(s, r.clickMoney * n);
           advanceDepth(s, c, r.clickPower * n);
         }
       }

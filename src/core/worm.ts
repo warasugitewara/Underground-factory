@@ -4,6 +4,7 @@
 import { BALANCE } from "../content";
 import type { Content } from "../content";
 import { unlockedLayers } from "./dig";
+import { earn } from "./money";
 import { newWorms } from "./state";
 import type { GameState, Rng, Worm } from "./types";
 
@@ -105,9 +106,7 @@ export function updateWorms(s: GameState, c: Content, rng: Rng): boolean {
 /** 倒したワームのぶんを受け取る（お金・稼いだ額に足し、倒した数を数える）。 */
 function take(s: GameState, w: Worm): number {
   const gain = wormReward(s, w);
-  s.money += gain;
-  s.earnedThisRun += gain;
-  s.earnedAllTime += gain;
+  earn(s, gain);
   s.worms.popped += 1;
   if (w.golden) s.worms.goldenPopped += 1;
   return gain;
