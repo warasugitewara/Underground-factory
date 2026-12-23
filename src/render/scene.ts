@@ -1,34 +1,28 @@
 // 全画面の工場マップ（PixiJS）。描画の部品を組み立て、カメラと入力をつなぐ。
-import { tierOf } from "../core/tier";
 import { Application, Container, TextureSource, type Ticker } from "pixi.js";
-import { feverClaimText } from "../content/fever-text";
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
-import type { ClickResult } from "../core/actions";
 import { clockOf } from "../core/daytime";
-import { formatJa } from "../core/numbers";
 import { liveFor, type LiveView } from "../core/live";
 import type { LayerLine, Rates } from "../core/rates";
 import { activeSeason } from "../core/season";
 import type { GameState } from "../core/types";
 import { CameraControl } from "./camera-control";
 import { bindMapInput } from "./map-input";
-import { feverViewHint, type GameLike, type MachineHover, type MapView } from "./map-view";
+import { MapTargets } from "./map-targets";
+import { feverViewHint, type GameLike, type MapView } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
-import { isHouseDoor } from "./house-door";
 import { HouseHintView } from "./house-hint-view";
-import { BeltClock, contains, digHint, digHintAlpha } from "./scene-logic";
+import { BeltClock, digHint, digHintAlpha } from "./scene-logic";
 import { Machines } from "./scene-machines";
 import { label, Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
-import { depthToY, layoutWorld, machineAt, SHAFT_X, type WorldLayout } from "./world";
+import { depthToY, layoutWorld, SHAFT_X, type WorldLayout } from "./world";
 import { WormsView } from "./worms-view";
 
 export type { GameLike, MachineHover, MapView } from "./map-view";
-
-type Pt = { x: number; y: number };
 
 /** 生産レートは毎フレームでなくてよい（重い計算を間引く）。 */
 const RATES_EVERY_S = 0.25;
@@ -38,6 +32,12 @@ const LABEL_CLEAR = { right: 64, bottom: 96 };
 
 /** 画面の密度（2 より上は 2 として描く：重くなりすぎないように）。 */
 const deviceRatio = () => Math.min(2, window.devicePixelRatio || 1);
+
+/** 端末の設定（途中で変わることがあるので、使うたびに聞く）。 */
+const media = (query: string) => {
+  const m = window.matchMedia?.(query);
+  return () => !!m?.matches;
+};
 
 async function fontsReady(): Promise<void> {
   const fonts = document.fonts;
@@ -111,8 +111,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   hint.anchor.set(0.5, 1);
   hint.visible = false;
   app.stage.addChild(world, fx.screen, hint);
-  const coarse = window.matchMedia?.("(pointer: coarse)");
-  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  const coarse = media("(pointer: coarse)");
+  const still = media("(prefers-reduced-motion: reduce)");
   let hintKey: string | null = null;
 
   // ---- 配置 ----
@@ -127,18 +127,6 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     layout = layoutWorld(s, c);
   };
 
-  // ---- 機械の説明（ホバー・タップ） ----
-  const defs = new Map(c.machines.map((m) => [m.id, m]));
-  const hoverListeners = new Set<(h: MachineHover | null) => void>();
-  const houseListeners = new Set<() => void>();
-  let hoverId: number | null = null;
-  const emitHover = (h: MachineHover | null) => {
-    if (!h && hoverId === null) return;
-    hoverId = h?.id ?? null;
-    machines.setFocus(hoverId);
-    for (const cb of hoverListeners) cb(h);
-  };
-
   // ---- カメラ ----
   // 大きさは host の CSS px で持つ（renderer の screen は解像度で割った端数を含むことがある）
   const hostSize = () => ({
@@ -150,10 +138,28 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     () => ({ w: layout.width, h: layout.height }),
     layout.frontierY,
   );
+  const onResize = () => camera.resize(hostSize());
+  app.renderer.on("resize", onResize);
+
+  // ---- 押せるものと入力 ----
+  const targets = new MapTargets({
+    game,
+    content: c,
+    canvas,
+    camera,
+    layout: () => layout,
+    still,
+    terrain,
+    machines,
+    fever,
+    worms,
+    cat,
+    fx,
+  });
   // いちばん先に登録する：HUD に知らせるより前に、絵のほうを動かしておく
   camera.onChange((cam, view) => {
     // マップが動いたら、出している説明は位置がずれるので消す
-    emitHover(null);
+    targets.hideCard();
     // 画面に合わせた拡大率は小数になる。ドット絵は nearest のまま描く（小数倍のぼかしより、ときどき
     // 1px 太い列が出るほうが目立たない：Ruling AD の記録を参照）。世界の原点は機器の整数 px に置き、
     // ドットの並びがパンで揺れないようにする
@@ -164,128 +170,12 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       Math.round((view.h / 2 - cam.y * cam.zoom) * r) / r,
     );
   });
-  const onResize = () => camera.resize(hostSize());
-  app.renderer.on("resize", onResize);
-
-  const faceCenter = (): Pt => ({
-    x: layout.digFace.x + layout.digFace.w / 2,
-    y: layout.digFace.y + layout.digFace.h / 3,
-  });
-
-  // ---- クリック（掘る）とフィーバー ----
-  const shownClicks = new WeakSet<object>();
-  let tapAt: Pt | null = null;
-  const showClick = (r: ClickResult, at: Pt) => {
-    if (shownClicks.has(r)) return;
-    shownClicks.add(r);
-    fx.float(t("map.gain", { money: formatJa(r.money) }), at);
-  };
-  // HUD など別の場所からのクリックも、最前線から数字を出す（自分のタップは二重にしない）
-  const offClick = game.on("click", (r) => {
-    terrain.strike(); // つるはしを岩に当てる
-    showClick(r, tapAt ?? faceCenter());
-  });
-
-  /** 画面の点の下の機械（「×N」にまとめた分は無し）。 */
-  const machineHit = (screen: Pt): MachineHover | null => {
-    const m = machineAt(layout, game.state, camera.toWorld(screen));
-    const def = m && defs.get(m.type);
-    if (!m || !def) return null;
-    return { id: m.id, type: m.type, layer: m.layer, tier: tierOf(m), stage: def.stage, screen };
-  };
-
-  // 通しテスト用：猫をなでた回数（canvas の中は DOM から見えない）
-  let catPets = 0;
-  let catHisses = 0;
-  let catFevers = 0;
-  const tap = (screen: Pt) => {
-    const w = camera.toWorld(screen);
-    const spot = fever.hit(w);
-    // 地底のワーム（C6）：押したら倒して、返ったお金を出す（鉱脈が重なっていれば鉱脈が先）
-    const worm = !spot && game.popWorm ? worms.hit(w) : null;
-    if (worm) {
-      emitHover(null);
-      const r = game.popWorm!(worm.id);
-      if (r) {
-        const color = r.golden ? 0xffe27a : 0xe89a9a;
-        fx.float(t("map.gain", { money: formatJa(r.money) }), worm, color, r.golden ? 26 : 20);
-        if (!reducedMotion?.matches) fx.chipsAt(worm, color);
-      }
-      return;
-    }
-    // 猫を押したら、なでる（飾りの反応だけ。猫は機械より前に描くので、重なる機械より先）
-    if (!spot && cat.hit(w)) {
-      emitHover(null);
-      const r = cat.pet();
-      canvas.dataset.catPets = String(++catPets);
-      if (r === "hiss") {
-        // しつこくなですぎた：威嚇（飾りだけ）
-        canvas.dataset.catHisses = String(++catHisses);
-        fx.float(t("map.cat.hiss"), cat.head(), 0xe8836a, 18);
-      } else if (r === "pet" && game.petCat?.()) {
-        // ごく低い確率で、猫がごきげんになって短い鉱脈フィーバー
-        canvas.dataset.catFevers = String(++catFevers);
-        const at = cat.head();
-        fx.float(t("fever.cat"), at, 0xffd98a, 20);
-        if (!reducedMotion?.matches) {
-          fx.ring(at, 0xffd98a);
-          fx.chipsAt(at, 0xffd98a);
-        }
-      }
-      return;
-    }
-    // 地上の猫小屋（家）を押したら家の中へ（鉱脈・ワームが重なっていればそちらが先）
-    if (!spot && isHouseDoor(w)) {
-      emitHover(null);
-      for (const cb of houseListeners) cb();
-      return;
-    }
-    // 機械をタップしたら説明を出す。ほかの場所なら消して、いつもどおり（掘る・フィーバー）
-    emitHover(spot || contains(layout.digFace, w) ? null : machineHit(screen));
-    if (spot) {
-      const claim = game.claimFever();
-      if (claim) {
-        fx.float(feverClaimText(claim), spot, 0xffd98a, 20);
-        if (claim.comboUp) {
-          // コンボ：大きな「コンボ！×n」と、光の輪とかけら（動きを減らす設定では文字だけ）
-          fx.float(t("fx.combo", { n: claim.combo }), { x: spot.x, y: spot.y - 28 }, 0xffe27a, 34);
-          if (!reducedMotion?.matches) {
-            fx.ring(spot, 0xffd98a);
-            fx.chipsAt(spot, 0xffd98a);
-          }
-        }
-      }
-      return;
-    }
-    if (contains(layout.digFace, w)) {
-      tapAt = w;
-      try {
-        showClick(game.click(), w);
-      } finally {
-        tapAt = null;
-      }
-      fx.chipsAt(w, 0xa39c8c);
-    }
-  };
-
-  const updateHover = (p: Pt | null, dragging: boolean) => {
-    const w = p && camera.toWorld(p);
-    const overFace = !!w && contains(layout.digFace, w);
-    const over =
-      overFace || (!!w && (!!fever.hit(w) || !!worms.hit(w) || cat.hit(w) || isHouseDoor(w)));
-    terrain.setHover(overFace);
-    // ドラッグ中は説明を出さない
-    const machine = p && !over && !dragging ? machineHit(p) : null;
-    emitHover(machine);
-    canvas.style.cursor = over ? "pointer" : machine ? "help" : dragging ? "grabbing" : "grab";
-  };
-
-  const unbindInput = bindMapInput(canvas, camera, { tap, hover: updateHover });
+  const unbindInput = bindMapInput(canvas, camera, targets);
   canvas.style.cursor = "grab";
 
   const HINT_MARGIN = 8;
   const updateHint = () => {
-    const key = digHint(game.state.stats.clicks, !!coarse?.matches);
+    const key = digHint(game.state.stats.clicks, coarse());
     if (key !== hintKey) {
       hintKey = key;
       // canvas の中身は DOM から見えないので、いまの案内を属性にも写す（通しテスト用）
@@ -357,8 +247,9 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     belts.advance(dt);
 
     const vr = camera.visible(32);
-    terrain.still = reducedMotion?.matches ?? false;
-    cat.still = terrain.still;
+    const reduced = still();
+    terrain.still = reduced;
+    cat.still = reduced;
     terrain.setWorkshop(s.craft.level, s.craft.make.length > 0);
     const city = terrain.setCity(s.city.built);
     if (city !== cityAttr) {
@@ -386,7 +277,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     worms.update(s, layout, time);
     fever.update(s, layout, time, activeSeason(s, c)?.color);
     cat.update(s, time, dt);
-    houseHint.update(s, time, !!reducedMotion?.matches);
+    houseHint.update(s, time, reduced);
     fx.update(dt, camera.toScreen);
     updateHint();
   };
@@ -420,21 +311,13 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       terrain.setNumbers(show);
       canvas.dataset.numbers = show ? "on" : "off";
     },
-    onMachineHover(cb) {
-      hoverListeners.add(cb);
-      return () => hoverListeners.delete(cb);
-    },
-    onOpenHouse(cb) {
-      houseListeners.add(cb);
-      return () => houseListeners.delete(cb);
-    },
+    onMachineHover: (cb) => targets.onMachineHover(cb),
+    onOpenHouse: (cb) => targets.onOpenHouse(cb),
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      offClick();
+      targets.destroy();
       camera.clearListeners();
-      hoverListeners.clear();
-      houseListeners.clear();
       app.ticker.remove(frame);
       app.renderer.off("resize", onResize);
       unbindInput();

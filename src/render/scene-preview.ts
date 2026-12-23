@@ -48,6 +48,8 @@ const game: GameLike = {
     return r;
   },
   claimFever: () => null,
+  petCat: () => false,
+  popWorm: () => null,
   on(_ev, cb) {
     clickListeners.add(cb);
     return () => clickListeners.delete(cb);
