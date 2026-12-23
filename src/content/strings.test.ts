@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 import { ja } from "./strings";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
-/** t("ui.…") / t('fever.…') / t("cat.…") の文字列リテラル。 */
-const KEY_RE = /\bt\(\s*["']((?:ui|fever|cat)\.[^"'$]+)["']/g;
+/** t("ui.…") / t('info.…') の文字列リテラル。 */
+const KEY_RE = /\bt\(\s*["']([^"'$]+)["']/g;
 
 function files(dir: string): string[] {
   const out: string[] = [];
@@ -19,7 +19,7 @@ function files(dir: string): string[] {
 }
 
 describe("strings", () => {
-  it("every ui.* / fever.* / cat.* key used by t() exists in ja", () => {
+  it("every literal key used by t() exists in ja", () => {
     const used = new Set<string>();
     for (const f of files(SRC)) {
       for (const m of readFileSync(f, "utf8").matchAll(KEY_RE)) used.add(m[1]!);

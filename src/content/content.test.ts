@@ -204,7 +204,8 @@ describe("content integrity", () => {
 describe("t()", () => {
   it("replaces {vars} and falls back to the key", () => {
     expect(t("missing.key")).toBe("missing.key");
-    expect(t("ui.welcomeBack", { money: "1.2万" })).toBe("おかえりなさい！ お金 +1.2万");
-    expect(t("ui.cost")).toBe("費用 {cost}");
+    expect(t("ui.nextLayer", { name: "岩盤", time: "5分" })).toBe("岩盤まで あと5分");
+    expect(t("ui.nextLayer", { name: "岩盤" })).toBe("岩盤まで あと{time}");
+    expect(t("ui.nextLayer")).toBe("{name}まで あと{time}");
   });
 });
