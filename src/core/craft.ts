@@ -2,7 +2,7 @@
 // 作る部品を選んでおくと、工房の速さの範囲で作り続ける（留守中も）。上の部品に要る下の部品が足りなければ、
 // その場で下の部品から作る（自動クラフト）。使った延べ棒は売らないので、そのぶん収入が減る。
 // 部品はお金と一緒に「部品の強化」を買うのに使う。
-import { BALANCE } from "../content";
+import { BALANCE, byId } from "../content";
 import type { Content, PartDef, PartUpgradeDef } from "../content";
 import { isUnlocked } from "./dig";
 import { newCraft } from "./state";
@@ -65,7 +65,7 @@ interface Pool {
 function pools(c: Content, rates: Rates, sec: number): Map<string, Pool> {
   const out = new Map<string, Pool>();
   for (const line of rates.lines) {
-    const def = c.layers.find((l) => l.id === line.layer);
+    const def = byId(c.layers, line.layer);
     if (!def || !(line.ingot > 0)) continue;
     const base = line.ore * def.oreValue + line.ingot * def.ingotValue;
     const price = base > 0 ? (line.moneyPerSec * def.ingotValue) / base : 0;
@@ -193,7 +193,7 @@ export function canBuyPartUpgrade(s: GameState, u: PartUpgradeDef): boolean {
 
 /** 部品の強化を買う（お金と部品を払う）。 */
 export function buyPartUpgrade(s: GameState, c: Content, id: string): boolean {
-  const u = c.partUpgrades.find((x) => x.id === id);
+  const u = byId(c.partUpgrades, id);
   if (!u || !canBuyPartUpgrade(s, u)) return false;
   s.money -= u.cost;
   for (const [part, n] of Object.entries(u.parts))

@@ -1,5 +1,6 @@
 // 家の中（猫小屋の中）：家具を買って持つ（所持ボーナス）・壁と床の枠に置く（設置ボーナス）・猫の見た目を選ぶ。
 // 家具と見た目は移転しても残る。純粋（時計・乱数・DOM に触らない）。
+import { byId } from "../content";
 import type { Content, Effect, FurnitureDef, FurnitureSpot } from "../content";
 import { CAT_COATS, CAT_COLLARS, HOUSE } from "../content/house";
 import type { GameState } from "./types";
@@ -28,15 +29,10 @@ export function visitHouse(s: GameState): boolean {
   return true;
 }
 
-/** 家具の定義（知らない id なら undefined）。 */
-export function furnitureDef(c: Content, id: string): FurnitureDef | undefined {
-  return c.furniture.find((f) => f.id === id);
-}
-
 /** 持っている家具の数（知っている家具だけ数える）。 */
 export function ownedFurniture(s: GameState, c: Content): number {
   let n = 0;
-  for (const id of s.house.owned) if (furnitureDef(c, id)) n++;
+  for (const id of s.house.owned) if (byId(c.furniture, id)) n++;
   return n;
 }
 
@@ -49,7 +45,7 @@ export function ownedBonus(s: GameState, c: Content): number {
 export function placedIn(s: GameState, c: Content, spot: FurnitureSpot): FurnitureDef[] {
   const out: FurnitureDef[] = [];
   for (const id of s.house.placed) {
-    const d = furnitureDef(c, id);
+    const d = byId(c.furniture, id);
     if (d && d.spot === spot) out.push(d);
   }
   return out;
@@ -72,7 +68,7 @@ export function houseEffects(s: GameState, c: Content): Effect[] {
 }
 
 /** 買っていない家具のうち、並び（安い順）の先頭から何個まで名前を見せるか。それより先は「？？？」で、まだ買えない。 */
-export const FURNITURE_SHOW_AHEAD = 2;
+const FURNITURE_SHOW_AHEAD = 2;
 
 /** 家具 id の名前と特典を見せているか（持っているか、買っていないものの先頭から FURNITURE_SHOW_AHEAD 個まで）。 */
 export function furnitureShown(s: GameState, c: Content, id: string): boolean {
@@ -93,7 +89,7 @@ export function furnitureShown(s: GameState, c: Content, id: string): boolean {
  * 払って持つ。その場所に空いた枠があれば、そのまま置く。買えたら true。
  */
 export function buyFurniture(s: GameState, c: Content, id: string): boolean {
-  const d = furnitureDef(c, id);
+  const d = byId(c.furniture, id);
   if (!d || !furnitureOpen(s) || s.house.owned.includes(id) || !(s.money >= d.cost)) return false;
   if (!furnitureShown(s, c, id)) return false;
   s.money -= d.cost;
@@ -104,7 +100,7 @@ export function buyFurniture(s: GameState, c: Content, id: string): boolean {
 
 /** 持っている家具 id を、その場所の空いている枠に置く（置いている家具の次の枠へ）。置けたら true。 */
 export function placeFurniture(s: GameState, c: Content, id: string): boolean {
-  const d = furnitureDef(c, id);
+  const d = byId(c.furniture, id);
   if (!d || !s.house.owned.includes(id) || s.house.placed.includes(id)) return false;
   if (!hasFreeSlot(s, c, d.spot)) return false;
   s.house.placed.push(id);
@@ -127,7 +123,7 @@ export function lookUnlocked(
   id: string,
 ): boolean {
   const list: readonly { id: string; need: number }[] = kind === "coat" ? CAT_COATS : CAT_COLLARS;
-  const def = list.find((x) => x.id === id);
+  const def = byId(list, id);
   return !!def && ownedFurniture(s, c) >= def.need;
 }
 
