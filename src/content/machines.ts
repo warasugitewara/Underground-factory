@@ -1,348 +1,233 @@
 import { layers } from "./layers";
-import type { MachineDef } from "./types";
+import { byId } from "./lookup";
+import { ORE_LAB_ID } from "./process";
+import { textKeys } from "./text-keys";
+import type { MachineDef, Placement, Stage, Unlock } from "./types";
 
-const G = 1.15;
+/** 置き場は工程で決まる：掘削は最前線、出荷と猫は地上、ほかは層の中。 */
+const PLACEMENT: Record<Stage, Placement> = {
+  dig: "frontier",
+  mine: "layer",
+  transport: "layer",
+  process: "layer",
+  material: "layer",
+  smelt: "layer",
+  power: "layer",
+  ship: "surface",
+  cat: "surface",
+};
 
-/** 層 id の置き場の倍率（layers.ts の costMul）。 */
-const costMulOf = (id: string): number => layers.find((l) => l.id === id)!.costMul;
-/** 層 id の始まりの深さ。 */
-const depthOf = (id: string): number => layers.find((l) => l.id === id)!.startDepth;
+/** 機械ごとに書くもの。ほかは machine() が id と工程から決める。 */
+type MachineRow = Omit<
+  MachineDef,
+  "id" | "nameKey" | "descKey" | "placement" | "costGrowth" | "sprite"
+> & { sprite?: string };
+
+/** 機械1種類。文言は machine.<id>.name・desc、絵は（書かなければ）id と同じ名前。 */
+function machine(id: string, row: MachineRow): MachineDef {
+  return {
+    id,
+    ...textKeys("machine", id),
+    placement: PLACEMENT[row.stage],
+    costGrowth: 1.15,
+    sprite: id,
+    ...row,
+  };
+}
+
+/** 層の定義（その層にだけ置く機械の、値段と解放の深さに使う）。 */
+const layer = (id: string) => byId(layers, id)!;
 /** 鉱石処理の機械：設計図の「鉱石処理の研究」で開く。開くまでは未解放の一覧にも出さない。 */
-const ORE_LAB = { blueprintUpgrade: "bp-ore-lab", hidden: true } as const;
+const ORE_LAB: Unlock = { blueprintUpgrade: ORE_LAB_ID, hidden: true };
 // output: mine/transport/smelt/ship/process=個/秒, power=発電量, dig=掘削力/秒, cat=1, material=材料/秒
 export const machines: MachineDef[] = [
   // dig (frontier)
-  {
-    id: "digger",
-    nameKey: "machine.digger.name",
-    descKey: "machine.digger.desc",
+  machine("digger", {
     stage: "dig",
-    placement: "frontier",
     unlock: { depth: 0 },
     baseCost: 100,
-    costGrowth: G,
     output: 0.01,
     powerUse: 0,
-    sprite: "digger",
-  },
-  {
-    id: "heavy-digger",
-    nameKey: "machine.heavy-digger.name",
-    descKey: "machine.heavy-digger.desc",
+  }),
+  machine("heavy-digger", {
     stage: "dig",
-    placement: "frontier",
     unlock: { depth: 150, machine: { id: "digger", count: 5 } },
     baseCost: 15_000,
-    costGrowth: G,
     output: 0.125,
     powerUse: 2,
     sprite: "digger",
-  },
+  }),
   // mine
-  {
-    id: "drill",
-    nameKey: "machine.drill.name",
-    descKey: "machine.drill.desc",
+  machine("drill", {
     stage: "mine",
-    placement: "layer",
     unlock: { depth: 0 },
     baseCost: 15,
-    costGrowth: G,
     output: 1,
     powerUse: 0,
-    sprite: "drill",
-  },
-  {
-    id: "drill-fast",
-    nameKey: "machine.drill-fast.name",
-    descKey: "machine.drill-fast.desc",
+  }),
+  machine("drill-fast", {
     stage: "mine",
-    placement: "layer",
     unlock: { depth: 150, machine: { id: "drill", count: 5 } },
     baseCost: 2_500,
-    costGrowth: G,
     output: 12,
     powerUse: 4,
-    sprite: "drill-fast",
-  },
-  {
-    id: "ancient-machine",
-    nameKey: "machine.ancient-machine.name",
-    descKey: "machine.ancient-machine.desc",
+  }),
+  machine("ancient-machine", {
     stage: "mine",
-    placement: "layer",
     unlock: { depth: 1200 },
     // 遺跡専用だが、ほかの採掘機と同じく遺跡の倍率をそのまま払う（遺物の売値で元が取れる）
     baseCost: 800_000,
-    costGrowth: G,
     output: 400,
     powerUse: 120,
-    sprite: "ancient-machine",
     homeLayer: "ruins",
-  },
+  }),
   // transport
-  {
-    id: "belt",
-    nameKey: "machine.belt.name",
-    descKey: "machine.belt.desc",
+  machine("belt", {
     stage: "transport",
-    placement: "layer",
     unlock: { depth: 0 },
     baseCost: 60,
-    costGrowth: G,
     output: 3,
     powerUse: 0,
-    sprite: "belt",
-  },
-  {
-    id: "cart",
-    nameKey: "machine.cart.name",
-    descKey: "machine.cart.desc",
+  }),
+  machine("cart", {
     stage: "transport",
-    placement: "layer",
     unlock: { depth: 150 },
     baseCost: 3_000,
-    costGrowth: G,
     output: 40,
     powerUse: 3,
-    sprite: "cart",
-  },
-  {
-    id: "elevator",
-    nameKey: "machine.elevator.name",
-    descKey: "machine.elevator.desc",
+  }),
+  machine("elevator", {
     stage: "transport",
-    placement: "layer",
     unlock: { depth: 300 },
     baseCost: 50_000,
-    costGrowth: G,
     output: 300,
     powerUse: 15,
-    sprite: "elevator",
-  },
+  }),
   // smelt
-  {
-    id: "smelter",
-    nameKey: "machine.smelter.name",
-    descKey: "machine.smelter.desc",
+  machine("smelter", {
     stage: "smelt",
-    placement: "layer",
     unlock: { depth: 50 },
     baseCost: 400,
-    costGrowth: G,
     output: 4,
     powerUse: 2,
-    sprite: "smelter",
-  },
-  {
-    id: "sorter",
-    nameKey: "machine.sorter.name",
-    descKey: "machine.sorter.desc",
+  }),
+  machine("sorter", {
     stage: "smelt",
-    placement: "layer",
     unlock: { depth: 300 },
     baseCost: 40_000,
-    costGrowth: G,
     output: 60,
     powerUse: 8,
-    sprite: "sorter",
-  },
-  {
-    id: "blast-furnace",
-    nameKey: "machine.blast-furnace.name",
-    descKey: "machine.blast-furnace.desc",
+  }),
+  machine("blast-furnace", {
     stage: "smelt",
-    placement: "layer",
     unlock: { depth: 800 },
     baseCost: 1_000_000,
-    costGrowth: G,
     output: 800,
     powerUse: 40,
-    sprite: "blast-furnace",
-  },
+  }),
   // ship (surface)
-  {
-    id: "ship-depot",
-    nameKey: "machine.ship-depot.name",
-    descKey: "machine.ship-depot.desc",
+  machine("ship-depot", {
     stage: "ship",
-    placement: "surface",
     unlock: { depth: 0 },
     baseCost: 40,
-    costGrowth: G,
     output: 6,
     powerUse: 0,
-    sprite: "ship-depot",
-  },
-  {
-    id: "hq",
-    nameKey: "machine.hq.name",
-    descKey: "machine.hq.desc",
+  }),
+  machine("hq", {
     stage: "ship",
-    placement: "surface",
     unlock: { depth: 300 },
     baseCost: 200_000,
-    costGrowth: G,
     output: 2_000,
     powerUse: 0,
-    sprite: "hq",
-  },
+  }),
   // power
-  {
-    id: "gen-coal",
-    nameKey: "machine.gen-coal.name",
-    descKey: "machine.gen-coal.desc",
+  machine("gen-coal", {
     stage: "power",
-    placement: "layer",
     unlock: { depth: 50 },
     baseCost: 250,
-    costGrowth: G,
     output: 10,
     powerUse: 0,
-    sprite: "gen-coal",
-  },
-  {
-    id: "gen-hydro",
-    nameKey: "machine.gen-hydro.name",
-    descKey: "machine.gen-hydro.desc",
+  }),
+  // その層にしか置けない発電機は、置き場の倍率を掛けた値段が元の値段（100_000 G・1_500_000 G）になるように
+  // （倍率で石炭発電機より何十倍も割高になり、誰も買わなくなるのを避ける：Ruling AF）
+  machine("gen-hydro", {
     stage: "power",
-    placement: "layer",
     unlock: { depth: 500 },
-    // その層にしか置けない発電機は、置き場の倍率を掛けた値段が元の値段（100_000 G）になるように
-    // （倍率で石炭発電機より何十倍も割高になり、誰も買わなくなるのを避ける）。
-    baseCost: 100_000 / costMulOf("lake"),
-    costGrowth: G,
+    baseCost: 100_000 / layer("lake").costMul,
     output: 200,
     powerUse: 0,
-    sprite: "gen-hydro",
     homeLayer: "lake",
-  },
-  {
-    id: "gen-geo",
-    nameKey: "machine.gen-geo.name",
-    descKey: "machine.gen-geo.desc",
+  }),
+  machine("gen-geo", {
     stage: "power",
-    placement: "layer",
     unlock: { depth: 800 },
-    // その層にしか置けない発電機は、置き場の倍率を掛けた値段が元の値段（1_500_000 G）になるように
-    // （倍率で石炭発電機より何十倍も割高になり、誰も買わなくなるのを避ける）。
-    baseCost: 1_500_000 / costMulOf("magma"),
-    costGrowth: G,
+    baseCost: 1_500_000 / layer("magma").costMul,
     output: 1_500,
     powerUse: 0,
-    sprite: "gen-geo",
     homeLayer: "magma",
-  },
+  }),
   // 鉱石処理（I1・Ruling AV）：設計図の「鉱石処理の研究」で開く。運搬と精錬のあいだで鉱石を処理し、
   // 処理した分の品物の値段を上げる（output は処理できる鉱石の数/秒）
-  {
-    id: "crusher",
-    nameKey: "machine.crusher.name",
-    descKey: "machine.crusher.desc",
+  machine("crusher", {
     stage: "process",
-    placement: "layer",
     unlock: ORE_LAB,
     baseCost: 2_000_000,
-    costGrowth: G,
     output: 4,
     powerUse: 10,
-    sprite: "crusher",
-  },
-  {
-    id: "washer",
-    nameKey: "machine.washer.name",
-    descKey: "machine.washer.desc",
+  }),
+  machine("washer", {
     stage: "process",
-    placement: "layer",
     unlock: ORE_LAB,
     baseCost: 20_000_000,
-    costGrowth: G,
     output: 3,
     powerUse: 20,
-    sprite: "washer",
-  },
-  {
-    id: "chem-plant",
-    nameKey: "machine.chem-plant.name",
-    descKey: "machine.chem-plant.desc",
+  }),
+  machine("chem-plant", {
     stage: "process",
-    placement: "layer",
     unlock: ORE_LAB,
     baseCost: 200_000_000,
-    costGrowth: G,
     output: 2,
     powerUse: 40,
-    sprite: "chem-plant",
-  },
-  {
-    id: "crystallizer",
-    nameKey: "machine.crystallizer.name",
-    descKey: "machine.crystallizer.desc",
+  }),
+  machine("crystallizer", {
     stage: "process",
-    placement: "layer",
     unlock: ORE_LAB,
     baseCost: 2_000_000_000,
-    costGrowth: G,
     output: 1,
     powerUse: 80,
-    sprite: "crystallizer",
-  },
+  }),
   // 鉱石処理の材料（その層にしか無い資源を使う。作った分は全層で分ける。output は材料の数/秒）。
   // 置き場の倍率を掛けた値段が元の値段になるように（Ruling AF の発電機と同じ）
-  {
-    id: "pump",
-    nameKey: "machine.pump.name",
-    descKey: "machine.pump.desc",
+  machine("pump", {
     stage: "material",
-    placement: "layer",
-    unlock: { ...ORE_LAB, depth: depthOf("lake") },
-    baseCost: 20_000_000 / costMulOf("lake"),
-    costGrowth: G,
+    unlock: { ...ORE_LAB, depth: layer("lake").startDepth },
+    baseCost: 20_000_000 / layer("lake").costMul,
     output: 3,
     powerUse: 20,
-    sprite: "pump",
     homeLayer: "lake",
-  },
-  {
-    id: "extractor",
-    nameKey: "machine.extractor.name",
-    descKey: "machine.extractor.desc",
+  }),
+  machine("extractor", {
     stage: "material",
-    placement: "layer",
-    unlock: { ...ORE_LAB, depth: depthOf("magma") },
-    baseCost: 200_000_000 / costMulOf("magma"),
-    costGrowth: G,
+    unlock: { ...ORE_LAB, depth: layer("magma").startDepth },
+    baseCost: 200_000_000 / layer("magma").costMul,
     output: 2,
     powerUse: 40,
-    sprite: "extractor",
     homeLayer: "magma",
-  },
-  {
-    id: "catalyst-rig",
-    nameKey: "machine.catalyst-rig.name",
-    descKey: "machine.catalyst-rig.desc",
+  }),
+  machine("catalyst-rig", {
     stage: "material",
-    placement: "layer",
-    unlock: { ...ORE_LAB, depth: depthOf("ruins") },
-    baseCost: 2_000_000_000 / costMulOf("ruins"),
-    costGrowth: G,
+    unlock: { ...ORE_LAB, depth: layer("ruins").startDepth },
+    baseCost: 2_000_000_000 / layer("ruins").costMul,
     output: 1,
     powerUse: 80,
-    sprite: "catalyst-rig",
     homeLayer: "ruins",
-  },
+  }),
   // cat
-  {
-    id: "auto-feeder",
-    nameKey: "machine.auto-feeder.name",
-    descKey: "machine.auto-feeder.desc",
+  machine("auto-feeder", {
     stage: "cat",
-    placement: "surface",
     unlock: { depth: 1200 },
     baseCost: 100_000_000,
-    costGrowth: G,
     output: 1,
     powerUse: 0,
-    sprite: "auto-feeder",
-  },
+  }),
 ];

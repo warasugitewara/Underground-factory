@@ -1,6 +1,7 @@
 // 部品と自動クラフト（I6、AE2 のパターンと自動クラフトから）。延べ棒から部品を作り、
 // お金と部品の両方で買う強化に使う（2つ目のお金のようなもの）。
 // いまある機械・強化の値段は変えない（バランスのテストと、遊んでいる途中のセーブを崩さないため）。
+import { textKeys } from "./text-keys";
 import type { PartDef, PartUpgradeDef } from "./types";
 
 /** 下の部品から順に（自動クラフトは上の部品のために下の部品をその場で作る）。 */
@@ -33,8 +34,7 @@ function up(
 ): PartUpgradeDef {
   return {
     id,
-    nameKey: `partUpgrade.${id}.name`,
-    descKey: `partUpgrade.${id}.desc`,
+    ...textKeys("partUpgrade", id),
     cost,
     parts: need,
     unlock: { depth },

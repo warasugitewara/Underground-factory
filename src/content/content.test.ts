@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vite-plus/test";
+import { CAT_COATS, CAT_COLLARS } from "./house";
 import { CONTENT } from "./index";
 import { ja, t } from "./strings";
 import type { Unlock } from "./types";
@@ -63,9 +64,22 @@ describe("content integrity", () => {
       c.catUpgrades,
       c.blueprintUpgrades,
       c.achievements,
+      c.parts,
+      c.partUpgrades,
     ]) {
       for (const x of list) keys.push(x.nameKey, x.descKey);
     }
+    for (const x of c.seasons) keys.push(x.nameKey);
+    for (const k of keys) expect(ja[k], k).toBeTruthy();
+  });
+  it("every text the screens look up by id (furniture, city, looks, season ores) exists in ja", () => {
+    const keys = [
+      ...c.furniture.flatMap((f) => [`furniture.${f.id}.name`, `furniture.${f.id}.desc`]),
+      ...c.city.flatMap((_, i) => [`city.${i + 1}.name`, `city.${i + 1}.desc`]),
+      ...CAT_COATS.map((x) => `coat.${x.id}`),
+      ...CAT_COLLARS.map((x) => `collar.${x.id}`),
+      ...c.seasons.flatMap((x) => x.ores.map((id) => `seasonOre.${id}`)),
+    ];
     for (const k of keys) expect(ja[k], k).toBeTruthy();
   });
   it("every effect machine id refers to a machine", () => {
