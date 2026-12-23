@@ -13,7 +13,7 @@ import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
 import { shiftClock } from "./state";
 import type { MergeTier } from "./tier";
-import { tick } from "./tick";
+import { tick, type TickEvents } from "./tick";
 import type { FeverClaim, FeverSpot, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
 import * as worm from "./worm";
 
@@ -95,39 +95,46 @@ export class Game {
     this.lastRealNow = realNow;
     const raw = realNow - prev;
     const dt = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    if (dt > OFFLINE_GAP_MS) this.catchUp(dt);
+    else this.runTicks(dt);
+  }
+
+  /** 閉じていた（止まっていた）あいだの dt をまとめて反映する。持ち越していたティックの端数は捨てる。 */
+  private catchUp(dt: number): void {
     const s = this.state;
+    this.pendingMs = 0;
+    const report = applyOffline(s, this.content, dt);
+    this.offlineReport = report;
+    updateGuide(s, this.content);
+    for (const id of report.newLayers) this.emit("layerUnlocked", id);
+    this.emit("offline", report);
+    this.emit("change");
+  }
 
-    if (dt > OFFLINE_GAP_MS) {
-      this.pendingMs = 0;
-      const report = applyOffline(s, this.content, dt);
-      this.offlineReport = report;
-      updateGuide(s, this.content);
-      for (const id of report.newLayers) this.emit("layerUnlocked", id);
-      this.emit("offline", report);
-      this.emit("change");
-      return;
-    }
-
+  /** dt だけティックを進める。何ティック進んでも 'change' は最後に1回だけ。 */
+  private runTicks(dt: number): void {
+    const s = this.state;
     this.pendingMs += dt;
-    let ticks = 0;
+    if (this.pendingMs < STEP_MS) return;
     while (this.pendingMs >= STEP_MS) {
       this.pendingMs -= STEP_MS;
-      ticks++;
-      const ev = tick(s, this.content, STEP_MS, this.rng, this.viewHint);
-      for (const id of ev.newLayers) this.emit("layerUnlocked", id);
-      for (const id of ev.newAchievements) this.emit("achievement", id);
-      if (ev.fever === "spawned") this.emit("feverSpawn", s.fever.spot);
-      if (ev.catFind > 0) this.emit("catFind", ev.catFind);
-      if (ev.catPoints > 0) this.emit("catPoints", ev.catPoints);
-      if (ev.worm) this.emit("wormSpawn");
+      this.emitTick(s, tick(s, this.content, STEP_MS, this.rng, this.viewHint));
     }
-    if (ticks > 0) {
-      updateGuide(s, this.content);
-      // セーブ本体は savedAt を書き換えないので、ここで「最後に進めた時刻」を持たせる。
-      // 次回起動時の初回 advance はここからの経過をオフラインとして扱う。
-      s.savedAt = s.now;
-      this.emit("change");
-    }
+    updateGuide(s, this.content);
+    // セーブ本体は savedAt を書き換えないので、ここで「最後に進めた時刻」を持たせる。
+    // 次回起動時の初回 advance はここからの経過をオフラインとして扱う。
+    s.savedAt = s.now;
+    this.emit("change");
+  }
+
+  /** 1ティックで起きたことを知らせる。 */
+  private emitTick(s: GameState, ev: TickEvents): void {
+    for (const id of ev.newLayers) this.emit("layerUnlocked", id);
+    for (const id of ev.newAchievements) this.emit("achievement", id);
+    if (ev.fever === "spawned") this.emit("feverSpawn", s.fever.spot);
+    if (ev.catFind > 0) this.emit("catFind", ev.catFind);
+    if (ev.catPoints > 0) this.emit("catPoints", ev.catPoints);
+    if (ev.worm) this.emit("wormSpawn");
   }
 
   click(): ClickResult {
@@ -145,16 +152,12 @@ export class Game {
 
   /** n 台まとめて買う（払えるときだけ全部）。買った台数を返す。 */
   buyMachines(type: string, layer: string, n: number): number {
-    const bought = actions.buyMachines(this.state, this.content, type, layer, n);
-    this.mutate(bought > 0);
-    return bought;
+    return this.mutate(actions.buyMachines(this.state, this.content, type, layer, n));
   }
 
   /** 置き場 layer の type を tier に n 組まとめる（まとめられて払えるときだけ全部）。まとめた組の数を返す。 */
   mergeMachines(type: string, layer: string, tier: MergeTier, n: number): number {
-    const merged = actions.mergeMachines(this.state, this.content, type, layer, tier, n);
-    this.mutate(merged > 0);
-    return merged;
+    return this.mutate(actions.mergeMachines(this.state, this.content, type, layer, tier, n));
   }
 
   /** 層 layer のオーバークロックを入れる・切る（無料）。 */
@@ -242,9 +245,7 @@ export class Game {
 
   /** ワーム id を倒す。返ったお金と金色だったかを返す。 */
   popWorm(id: number): { money: number; golden: boolean } | null {
-    const r = worm.popWorm(this.state, id);
-    this.mutate(r !== null);
-    return r;
+    return this.mutate(worm.popWorm(this.state, id));
   }
 
   /** いるワームを全部倒す。返ったお金の合計を返す。 */
@@ -277,8 +278,7 @@ export class Game {
       if (r.completed !== null) this.emit("cityStage", r.completed);
       if (r.cleared) this.emit("cityClear", this.state.stats.playMs);
     }
-    this.mutate(r !== null);
-    return r;
+    return this.mutate(r);
   }
 
   /** 家に入った（案内の印を消す）。 */
@@ -308,9 +308,7 @@ export class Game {
 
   /** 移転して得た設計図の枚数を返す（0 なら何もしない）。 */
   relocate(): number {
-    const n = relocate(this.state);
-    this.mutate(n > 0);
-    return n;
+    return this.mutate(relocate(this.state));
   }
 
   /**
@@ -363,11 +361,15 @@ export class Game {
     for (const cb of set) cb(payload[0]);
   }
 
-  private mutate(changed: boolean): boolean {
-    if (changed) {
+  /**
+   * 操作の結果をそのまま返す。何か変わった結果（true・1 以上の数・null でないもの）なら、案内を進めて
+   * 'change' を出す。
+   */
+  private mutate<T>(result: T): T {
+    if (result) {
       updateGuide(this.state, this.content);
       this.emit("change");
     }
-    return changed;
+    return result;
   }
 }
