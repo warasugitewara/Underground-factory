@@ -4,6 +4,7 @@ import type { Content } from "../content";
 import { accrueCatPoints } from "./cat";
 import { runCraft } from "./craft";
 import { advanceDepth } from "./dig";
+import { earn } from "./money";
 import { shippedPerSec, type Rates } from "./rates";
 import type { GameState } from "./types";
 import { feedWorms } from "./worm";
@@ -26,9 +27,7 @@ export function produce(s: GameState, c: Content, rates: Rates, ms: number): Pro
   money -= runCraft(s, c, rates, sec);
   // 地底のワーム（C6）：収入の一部を吸ってお腹にためる（倒すと返る）
   money -= feedWorms(s, money);
-  s.money += money;
-  s.earnedThisRun += money;
-  s.earnedAllTime += money;
+  earn(s, money);
   s.oreMinedAllTime += shippedPerSec(rates) * sec;
   const newLayers = advanceDepth(s, c, rates.digPower * sec);
   const catPoints = accrueCatPoints(s, c, ms);
