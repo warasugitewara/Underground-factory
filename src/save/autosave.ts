@@ -1,7 +1,7 @@
 import type { GameState } from "../core/types";
 import { BALANCE } from "../content/balance";
 import { decode, encode } from "./serialize";
-import { slotIsAhead, type LocalSaveStore, type SnapshotStore } from "./storage";
+import { slotIsAhead, type LocalSaveStore, type SaveStamp, type SnapshotStore } from "./storage";
 
 export type SaveStatus =
   | { kind: "ok"; at: number }
@@ -46,7 +46,7 @@ export function createAutosaver(o: {
    * 読み込んだときの本体（peekMain）。読み込みと自動セーブの開始のあいだに待ちがあるなら渡す。
    * 省くと、作った時点の本体を読み込んだものとみなす。
    */
-  knownMain?: { savedAt: number; tab: string | null } | null;
+  knownMain?: SaveStamp | null;
   channel?: {
     postMessage(m: unknown): void;
     onmessage: ((e: { data: any }) => void) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -66,20 +66,25 @@ export function createAutosaver(o: {
     o.onStatus(newer ? { kind: "otherTab", newer: true } : { kind: "otherTab" });
   };
 
-  /**
-   * 本体が、自分の知らないうちに別のタブ（か古い版）に書かれたか。新しい版のページが書いたセーブ
-   * （このページでは読めない版）が本体・一つ前・「はじめから」の前のどれかにあれば、だれが書いたかに
-   * よらず書かれたものとして、ここで譲る。
-   */
-  const foreignWrite = (): boolean => {
-    if (o.local.hasNewerSave()) {
-      block(true);
-      return true;
-    }
+  /** 本体が、自分の知らないうちに別のタブ（か古い版）に書かれたか。 */
+  const foreignMain = (): boolean => {
     const cur = o.local.peekMain();
     if (!cur) return false;
     if (knownMain && cur.savedAt === knownMain.savedAt && cur.tab === knownMain.tab) return false;
     return cur.tab !== o.tabId || !knownMain;
+  };
+
+  /**
+   * 何かを書く前にかならず呼ぶ：別のタブに書かれていたら、ここで譲る（このあとはもう書かない）。
+   * 譲っていれば true。新しい版のページが書いたセーブ（このページでは読めない版）が本体・一つ前・
+   * 「はじめから」の前のどれかにあれば、だれが書いたかによらず譲る。
+   */
+  const yieldToOthers = (): boolean => {
+    if (!blocked) {
+      if (o.local.hasNewerSave()) block(true);
+      else if (foreignMain()) block();
+    }
+    return blocked;
   };
 
   if (o.channel) {
@@ -94,11 +99,7 @@ export function createAutosaver(o: {
   }
 
   function saveNow(): void {
-    if (blocked) return;
-    if (foreignWrite()) {
-      block();
-      return;
-    }
+    if (yieldToOthers()) return;
     const at = o.now();
     lastSaveAt = at;
     try {
@@ -119,12 +120,8 @@ export function createAutosaver(o: {
   }
 
   function snapshotNow(): boolean {
-    if (blocked) return false;
     // 別のタブが本体を書いていたら、こちらの古い状態を新しいスナップショットとして残さない
-    if (foreignWrite()) {
-      block();
-      return false;
-    }
+    if (yieldToOthers()) return false;
     const at = o.now();
     lastSnapAt = at;
     try {
@@ -138,11 +135,7 @@ export function createAutosaver(o: {
   }
 
   function keepBeforeReset(): "ok" | "keptEarlier" | "otherTab" | "failed" {
-    if (blocked) return "otherTab";
-    if (foreignWrite()) {
-      block();
-      return "otherTab";
-    }
+    if (yieldToOthers()) return "otherTab";
     const earlier = o.local.beforeReset();
     if (earlier && slotIsAhead(earlier.state, o.getState())) return "keptEarlier";
     try {
@@ -162,7 +155,7 @@ export function createAutosaver(o: {
       return v ? { state: v.state, savedAt: v.savedAt } : null;
     },
     checkExternalWrite() {
-      if (!blocked && foreignWrite()) block();
+      yieldToOthers();
     },
     tick() {
       if (blocked) return;
