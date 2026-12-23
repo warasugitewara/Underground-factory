@@ -1,34 +1,36 @@
 // 全画面の工場マップ（PixiJS）。描画の部品を組み立て、カメラと入力をつなぐ。
 import { Application, Container, TextureSource, type Ticker } from "pixi.js";
-import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import { clockOf } from "../core/daytime";
-import { liveFor, type LiveView } from "../core/live";
-import type { LayerLine, Rates } from "../core/rates";
 import { activeSeason } from "../core/season";
-import type { GameState } from "../core/types";
 import { CameraControl } from "./camera-control";
+import { DigHintView } from "./dig-hint-view";
+import { HouseHintView } from "./house-hint-view";
+import { LiveRates } from "./live-rates";
 import { bindMapInput } from "./map-input";
 import { MapTargets } from "./map-targets";
-import { feverViewHint, type GameLike, type MapView } from "./map-view";
+import { feverViewHint, type GameLike, type MapView, type ScreenCover } from "./map-view";
 import { CatView, FeverSpotView } from "./scene-actors";
 import { Flow } from "./scene-flow";
 import { Fx } from "./scene-fx";
-import { HouseHintView } from "./house-hint-view";
-import { BeltClock, digHint, digHintAlpha } from "./scene-logic";
 import { Machines } from "./scene-machines";
-import { label, Terrain } from "./scene-terrain";
+import { Terrain } from "./scene-terrain";
 import { SpriteTextures } from "./textures";
-import { depthToY, layoutWorld, SHAFT_X, type WorldLayout } from "./world";
+import { depthToY, LiveLayout, SHAFT_X } from "./world";
 import { WormsView } from "./worms-view";
 
-export type { GameLike, MachineHover, MapView } from "./map-view";
-
-/** 生産レートは毎フレームでなくてよい（重い計算を間引く）。 */
-const RATES_EVERY_S = 0.25;
 const BACKGROUND = 0x17140f;
-/** 層のラベルを置かない画面の右端・下端の幅（画面 px。スマホの地図の操作の列と、閉じたシート）。 */
-const LABEL_CLEAR = { right: 64, bottom: 96 };
+
+/**
+ * まだ着いていない層の「？？？ 50m」を置かない画面の端（画面 px）。右はショップと地図の操作（PC は
+ * insetRight）、スマホでも地図の操作の列（44px＋余白）は避ける。下は閉じたシートのタブと猫の顔。
+ */
+const labelCover = (insetRight: number): ScreenCover => ({
+  top: 0,
+  right: Math.max(insetRight, 64),
+  bottom: 96,
+  left: 0,
+});
 
 /** 画面の密度（2 より上は 2 として描く：重くなりすぎないように）。 */
 const deviceRatio = () => Math.min(2, window.devicePixelRatio || 1);
@@ -48,7 +50,8 @@ async function fontsReady(): Promise<void> {
   );
 }
 
-export async function createScene(host: HTMLElement, game: GameLike, c: Content): Promise<MapView> {
+/** 描く土台（pixi の Application と canvas）を用意して、host に置く。 */
+async function startApp(host: HTMLElement): Promise<Application> {
   TextureSource.defaultOptions.scaleMode = "nearest";
   await fontsReady();
 
@@ -63,16 +66,35 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     autoDensity: true,
     resolution: deviceRatio(),
   });
+  app.canvas.style.display = "block";
+  app.canvas.style.touchAction = "none";
+  host.appendChild(app.canvas);
+  return app;
+}
+
+/**
+ * 通しテスト用：canvas の中は DOM から見えないので、描いているものを data-* 属性にも写す。
+ * 変わったときだけ書く（null なら消す）。
+ */
+function marksOn(canvas: HTMLCanvasElement) {
+  const last: Record<string, string | number | null> = {};
+  return (key: string, value: string | number | null) => {
+    if (value === last[key]) return;
+    last[key] = value;
+    if (value === null) delete canvas.dataset[key];
+    else canvas.dataset[key] = String(value);
+  };
+}
+
+export async function createScene(host: HTMLElement, game: GameLike, c: Content): Promise<MapView> {
+  const app = await startApp(host);
   const canvas = app.canvas;
-  canvas.style.display = "block";
-  canvas.style.touchAction = "none";
-  host.appendChild(canvas);
+  const mark = marksOn(canvas);
 
   const tex = new SpriteTextures(c);
   const terrain = new Terrain(c, tex);
   const machines = new Machines(c, tex);
   const flow = new Flow(tex);
-  const belts = new BeltClock();
   const fever = new FeverSpotView(tex);
   const worms = new WormsView(tex);
   const cat = new CatView(tex);
@@ -106,26 +128,13 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     cat.hearts,
     fx.world,
   );
-  // はじめての一掘りの案内（画面座標。掘削面の上に付いていく）
-  const hint = label("", 18, 0xffd98a);
-  hint.anchor.set(0.5, 1);
-  hint.visible = false;
-  app.stage.addChild(world, fx.screen, hint);
+  const digHint = new DigHintView();
+  app.stage.addChild(world, fx.screen, digHint.view);
   const coarse = media("(pointer: coarse)");
   const still = media("(prefers-reduced-motion: reduce)");
-  let hintKey: string | null = null;
 
-  // ---- 配置 ----
-  let layout: WorldLayout = layoutWorld(game.state, c);
-  // 配置は深さか機械が変わったときだけ計算し直す
-  let layoutOf: { s: GameState; key: string } = { s: game.state, key: "" };
-  const refreshLayout = () => {
-    const s = game.state;
-    const key = `${s.depth}|${s.machines.length}|${s.nextMachineId}`;
-    if (s === layoutOf.s && key === layoutOf.key) return;
-    layoutOf = { s, key };
-    layout = layoutWorld(s, c);
-  };
+  const layout = new LiveLayout(game, c);
+  const rates = new LiveRates(game, c);
 
   // ---- カメラ ----
   // 大きさは host の CSS px で持つ（renderer の screen は解像度で割った端数を含むことがある）
@@ -135,8 +144,8 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   });
   const camera = new CameraControl(
     hostSize(),
-    () => ({ w: layout.width, h: layout.height }),
-    layout.frontierY,
+    () => ({ w: layout.current.width, h: layout.current.height }),
+    layout.current.frontierY,
   );
   const onResize = () => camera.resize(hostSize());
   app.renderer.on("resize", onResize);
@@ -147,7 +156,7 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
     content: c,
     canvas,
     camera,
-    layout: () => layout,
+    layout: () => layout.current,
     still,
     terrain,
     machines,
@@ -173,113 +182,45 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
   const unbindInput = bindMapInput(canvas, camera, targets);
   canvas.style.cursor = "grab";
 
-  const HINT_MARGIN = 8;
-  const updateHint = () => {
-    const key = digHint(game.state.stats.clicks, coarse());
-    if (key !== hintKey) {
-      hintKey = key;
-      // canvas の中身は DOM から見えないので、いまの案内を属性にも写す（通しテスト用）
-      if (key) canvas.dataset.hint = hint.text = t(key);
-      else delete canvas.dataset.hint;
-    }
-    const f = layout.digFace;
-    const p = camera.toScreen({ x: f.x + f.w / 2, y: f.y });
-    // 掘削面が画面の上へ外れたら出さない（下へ外れたときは案内も一緒に画面外）
-    hint.visible = !!key && p.y - HINT_MARGIN >= hint.height;
-    if (!hint.visible) return;
-    const half = hint.width / 2 + HINT_MARGIN;
-    hint.position.set(
-      Math.round(Math.max(half, Math.min(camera.view.w - half, p.x))),
-      Math.round(p.y - HINT_MARGIN),
-    );
-    hint.alpha = digHintAlpha(time);
-  };
-
-  /**
-   * 「？？？ 50m」を置かない画面の端（画面 px）。右はショップと地図の操作（PC は insetRight）、スマホでも
-   * 地図の操作の列（44px＋余白）は避ける。下は閉じたシートのタブと猫の顔。
-   */
-  const labelCover = () => ({
-    top: 0,
-    right: Math.max(camera.insetRight, LABEL_CLEAR.right),
-    bottom: LABEL_CLEAR.bottom,
-    left: 0,
-  });
-
   // ---- 毎フレーム ----
   let time = 0;
-  let ratesAge = Infinity;
-  let lines: LayerLine[] = [];
-  let rates: Rates | null = null;
-  let ratesOf: GameState | null = null;
-  let live: LiveView | null = null;
-  // 通しテスト用：地図の数字を出しているか・いちばん上の層の採掘の行（canvas の中は DOM から見えない）
-  let numbersAttr: string | null | undefined;
-  let cityAttr = -1;
-  let periodAttr = "";
-  const updateNumbersAttr = () => {
-    const text = terrain.firstMineText();
-    if (text === numbersAttr) return;
-    numbersAttr = text;
-    if (text) canvas.dataset.liveMine = text;
-    else delete canvas.dataset.liveMine;
-  };
   const frame = (ticker: Ticker) => {
     const dt = Math.min(0.1, ticker.deltaMS / 1000);
     time += dt;
     const s = game.state;
-    refreshLayout();
+    const lay = layout.refresh();
     camera.settle(); // 世界の高さは深さとともに変わる
-
-    ratesAge += dt;
-    if (ratesAge >= RATES_EVERY_S) {
-      ratesAge = 0;
-      const r: Rates = game.rates();
-      if (r !== rates || s !== ratesOf) {
-        // レートが変わったときだけ：いまの数字・機械の動く速さ・ベルトの速さ
-        rates = r;
-        ratesOf = s;
-        lines = r.lines;
-        live = liveFor(s, c, r);
-        belts.setRates(lines, r.powerEfficiency);
-      }
-    }
-    belts.advance(dt);
+    rates.update(dt);
+    const { belts, lines, live } = rates;
 
     const vr = camera.visible(32);
     const reduced = still();
     terrain.still = reduced;
     cat.still = reduced;
     terrain.setWorkshop(s.craft.level, s.craft.make.length > 0);
-    const city = terrain.setCity(s.city.built);
-    if (city !== cityAttr) {
-      cityAttr = city;
-      // 通しテスト用：地上に描いている工場都市の建物の数
-      canvas.dataset.cityBuildings = String(city);
-    }
+    mark("cityBuildings", terrain.setCity(s.city.built));
     // 地上の昼夜（24 分で一日）。空の濃さと太陽・月の位置だけを変える
     const clock = clockOf(s);
     terrain.setDaytime(clock.hours);
-    if (clock.period !== periodAttr) {
-      periodAttr = clock.period;
-      // 通しテスト用：地上の時間帯（morning / day / evening / night）
-      canvas.dataset.daytime = clock.period;
-    }
-    terrain.update(layout, time, belts, camera.uncovered(labelCover()));
+    mark("daytime", clock.period);
+    terrain.update(lay, time, belts, camera.uncovered(labelCover(camera.insetRight)));
     // 同じ live なら何もしない（層を作り直した直後だけ、新しい文字に書き直す）
     if (live) {
       machines.setLive(live);
       terrain.setLive(live);
     }
-    machines.update(s, layout, vr, dt);
-    flow.update(layout, lines, vr, time, belts);
-    updateNumbersAttr();
-    worms.update(s, layout, time);
-    fever.update(s, layout, time, activeSeason(s, c)?.color);
+    machines.update(s, lay, vr, dt);
+    flow.update(lay, lines, vr, time, belts);
+    mark("liveMine", terrain.firstMineText());
+    worms.update(s, lay, time);
+    fever.update(s, lay, time, activeSeason(s, c)?.color);
     cat.update(s, time, dt);
     houseHint.update(s, time, reduced);
     fx.update(dt, camera.toScreen);
-    updateHint();
+    const f = lay.digFace;
+    const faceTop = camera.toScreen({ x: f.x + f.w / 2, y: f.y });
+    digHint.update(s.stats.clicks, coarse(), faceTop, camera.view.w, time);
+    mark("hint", digHint.text);
   };
   app.ticker.add(frame);
 
@@ -293,23 +234,23 @@ export async function createScene(host: HTMLElement, game: GameLike, c: Content)
       camera.lookAt(depthToY(depth, c));
     },
     jumpToFrontier() {
-      refreshLayout();
-      camera.lookAt(layout.digFace.y + layout.digFace.h / 2, SHAFT_X);
+      const f = layout.refresh().digFace;
+      camera.lookAt(f.y + f.h / 2, SHAFT_X);
     },
     /** 段を 1 つ動かす（f > 1 で拡大、f < 1 で縮小）。 */
     zoomBy(f) {
       if (f !== 1) camera.step(f > 1 ? 1 : -1);
     },
     viewHint(cover) {
-      refreshLayout();
-      return feverViewHint(layout, cover ? camera.uncovered(cover) : camera.visible());
+      const visible = cover ? camera.uncovered(cover) : camera.visible();
+      return feverViewHint(layout.refresh(), visible);
     },
     onCameraChange: (cb) => camera.onChange(cb),
     setInsetRight: (px) => camera.setInsetRight(px),
     setInsetTop: (px) => camera.setInsetTop(px),
     setNumbers(show) {
       terrain.setNumbers(show);
-      canvas.dataset.numbers = show ? "on" : "off";
+      mark("numbers", show ? "on" : "off");
     },
     onMachineHover: (cb) => targets.onMachineHover(cb),
     onOpenHouse: (cb) => targets.onOpenHouse(cb),

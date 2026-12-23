@@ -409,6 +409,36 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
   };
 }
 
+/** いま描いている配置。深さか機械が変わったときだけ計算し直す（refresh は毎フレーム呼んでよい）。 */
+export class LiveLayout {
+  /** 最後に計算したもの＝いま画面に出ているもの。 */
+  current: WorldLayout;
+  /** current を計算したときの状態。 */
+  private of = { s: null as GameState | null, depth: 0, machines: 0, nextId: 0 };
+
+  constructor(
+    private readonly game: { state: GameState },
+    private readonly c: Content,
+  ) {
+    this.current = this.refresh();
+  }
+
+  refresh(): WorldLayout {
+    const s = this.game.state;
+    const { of } = this;
+    if (
+      s === of.s &&
+      s.depth === of.depth &&
+      s.machines.length === of.machines &&
+      s.nextMachineId === of.nextId
+    )
+      return this.current;
+    this.of = { s, depth: s.depth, machines: s.machines.length, nextId: s.nextMachineId };
+    this.current = layoutWorld(s, this.c);
+    return this.current;
+  }
+}
+
 /** ワールド座標の点の下にある（マップに描かれている）機械。「×N」にまとめた分は当たらない。 */
 export function machineAt(
   layout: WorldLayout,

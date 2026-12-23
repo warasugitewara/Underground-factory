@@ -19,6 +19,7 @@ import {
   depthToY,
   yToDepth,
   layoutWorld,
+  LiveLayout,
   machineAt,
   machinePlacement,
 } from "./world";
@@ -379,5 +380,31 @@ describe("belt reach per layer (Ruling AY 5)", () => {
     expect(next).not.toBe(reach);
     expect(next.get("topsoil")).toBe("smelt");
     expect(layoutWorld(s, CONTENT).layers[0]!.reach).toBe("smelt");
+  });
+});
+
+describe("LiveLayout", () => {
+  it("深さか機械か状態が変わったときだけ計算し直す", () => {
+    const game = { state: newGame(0) };
+    game.state.money = 1e12;
+    const live = new LiveLayout(game, CONTENT);
+    const first = live.current;
+    expect(first).toEqual(layoutWorld(game.state, CONTENT));
+    game.state.money = 5;
+    expect(live.refresh()).toBe(first);
+    game.state.depth += 10;
+    const deeper = live.refresh();
+    expect(deeper.frontierY).toBeGreaterThan(first.frontierY);
+    expect(live.refresh()).toBe(deeper);
+    game.state.money = 1e12;
+    buyMachines(game.state, CONTENT, "drill", "topsoil", 1);
+    // refresh を呼ぶまでは、いま画面に出ているもののまま
+    expect(live.current).toBe(deeper);
+    const bought = live.refresh();
+    expect(bought.slots.size).toBe(deeper.slots.size + 1);
+    // 同じ深さ・同じ機械の数でも、別の状態なら計算し直す
+    game.state = structuredClone(game.state);
+    expect(live.refresh()).not.toBe(bought);
+    expect(live.current).toEqual(bought);
   });
 });
