@@ -11,7 +11,7 @@ import {
 } from "../core/layer-settings";
 import { settingGain } from "../core/purchase-gain";
 import { ratesFor } from "../core/rates";
-import type { GameState, ModuleKind } from "../core/types";
+import type { GameState, LayerSetting, ModuleKind } from "../core/types";
 import { gainEffect, waitText, type RowEffect } from "./gain-text";
 import { moneyText, nameOf } from "./text";
 
@@ -63,6 +63,59 @@ export interface LayerSettingsView {
   };
 }
 
+/** 閉じているときの一行「オーバークロック 切・モジュール 1/2」。 */
+function summaryText(cur: Readonly<LayerSetting>): string {
+  const used = cur.modules.slice(0, cur.slots).filter(Boolean).length;
+  return [
+    t(cur.overclock ? "ui.layer.summary.ocOn" : "ui.layer.summary.ocOff"),
+    cur.slots > 0
+      ? t("ui.layer.summary.mods", { used, slots: Math.min(cur.slots, MAX_SLOTS) })
+      : t("ui.layer.summary.noSlot"),
+  ].join(t("ui.layer.summary.join"));
+}
+
+/** 買った枠 index と、その選択肢。preview は、設定をそれに変えると何が増えるか（減るか）。 */
+function slotView(
+  cur: Readonly<LayerSetting>,
+  index: number,
+  preview: (next: LayerSetting) => RowEffect | undefined,
+): SlotView {
+  const module = cur.modules[index] ?? null;
+  const choices = [null, ...MODULE_KINDS].map((kind): ModuleChoice => {
+    // いまはまっているものなら「変えると」は無い（withModule が null）
+    const next = withModule(cur, index, kind);
+    const effect = next ? preview(next) : undefined;
+    return {
+      kind,
+      name: kind === null ? t("ui.layer.slotEmpty") : t(`module.${kind}.name`),
+      ...(kind !== null ? { desc: t(`module.${kind}.desc`) } : {}),
+      selected: module === kind,
+      ...(effect ? { effect } : {}),
+    };
+  });
+  return { index, label: t("ui.layer.slot", { n: index + 1 }), module, choices };
+}
+
+/** 枠を増やすボタン（もう上限なら無い）。layerName は読み上げに入れる層の名前。 */
+function buySlotButton(
+  s: GameState,
+  c: Content,
+  layer: string,
+  layerName: string,
+): LayerSettingsView["buySlot"] {
+  const cost = nextSlotCost(s, c, layer);
+  if (cost === null) return undefined;
+  const costText = moneyText(cost);
+  const affordable = s.money >= cost;
+  const wait = affordable ? undefined : waitText(cost, s.money, ratesFor(s, c).moneyPerSec);
+  return {
+    costText,
+    affordable,
+    ariaLabel: t("ui.layer.slotBuyAria", { layer: layerName, cost: costText }),
+    ...(wait ? { wait } : {}),
+  };
+}
+
 /**
  * 置く層 layer の設定のまとまり。深さが足りない（50m より上）・層ではない（地上など）なら null。
  * オーバークロックのスイッチとモジュールの選択肢には、変えると何が増えるか（減るか）を付ける。
@@ -75,49 +128,15 @@ export function layerSettingsView(
   if (!canConfigure(s, c, layer)) return null;
   const name = nameOf(c.layers, layer);
   const cur = settingOf(s, layer);
-  const set = (next: Parameters<typeof settingGain>[3]) =>
-    gainEffect(settingGain(s, c, layer, next), c, "set");
-  const ocEffect = set({ ...cur, overclock: !cur.overclock });
+  const preview = (next: LayerSetting) => gainEffect(settingGain(s, c, layer, next), c, "set");
+  const ocEffect = preview({ ...cur, overclock: !cur.overclock });
   const slots: SlotView[] = [];
-  for (let i = 0; i < Math.min(cur.slots, MAX_SLOTS); i++) {
-    const module = cur.modules[i] ?? null;
-    const choices: ModuleChoice[] = [null, ...MODULE_KINDS].map((kind) => {
-      const next = withModule(cur, i, kind);
-      const effect = next ? set(next) : undefined;
-      return {
-        kind,
-        name: kind === null ? t("ui.layer.slotEmpty") : t(`module.${kind}.name`),
-        ...(kind !== null ? { desc: t(`module.${kind}.desc`) } : {}),
-        selected: module === kind,
-        ...(effect && module !== kind ? { effect } : {}),
-      };
-    });
-    slots.push({ index: i, label: t("ui.layer.slot", { n: i + 1 }), module, choices });
-  }
-  const cost = nextSlotCost(s, c, layer);
-  let buySlot: LayerSettingsView["buySlot"];
-  if (cost !== null) {
-    const costText = moneyText(cost);
-    const affordable = s.money >= cost;
-    const wait = affordable ? undefined : waitText(cost, s.money, ratesFor(s, c).moneyPerSec);
-    buySlot = {
-      costText,
-      affordable,
-      ariaLabel: t("ui.layer.slotBuyAria", { layer: name, cost: costText }),
-      ...(wait ? { wait } : {}),
-    };
-  }
-  const used = cur.modules.slice(0, cur.slots).filter(Boolean).length;
-  const summary = [
-    t(cur.overclock ? "ui.layer.summary.ocOn" : "ui.layer.summary.ocOff"),
-    cur.slots > 0
-      ? t("ui.layer.summary.mods", { used, slots: Math.min(cur.slots, MAX_SLOTS) })
-      : t("ui.layer.summary.noSlot"),
-  ].join(t("ui.layer.summary.join"));
+  for (let i = 0; i < Math.min(cur.slots, MAX_SLOTS); i++) slots.push(slotView(cur, i, preview));
+  const buySlot = buySlotButton(s, c, layer, name);
   return {
     layer,
     label: t("ui.layer.aria", { layer: name }),
-    summary,
+    summary: summaryText(cur),
     overclock: { on: cur.overclock, ...(ocEffect ? { effect: ocEffect } : {}) },
     slots,
     modules: MODULE_KINDS.map((kind) => ({
