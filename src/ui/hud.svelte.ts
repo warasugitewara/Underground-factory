@@ -1,7 +1,6 @@
 import { t } from "../content";
 import type { BuyAmount } from "../core/actions";
 import type { Game } from "../core/game";
-import { formatCount } from "../core/numbers";
 import type { OfflineReport } from "../core/offline";
 import { newGame } from "../core/state";
 import { BALANCE_REV, type GameState } from "../core/types";
@@ -10,10 +9,10 @@ import type { MachineHover, MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { slotIsAhead } from "../save/storage";
 import { downloadSaveFile, importText, toShareText } from "../save/transfer";
-import { achievementPct } from "./achievement-list";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
 import { buildView, type CameraInfo, type HudView, type ShopTab } from "./hud-view";
-import { focusOf, keyAction } from "./keys";
+import { listenKeys } from "./keyboard";
+import type { KeyAction } from "./keys";
 import {
   loadLayerSettingsOpen,
   loadMapNumbers,
@@ -21,6 +20,7 @@ import {
   saveMapNumbers,
 } from "./map-numbers";
 import { loadRateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
+import { announceGameEvents, Toasts, type Toast } from "./toasts.svelte";
 
 // 表示データ（hud-view.ts）とチップ（chips.ts）はここからも読めるようにしておく
 export * from "./chips";
@@ -28,27 +28,10 @@ export * from "./hud-view";
 
 /** これより短い留守は「おかえり」を出さない（タブの切り替え程度）。 */
 const WELCOME_MIN_MS = 60_000;
-const TOAST_MS = 4_000;
-/** 一度に出すお知らせの数（古いものから消す）。 */
-export const MAX_TOASTS = 3;
-/** まとめた実績のお知らせに名前を出す数。 */
-const TOAST_NAMES = 2;
 const REFRESH_MS = 100;
 const MOBILE_QUERY = "(max-width: 767px)";
-/** フォーカスを動かす・ボタンを押すキー（押したら、いまのフォーカスはキーボードのもの）。 */
-const MOVES_FOCUS = new Set([
-  "Tab",
-  "Enter",
-  "Escape",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-]);
-/** キーの + / − で拡大・縮小する倍率（地図の「＋／−」ボタンと同じ）。 */
-const KEY_ZOOM_STEP = 1.25;
+/** 地図の「＋／−」ボタンと、キーの + / − の1回で拡大・縮小する倍率。 */
+export const ZOOM_STEP = 1.25;
 /**
  * PC で画面の右がショップと拡大縮小の列に隠れる幅（px）：右の余白 16 + ショップ 300 + 16 +
  * 列 44 + 8。
@@ -58,18 +41,8 @@ export const MAP_INSET_RIGHT = 384;
  * スマホで画面の右が地図の操作の列に隠れる幅（px）：右の余白 8 + 列 44 + 8。ショップは下のシート。
  * 世界の右端（層の見出しの右側や機械の列）を、横に動かせば列の手前まで出せるようにする。
  */
-export const MOBILE_MAP_INSET_RIGHT = 60;
+const MOBILE_MAP_INSET_RIGHT = 60;
 
-export interface Toast {
-  id: number;
-  text: string;
-  /** 2 行目（まとめた実績の名前など）。 */
-  detail?: string;
-  until: number;
-  /** 実績のお知らせは、出ているあいだに来た分を 1 つにまとめる。 */
-  kind?: "achievement";
-  names?: string[];
-}
 export type ImportOutcome = { ok: true } | { ok: false; message: string };
 /** HUD が使う保存の操作。 */
 export interface HudSaver {
@@ -130,7 +103,7 @@ export interface HudModel {
   readonly houseOpen: boolean;
   openHouse(): void;
   closeHouse(): void;
-  /** 上中央に数秒だけお知らせを出す。 */
+  /** 数秒だけお知らせを出す（PC は左下、スマホはシートの上）。 */
   toast(text: string): void;
   exportText(): string;
   downloadSave(): void;
@@ -168,14 +141,14 @@ export interface HudModel {
 const pageHidden = (): boolean => typeof document !== "undefined" && document.hidden === true;
 
 class Hud implements HudModel {
-  view: HudView = $state.raw() as unknown as HudView;
+  /** コンストラクタの最初の refresh() で入る。 */
+  view: HudView = $state.raw()!;
   #shopTab: ShopTab = $state("machines");
   shopOpen: boolean = $state(false);
   saveStatus: SaveStatus | null = $state.raw(null);
   welcome: OfflineReport | null = $state.raw(null);
   cityClear: number | null = $state(null);
   houseOpen: boolean = $state(false);
-  toasts: Toast[] = $state.raw([]);
   camera: CameraInfo | null = $state.raw(null);
   machineHover: MachineHover | null = $state.raw(null);
   now: number = $state(0);
@@ -191,7 +164,7 @@ class Hud implements HudModel {
 
   private readonly offs: (() => void)[] = [];
   private readonly timer: ReturnType<typeof setInterval>;
-  private nextToast = 1;
+  private readonly notices = new Toasts();
   private placeLayer: string | null = null;
   private buyAmount: BuyAmount = loadBuyAmount();
 
@@ -210,28 +183,29 @@ class Hud implements HudModel {
     this.balanceNotice = game.state.balanceRev < BALANCE_REV;
     this.hasBeforeReset = saver.beforeReset() !== null;
     this.offs.push(
+      ...this.listenGame(),
+      ...this.listenMap(),
+      this.watchWidth(),
+      listenKeys((action) => this.runKey(action)),
+    );
+    this.timer = this.startRefreshing();
+  }
+
+  private listenGame(): (() => void)[] {
+    const { game } = this;
+    return [
       game.on("offline", () => this.showWelcome(game.takeOfflineReport())),
-      game.on("layerUnlocked", (id) => {
-        const l = game.content.layers.find((x) => x.id === id);
-        if (l) this.toast(t("ui.layerUnlocked", { layer: t(l.nameKey) }));
-      }),
-      game.on("achievement", (id) => {
-        const a = game.content.achievements.find((x) => x.id === id);
-        if (a) this.achievementToast(t(a.nameKey));
-      }),
-      game.on("feverSpawn", () => this.toast(t("ui.fever.spawn"))),
-      game.on("catFind", (n) => this.toast(t("ui.cat.found", { n: formatCount(n) }))),
-      game.on("catPoints", (n) => this.toast(t("ui.cat.pointGot", { n }))),
-      game.on("seasonOre", (id) =>
-        this.toast(t("ui.extras.season.found", { name: t(`seasonOre.${id}`) })),
-      ),
-      // 工場都市（Ruling AW）：段階の完成はお知らせ、全部の完成は一度だけの「完成！」
-      game.on("cityStage", (i) =>
-        this.toast(t("ui.city.built", { name: t(`city.${i + 1}.name`) })),
-      ),
+      ...announceGameEvents(game, this.notices),
+      // 工場都市（Ruling AW）：全部の完成は、お知らせではなく一度だけの「完成！」
       game.on("cityClear", (playMs) => {
         this.cityClear = playMs;
       }),
+    ];
+  }
+
+  private listenMap(): (() => void)[] {
+    const { map } = this;
+    return [
       map.onCameraChange((cam, v) => {
         this.camera = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: v.w, viewH: v.h };
       }),
@@ -239,48 +213,36 @@ class Hud implements HudModel {
         this.machineHover = h;
       }),
       map.onOpenHouse(() => this.openHouse()),
-    );
-    if (typeof globalThis.matchMedia === "function") {
-      const mq = globalThis.matchMedia(MOBILE_QUERY);
-      const sync = () => {
-        this.mobile = mq.matches;
-        map.setInsetRight(mq.matches ? MOBILE_MAP_INSET_RIGHT : MAP_INSET_RIGHT);
-      };
-      sync();
-      mq.addEventListener("change", sync);
-      this.offs.push(() => mq.removeEventListener("change", sync));
-    }
-    // キーボード：Space で掘る、+ / − で拡大・縮小（ボタンや入力欄・ダイアログのキーは横取りしない）
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      // いまのフォーカスがマウスや指の操作のあとか（キーボードで動かしたあとなら false）。
-      // マウスで押したボタンや、マウスで閉じたダイアログから戻ったボタンにフォーカスが残っているだけなら、
-      // Space は掘る（押し直さない）。Tab や矢印でボタンに来たときは、Space はボタンのもの
-      let viaPointer = false;
-      const onPress = () => {
-        viaPointer = true;
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (MOVES_FOCUS.has(e.key)) viaPointer = false;
-        const focus = focusOf(document.activeElement, document, viaPointer);
-        const a = keyAction(e, focus);
-        if (!a) return;
-        e.preventDefault();
-        // 押したボタンからフォーカスを外す：離したとき（keyup）にボタンが押されないように
-        if (a === "dig" && focus.byPointer) (document.activeElement as HTMLElement | null)?.blur();
-        if (a === "dig") this.act((g) => g.click());
-        else map.zoomBy(a === "zoomIn" ? KEY_ZOOM_STEP : 1 / KEY_ZOOM_STEP);
-      };
-      document.addEventListener("pointerdown", onPress, true);
-      document.addEventListener("keydown", onKey);
-      this.offs.push(() => {
-        document.removeEventListener("pointerdown", onPress, true);
-        document.removeEventListener("keydown", onKey);
-      });
-    }
-    // タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）。作り直しの例外は記録して、
-    // 次の回でまた試す（HUD の不具合でゲームのループは止まらない：ループとは別のタイマー）
+    ];
+  }
+
+  /** 画面の幅に合わせて、スマホ配置かどうかと、地図の右の余白を変える。やめる関数を返す。 */
+  private watchWidth(): () => void {
+    if (typeof globalThis.matchMedia !== "function") return () => {};
+    const mq = globalThis.matchMedia(MOBILE_QUERY);
+    const sync = () => {
+      this.mobile = mq.matches;
+      this.map.setInsetRight(mq.matches ? MOBILE_MAP_INSET_RIGHT : MAP_INSET_RIGHT);
+    };
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }
+
+  /** キーボード：Space で掘る、+ / − で拡大・縮小。 */
+  private runKey(action: KeyAction): void {
+    if (action === "dig") this.act((g) => g.click());
+    else this.map.zoomBy(action === "zoomIn" ? ZOOM_STEP : 1 / ZOOM_STEP);
+  }
+
+  /**
+   * 表示を 10Hz で作り直しつづける。タブが隠れているあいだは作り直さない（戻ったら次の回で追いつく）。
+   * 作り直しの例外は記録して、次の回でまた試す（HUD の不具合でゲームのループは止まらない：
+   * ループとは別のタイマー）。
+   */
+  private startRefreshing(): ReturnType<typeof setInterval> {
     const logError = logFirstErrorPerStage();
-    this.timer = setInterval(() => {
+    return setInterval(() => {
       if (pageHidden()) return;
       try {
         this.refresh();
@@ -302,12 +264,11 @@ class Hud implements HudModel {
   }
 
   refresh(): void {
-    this.now = Date.now();
+    const now = Date.now();
+    this.now = now;
     this.view = buildView(this.game, this.placeLayer, this.buyAmount, this.#shopTab);
     this.saveStatus = this.getSaveStatus();
-    if (this.toasts.some((x) => x.until <= this.now)) {
-      this.toasts = this.toasts.filter((x) => x.until > this.now);
-    }
+    this.notices.expire(now);
   }
 
   setPlaceLayer(id: string): void {
@@ -384,41 +345,12 @@ class Hud implements HudModel {
     this.houseOpen = false;
   }
 
+  get toasts(): Toast[] {
+    return this.notices.list;
+  }
+
   toast(text: string): void {
-    const now = Date.now();
-    this.push({ id: this.nextToast++, text, until: now + TOAST_MS });
-  }
-
-  private push(toast: Toast): void {
-    this.toasts = [...this.toasts, toast].slice(-MAX_TOASTS);
-  }
-
-  /** 実績のお知らせ。まだ出ているものがあれば「実績を3つ達成！」のように 1 つにまとめる。 */
-  private achievementToast(name: string): void {
-    const now = Date.now();
-    const cur = this.toasts.find((x) => x.kind === "achievement" && x.until > now);
-    if (!cur) {
-      this.push({
-        id: this.nextToast++,
-        text: t("ui.achievementGot", { name, pct: achievementPct(1) }),
-        until: now + TOAST_MS,
-        kind: "achievement",
-        names: [name],
-      });
-      return;
-    }
-    const names = [...(cur.names ?? []), name];
-    const rest = names.length - TOAST_NAMES;
-    const merged: Toast = {
-      ...cur,
-      names,
-      text: t("ui.achievementsGot", { n: names.length, pct: achievementPct(names.length) }),
-      detail:
-        names.slice(0, TOAST_NAMES).join("・") +
-        (rest > 0 ? ` ${t("ui.toast.more", { n: rest })}` : ""),
-      until: now + TOAST_MS,
-    };
-    this.toasts = this.toasts.map((x) => (x === cur ? merged : x));
+    this.notices.add(text);
   }
 
   exportText(): string {
