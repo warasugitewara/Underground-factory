@@ -1,5 +1,5 @@
 import { BALANCE, byId } from "../content";
-import type { Content, MachineDef } from "../content";
+import type { Content, MachineDef, PointUpgradeDef, UpgradeDef } from "../content";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
 import { countOf, stageCountAt, tierCountsAt } from "./machine-index";
 import { earn } from "./money";
@@ -251,13 +251,36 @@ export function mergeMachines(
   return n;
 }
 
-export function buyUpgrade(s: GameState, c: Content, id: string): boolean {
-  const def = byId(c.upgrades, id);
-  if (!def || s.upgrades.includes(id) || !isUnlocked(def.unlock, s)) return false;
-  if (!(s.money >= def.cost)) return false;
-  s.money -= def.cost;
-  s.upgrades.push(id);
+/**
+ * list の強化 id を買う（どの強化も1つだけ）：purse の key（お金・猫ポイント・設計図）から払い、owned に
+ * 記録する。知らない id・もう持っている・まだ解放されていない・足りないなら false で、何も変えない。
+ */
+function buyOnce<K extends string>(
+  s: GameState,
+  list: readonly (UpgradeDef | PointUpgradeDef)[],
+  id: string,
+  owned: string[],
+  purse: Record<K, number>,
+  key: K,
+): boolean {
+  const def = byId(list, id);
+  if (!def || owned.includes(id) || !isUnlocked(def.unlock, s)) return false;
+  if (!(purse[key] >= def.cost)) return false;
+  purse[key] -= def.cost;
+  owned.push(id);
   return true;
+}
+
+export function buyUpgrade(s: GameState, c: Content, id: string): boolean {
+  return buyOnce(s, c.upgrades, id, s.upgrades, s, "money");
+}
+
+export function buyCatUpgrade(s: GameState, c: Content, id: string): boolean {
+  return buyOnce(s, c.catUpgrades, id, s.cat.upgrades, s.cat, "points");
+}
+
+export function buyBlueprintUpgrade(s: GameState, c: Content, id: string): boolean {
+  return buyOnce(s, c.blueprintUpgrades, id, s.blueprints.upgrades, s.blueprints, "unspent");
 }
 
 export function machineLevelCost(level: number): number {
@@ -271,23 +294,5 @@ export function levelMachine(s: GameState, type: string): boolean {
   if (!(s.cat.points >= cost)) return false;
   s.cat.points -= cost;
   s.machineLevels[type] = level + 1;
-  return true;
-}
-
-export function buyCatUpgrade(s: GameState, c: Content, id: string): boolean {
-  const def = byId(c.catUpgrades, id);
-  if (!def || s.cat.upgrades.includes(id) || !isUnlocked(def.unlock, s)) return false;
-  if (!(s.cat.points >= def.cost)) return false;
-  s.cat.points -= def.cost;
-  s.cat.upgrades.push(id);
-  return true;
-}
-
-export function buyBlueprintUpgrade(s: GameState, c: Content, id: string): boolean {
-  const def = byId(c.blueprintUpgrades, id);
-  if (!def || s.blueprints.upgrades.includes(id) || !isUnlocked(def.unlock, s)) return false;
-  if (!(s.blueprints.unspent >= def.cost)) return false;
-  s.blueprints.unspent -= def.cost;
-  s.blueprints.upgrades.push(id);
   return true;
 }
