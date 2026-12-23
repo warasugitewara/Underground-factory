@@ -97,6 +97,9 @@ export function encode(
   return JSON.stringify(env);
 }
 
+/** 読めなかった理由。 */
+type DecodeFailure = "parse" | "app" | "checksum" | "version" | "shape";
+
 export type DecodeResult =
   | {
       ok: true;
@@ -106,12 +109,9 @@ export type DecodeResult =
       /** 書いたタブ（古いセーブや書き出しでは null）。 */
       tab: string | null;
     }
-  | { ok: false; reason: "parse" | "app" | "checksum" | "version" | "shape" };
+  | { ok: false; reason: DecodeFailure };
 
-const fail = (reason: "parse" | "app" | "checksum" | "version" | "shape"): DecodeResult => ({
-  ok: false,
-  reason,
-});
+const fail = (reason: DecodeFailure): DecodeResult => ({ ok: false, reason });
 
 const strArr = (x: unknown): boolean => Array.isArray(x) && x.every(isStr);
 const NUMS = [
@@ -345,7 +345,7 @@ export function decode(text: string): DecodeResult {
   return {
     ok: true,
     state: migrated,
-    savedAt: env.savedAt as number,
+    savedAt: env.savedAt,
     tab: isStr(env.tab) ? env.tab : null,
   };
 }
