@@ -1,14 +1,15 @@
 import { PALETTE, OUTLINE } from "../palette";
 import type { SpriteDef } from "../types";
 
+/** 明・中・暗の 3 色（パレットの文字）。 */
 export type Shades = [hi: string, mid: string, lo: string];
 
 /** 文字グリッドに図形を描く小さな道具。描いたあと outline() で 1px の縁取りを付ける。 */
 export class Canvas {
-  g: string[][];
+  private readonly g: string[][];
   constructor(
-    public w: number,
-    public h: number,
+    private readonly w: number,
+    private readonly h: number,
   ) {
     this.g = Array.from({ length: h }, () => Array<string>(w).fill("."));
   }
@@ -92,13 +93,18 @@ export class Canvas {
 }
 
 export const METAL: Shades = ["M", "m", "n"];
+export const DARK_METAL: Shades = ["m", "n", "q"];
 export const WOOD: Shades = ["W", "w", "v"];
 export const STONE: Shades = ["S", "s", "q"];
-export const AMBER: Shades = ["A", "a", "b"];
-export const FIRE: Shades = ["F", "f", "g"];
-export const TEAL: Shades = ["T", "t", "u"];
-export const FUR: Shades = ["C", "c", "d"];
+export const DARK_STONE: Shades = ["s", "q", "n"];
+/** 遺跡の石（古代の機械）。 */
+export const RUIN: Shades = ["X", "x", "n"];
 export const BRICK: Shades = ["B", "B", "D"];
+export const AMBER: Shades = ["A", "a", "b"];
+export const TEAL: Shades = ["T", "t", "u"];
+export const RED: Shades = ["R", "r", "D"];
+export const PINK: Shades = ["p", "R", "r"];
+export const FUR: Shades = ["C", "c", "d"];
 export const ORE: Shades = ["Y", "y", "z"];
 
 export function sprite(name: string, w: number, h: number, frames: string[][], fps = 0): SpriteDef {

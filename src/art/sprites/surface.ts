@@ -20,7 +20,7 @@ const wheel = make("headframe-wheel", 16, 16, 4, 0, (c, i) => {
       "M",
     );
   }
-  c.disc(cx, cy, 1.6, ["M", "m", "n"]);
+  c.disc(cx, cy, 1.6, METAL);
   c.px(7, 7, "k").px(8, 8, "k");
 });
 

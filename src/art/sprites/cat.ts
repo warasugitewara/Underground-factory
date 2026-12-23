@@ -1,5 +1,5 @@
 import type { SpriteDef } from "../types";
-import { FUR, make, type Canvas } from "./draw";
+import { FUR, RED, make, type Canvas } from "./draw";
 
 function head(c: Canvas, x: number, y: number): void {
   c.bevel(x, y, 6, 5, FUR);
@@ -90,7 +90,7 @@ function eat(c: Canvas, i: number): void {
         [1, 5],
       ];
   for (const [x, y] of tail) c.px(x, y, "c");
-  c.bevel(9, 12, 6, 2, ["R", "r", "D"]);
+  c.bevel(9, 12, 6, 2, RED);
   c.px(10, 11, "a").px(12, 11, "b");
   c.bevel(8, 7 + i, 6, 5, FUR);
   c.px(8, 6 + i, "c")

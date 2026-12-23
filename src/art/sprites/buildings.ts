@@ -1,5 +1,16 @@
 import type { SpriteDef } from "../types";
-import { AMBER, BRICK, METAL, STONE, WOOD, make, type Canvas } from "./draw";
+import {
+  AMBER,
+  BRICK,
+  DARK_METAL,
+  DARK_STONE,
+  METAL,
+  PINK,
+  STONE,
+  WOOD,
+  make,
+  type Canvas,
+} from "./draw";
 
 function window(c: Canvas, x: number, y: number, w: number, h: number): void {
   c.rect(x - 1, y - 1, w + 2, h + 2, "v");
@@ -17,7 +28,7 @@ const hq = make("hq", 32, 32, 2, 1.5, (c, i) => {
   c.px(5, 1, "T")
     .px(7, 1, "T")
     .px(6, 0, i ? "R" : "t");
-  c.bevel(2, 7, 28, 5, ["m", "n", "q"]);
+  c.bevel(2, 7, 28, 5, DARK_METAL);
   c.hline(4, 9, 24, "q");
   // 壁
   c.bevel(3, 12, 26, 18, BRICK);
@@ -65,7 +76,7 @@ const catHouse = make("cat-house", 32, 32, 1, 0, (c) => {
   c.disc(23.5, 20, 2.2, AMBER);
   c.px(8, 20, "A");
   // ほね形の看板とクッション
-  c.bevel(23, 25, 5, 4, ["p", "R", "r"]);
+  c.bevel(23, 25, 5, 4, PINK);
   c.hline(3, 29, 26, "q");
   c.px(16, 2, "M");
 });
@@ -118,7 +129,7 @@ const blastFurnace = make("blast-furnace", 32, 32, 2, 5, (c, i) => {
   c.hline(20, 14, 5, "n").hline(20, 22, 5, "n");
   c.px(22, 12, i ? "T" : "t").px(22, 20, i ? "t" : "T");
   // 炉本体
-  c.bevel(3, 10, 22, 20, ["s", "q", "n"]);
+  c.bevel(3, 10, 22, 20, DARK_STONE);
   c.vline(3, 10, 19, "S");
   for (let y = 13; y < 30; y += 4) c.hline(4, y, 20, "n");
   c.hline(3, 16, 22, "m");
