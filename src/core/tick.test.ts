@@ -3,7 +3,7 @@ import { CONTENT } from "../content";
 import { buyMachine } from "./actions";
 import { newGame } from "./state";
 import { tick } from "./tick";
-import { computeRates, shippedPerSec } from "./rates";
+import { computeRates } from "./rates";
 
 const rng = () => 0.5;
 
@@ -40,8 +40,8 @@ describe("tick", () => {
     {
       expect(s.money).toBeCloseTo(r.moneyPerSec * 10, 5);
       expect(s.earnedAllTime).toBeCloseTo(r.moneyPerSec * 10, 5);
-      expect(shippedPerSec(r)).toBeGreaterThan(0);
-      expect(s.oreMinedAllTime).toBeCloseTo(shippedPerSec(r) * 10, 5);
+      // 採掘ドリル 1 台の 1 個/秒が、そのまま出荷まで届く
+      expect(s.oreMinedAllTime).toBeCloseTo(10, 5);
     }
     expect(s.now).toBe(10_000);
   });

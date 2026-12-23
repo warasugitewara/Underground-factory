@@ -238,17 +238,21 @@ test("reload keeps progress", async ({ page }) => {
   expect(await clicks(page)).toBe(6);
 });
 
-test("exported save can be imported", async ({ page }) => {
+test("exported save can be imported", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-write"]);
   await boot(page);
   await digTimes(page, 4);
   const saved = await money(page);
 
   await page.getByRole("button", { name: "セーブを書き出す" }).click();
-  const exported = await page
-    .getByRole("dialog", { name: "セーブを書き出す" })
-    .getByRole("textbox")
-    .inputValue();
+  const exporting = page.getByRole("dialog", { name: "セーブを書き出す" });
+  const exported = await exporting.getByRole("textbox").inputValue();
   expect(exported.length).toBeGreaterThan(20);
+  // 開くと下部の最初のボタンへフォーカスが移り、押すとコピーしたことが分かる
+  const copy = exporting.getByRole("button", { name: "コピー" });
+  await expect(copy).toBeFocused();
+  await copy.click();
+  await expect(copy).toHaveText("コピーしました");
   await page.getByRole("button", { name: "閉じる" }).click();
 
   await digTimes(page, 5);
