@@ -1,11 +1,19 @@
-// 地上の飾りの動き：やぐらの巻き上げ車輪・旗・本社と工房の煙・作業員・建物のこま送り・星のまたたき、
-// 昼夜（core/daytime.ts）の太陽と月。
+// 地上：やぐら（巻き上げ車輪・旗・明かり）・建物・出荷のベルト・煙・作業員と、建物の後ろの空の
+// 星・太陽・月（昼夜は core/daytime.ts）。
 // ゲームの数字には関わらない飾り。数は決まっていて（スプライト 30 個ほど）、機械の台数では増えない。
 // 地上が画面に見えていないときは何も更新しない。動きを減らす設定では、車輪（実際の流れの速さ）だけ動かす。
-import { Container, Graphics, type Sprite } from "pixi.js";
+import { Container, Graphics, type Sprite, type TilingSprite } from "pixi.js";
 import { moonAt, sunAt, type Arc, type SkyLight } from "../core/daytime";
-import { pixelSprite, place, rectSprite } from "./draw-helpers";
-import { PX, beltFrame, fixedRandom, type BeltClock } from "./scene-logic";
+import { pixelSprite, pixelTiles, place, rectSprite } from "./draw-helpers";
+import {
+  PX,
+  SHAFT_LEFT,
+  SHAFT_W,
+  SURFACE_BELT,
+  beltFrame,
+  fixedRandom,
+  type BeltClock,
+} from "./scene-logic";
 import {
   WORKSHOP_CHIMNEY,
   cityBuildings,
@@ -27,8 +35,8 @@ import {
   type Rect,
 } from "./world";
 
-/** やぐらの上の横木の高さ（scene-terrain の buildSurface と同じ）。 */
-export const HEADFRAME_TOP = GROUND_Y - 96;
+/** やぐらの上の横木の高さ。 */
+const HEADFRAME_TOP = GROUND_Y - 96;
 
 /** 作業員の道：縦穴のやぐら → 出荷所（鉱石の袋）、出荷所 → 出荷の機械の列の先。 */
 const ROUTES: readonly WorkerRoute[] = [
@@ -67,19 +75,23 @@ export function arcPoint(a: Arc): { x: number; y: number } {
   };
 }
 
-export class SurfaceLife {
+export class Surface {
   /** 建物より後ろ（星・車輪・旗）。 */
-  readonly behind = new Container();
+  private readonly behind = new Container();
   /** 固定の建物（本社・出荷所・工房・猫小屋）。 */
-  readonly buildings = new Container();
+  private readonly buildings = new Container();
   /** 建物とベルトより前（煙）。 */
-  readonly front = new Container();
+  private readonly front = new Container();
   /**
    * 作業員。地上の機械と流れる品物よりも前に描く（scene.ts で地図のほぼいちばん上）。出荷の機械の
    * 前を歩くとき、体が機械に隠れて足だけが前に出て見えていた（試遊の声）。
    */
   readonly people = new Container();
 
+  /** 地上のベルト（出荷所へ）。 */
+  private readonly belt: TilingSprite;
+  /** やぐらの明かりの光の輪。 */
+  private readonly lamp = new Graphics();
   private wheel: Sprite;
   private flag: Sprite;
   private hq: Sprite;
@@ -104,7 +116,17 @@ export class SurfaceLife {
   private lastSurface = 0;
   private flowing = 0;
 
-  constructor(private tex: SpriteTextures) {
+  constructor(
+    private tex: SpriteTextures,
+    view: Container,
+  ) {
+    this.belt = pixelTiles(tex.first("belt"), {
+      x: SURFACE_BELT.x0,
+      y: GROUND_Y - 16 * PX + 8,
+      w: SURFACE_BELT.x1 - SURFACE_BELT.x0,
+      h: 16 * PX,
+    });
+
     // 星：空の上のほうに、決まった位置で少しだけ
     const rnd = fixedRandom(777);
     for (let i = 0; i < TWINKLE; i++) {
@@ -169,6 +191,13 @@ export class SurfaceLife {
 
     this.workers = ROUTES.map(() => pixelSprite(tex.first("worker"), 0.5, 1));
     this.people.addChild(...this.workers);
+
+    // 明かりの光の輪は夜だけ（昼は薄く）。setDaytime が濃さを変える
+    this.lamp
+      .circle(SHAFT_LEFT + SHAFT_W + 9, HEADFRAME_TOP + 17, 18)
+      .fill({ color: 0xf2a33a, alpha: 0.12 });
+    // 星・車輪・旗 → やぐら → 固定の建物 → ベルト → 煙（作業員は people として地図のほぼいちばん上）
+    view.addChild(this.behind, headframe(), this.lamp, this.buildings, this.belt, this.front);
   }
 
   private smoke(x: number, y: number, amount: number): Smoke {
@@ -197,8 +226,9 @@ export class SurfaceLife {
     this.shopSmoke.y = this.workshop.y + c.y * PX;
   }
 
-  /** 地上の時刻（0..24）と空の明るさ。太陽と月を動かし、昼は星を消す。 */
+  /** 地上の時刻（0..24）と空の明るさ。太陽と月を動かし、昼は星とやぐらの明かりを消す。 */
   setDaytime(hours: number, light: SkyLight): void {
+    this.lamp.alpha = 1 - 0.85 * light.day;
     this.night = 1 - light.day;
     const sun = sunAt(hours);
     this.sun.visible = sun.visible;
@@ -228,15 +258,17 @@ export class SurfaceLife {
   }
 
   /**
-   * 毎フレーム。visible は画面に見えている世界の四角（地上が見えていなければ何もしない）。
+   * 毎フレーム。visible は画面に見えている世界の四角（地上が見えていなければ、ベルトのほかは何もしない）。
    * still：動きを減らす設定。
    */
-  update(time: number, clock: BeltClock, still: boolean, visible?: Rect): void {
+  update(time: number, clock: BeltClock, still: boolean, visible: Rect): void {
+    const belt = this.tex.anim("belt");
+    this.belt.texture = belt[beltFrame(clock.surface, belt.length)]!;
     const dt = Number.isNaN(this.lastTime) ? 0 : Math.max(0, Math.min(0.1, time - this.lastTime));
     this.lastTime = time;
     const moved = clock.surface !== this.lastSurface;
     this.lastSurface = clock.surface;
-    if (visible && visible.y > SURFACE_H) return;
+    if (visible.y > SURFACE_H) return;
     if (!still) this.idle += dt;
     const t = this.idle;
 
@@ -290,4 +322,22 @@ export class SurfaceLife {
       p.alpha = f.alpha * sm.amount;
     }
   }
+}
+
+/** 縦穴のやぐら（車輪と旗は Surface が動かす）。 */
+function headframe(): Graphics {
+  const g = new Graphics();
+  const top = HEADFRAME_TOP;
+  g.rect(SHAFT_LEFT - 6, top + 8, 8, GROUND_Y - top - 8).fill(0x8a5a30);
+  g.rect(SHAFT_LEFT + SHAFT_W - 2, top + 8, 8, GROUND_Y - top - 8).fill(0x8a5a30);
+  for (let y = top + 28; y < GROUND_Y - 8; y += 28) {
+    g.rect(SHAFT_LEFT - 6, y, SHAFT_W + 12, 4).fill(0x5a3a1e);
+  }
+  g.rect(SHAFT_LEFT - 10, top, SHAFT_W + 20, 10).fill(0xb9814a);
+  // 巻き上げ車輪の支えと綱
+  g.rect(SHAFT_X - 2, top - 6, 4, 6).fill(0x5a3a1e);
+  g.rect(SHAFT_X - 1, top - 6, 2, GROUND_Y - top + 6).fill({ color: 0x120e09, alpha: 0.6 });
+  // 小さな明かり
+  g.rect(SHAFT_LEFT + SHAFT_W + 6, top + 14, 6, 6).fill(0xffd98a);
+  return g;
 }
