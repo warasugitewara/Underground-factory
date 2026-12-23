@@ -76,11 +76,6 @@ export function activeLayerMuls(s: GameState, c: Content): Map<string, LayerMuls
   return out;
 }
 
-/** 層 layer にいま効いている倍率（効いていなければすべて 1）。機械の説明のカード用。 */
-export function layerMulsAt(s: GameState, c: Content, layer: string): LayerMuls {
-  return activeLayerMuls(s, c).get(layer) ?? mulsOf(NO_SETTING);
-}
-
 /** 層の倍率 m のうち、種類 d の機械の生産に掛かる分（電動の機械とそうでない機械で違う）。 */
 export function outMulOf(d: MachineDef, m: LayerMuls): number {
   return d.powerUse > 0 ? m.out : m.plainOut;
