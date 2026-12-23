@@ -48,7 +48,7 @@ describe("tick", () => {
     const s = newGame(0);
     s.money = 1e6;
     for (let i = 0; i < 5; i++) buyMachine(s, CONTENT, "digger", "frontier");
-    s.depth = 60; // bedrock, hardness 4
+    s.depth = 60; // 岩盤の層の中
     s.money = 0;
     const r = computeRates(s, CONTENT);
     tick(s, CONTENT, 10_000, rng);

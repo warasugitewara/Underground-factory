@@ -49,6 +49,13 @@ export interface Rates {
   materials: MaterialFlow[];
 }
 
+/** 全層で出荷まで届く品物（鉱石とインゴットの合計、個/秒）。 */
+export function shippedPerSec(rates: Rates): number {
+  let n = 0;
+  for (const l of rates.lines) n += l.ore + l.ingot;
+  return n;
+}
+
 /** 1 つの工程の処理能力（個/秒）と、実際に流れている量（個/秒）。 */
 export interface StageFlow {
   capacity: number;
