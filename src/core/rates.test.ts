@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vite-plus/test";
 import { BALANCE, CONTENT } from "../content";
+import { currentLayer } from "./dig";
+import { computeRates, stageFlows } from "./rates";
 import { newGame } from "./state";
 import type { GameState } from "./types";
-import { computeRates, currentLayer, stageFlows } from "./rates";
 
 function game(depth = 0): GameState {
   const s = newGame(0);

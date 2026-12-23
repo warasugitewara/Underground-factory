@@ -1,7 +1,7 @@
 // ゲームの状態から HUD に出すもの（HudView）を作る。純粋（DOM に触らない）。
 // 毎秒10回作り直すので、開いていないタブの行は作らない。
 import { BALANCE, t } from "../content";
-import type { Content, Placement, Unlock } from "../content";
+import type { Content, Placement, PointUpgradeDef } from "../content";
 import { machineLevelCost, ownedCount, type BuyAmount } from "../core/actions";
 import { canFeed, feedsToNextPoint } from "../core/cat";
 import { clockOf, formatClock, type DayPeriod } from "../core/daytime";
@@ -9,45 +9,26 @@ import { isUnlocked, unlockedLayers } from "../core/dig";
 import { isCatHappy } from "../core/effects";
 import type { Game } from "../core/game";
 import type { NodeStage } from "../core/graph";
-import {
-  GUIDE_STEPS,
-  guideFinished,
-  guideLine,
-  guideReview,
-  guideTarget,
-  secondLayerDepth,
-  type GuideLine,
-  type GuideReviewStep,
-  type GuideTarget,
-} from "../core/guide";
+import { guideFinished } from "../core/guide";
 import { liveFor } from "../core/live";
 import { formatCount, formatJa } from "../core/numbers";
 import { pendingBlueprints } from "../core/prestige";
 import { upgradeGain } from "../core/purchase-gain";
 import type { GameState } from "../core/types";
-import { worldFrame, type Rect } from "../render/world";
 import { achievementList, type AchievementList } from "./achievement-list";
 import { chips, type Chip } from "./chips";
 import { cityTab, cityView, type CityView } from "./city-view";
 import { extrasUnlocked, extrasView, netMoneyPerSec, type ExtrasView } from "./extras-view";
+import { gainEffect, waitText, type RowEffect } from "./gain-text";
+import { guideView, type GuideView } from "./guide-view";
+import { layerSettingsView, type LayerSettingsView } from "./layer-settings-view";
+import { lockedPreview, type LockedRow } from "./locked-rows";
 import { nextLayerText } from "./next-layer";
+import { processLineView, type ProcessLineView } from "./process-view";
 import { rateUnit, type RateUnit } from "./rate-unit";
 import { recordList, type RecordList } from "./records";
-import {
-  gainEffect,
-  layerSettingsView,
-  machineRow,
-  processLineView,
-  waitText,
-  type HomeInfo,
-  type LayerSettingsView,
-  type MergeRow,
-  type ProcessLineView,
-  type RowEffect,
-} from "./shop-rows";
-
-/** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
-const LOCKED_PREVIEW = 3;
+import { machineRow, type HomeInfo, type MergeRow } from "./shop-rows";
+import { moneyText, nameOf } from "./text";
 
 export interface ShopRow {
   id: string;
@@ -69,10 +50,8 @@ export interface ShopRow {
   wait?: string;
   /** 機械：置く層でまとめられるとき、改良型・上位型にまとめるボタン。 */
   merges?: MergeRow[];
-}
-export interface LockedRow {
-  id: string;
-  text: string;
+  /** 掘る速さが増える機械：次の層までの時間の変わり方。 */
+  saved?: RowEffect;
 }
 export interface LineView {
   layer: string;
@@ -162,87 +141,75 @@ export function shopTabs(city: boolean, extras: boolean): ShopTab[] {
   if (extras) out.push("extras");
   return out;
 }
-export interface GuideView {
-  line: GuideLine;
-  target: GuideTarget;
+const catPointsText = (n: number) => t("ui.cost.catPoints", { n: formatCount(n) });
+const blueprintsText = (n: number) => t("ui.cost.blueprints", { n: formatCount(n) });
+
+/** defs のうち、まだ持っていないもの。 */
+function notOwned<T extends { id: string }>(defs: readonly T[], owned: readonly string[]): T[] {
+  return defs.filter((d) => !owned.includes(d.id));
 }
 
-export interface CameraInfo {
-  x: number;
-  y: number;
-  zoom: number;
-  viewW: number;
-  viewH: number;
-}
-
-export { formatCount };
-const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
-
-/** 未解放の条件。もうそろっている設計図アップグレードは書かない（足りないものだけ）。 */
-function lockText(u: Unlock | undefined, s: GameState, c: Content): string {
-  const parts: string[] = [];
-  if (u?.depth) parts.push(t("ui.lock.depth", { depth: u.depth }));
-  if (u?.machine) {
-    const def = c.machines.find((m) => m.id === u.machine!.id);
-    parts.push(
-      t("ui.lock.machine", { name: def ? t(def.nameKey) : u.machine.id, count: u.machine.count }),
-    );
-  }
-  if (u?.blueprintUpgrade && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
-    const def = c.blueprintUpgrades.find((b) => b.id === u.blueprintUpgrade);
-    parts.push(t("ui.lock.blueprint", { name: def ? t(def.nameKey) : u.blueprintUpgrade }));
-  }
-  if (u?.achievements !== undefined) parts.push(t("ui.lock.achievements", { n: u.achievements }));
-  // 移転の回数は、そろっていれば書かない（2周目からの強化で、毎回「移転1回」と出さない）
-  if (u?.relocations !== undefined && !(s.stats.relocations >= u.relocations)) {
-    parts.push(t("ui.lock.relocations", { n: u.relocations }));
-  }
-  if (u?.stageUnits) {
-    parts.push(
-      t("ui.lock.stageUnits", {
-        stage: t(`stage.${u.stageUnits.stage}`),
-        count: u.stageUnits.count,
-      }),
-    );
-  }
-  return t("ui.locked", { cond: parts.join(t("ui.lock.join")) });
-}
-
-/**
- * 未解放の見せる順：深さの近いものから。深さの無い、台数の要るもの（熟練：Ruling AX）は深さの後ろに、
- * 要る台数の少ない順で。実績の数だけで開くもの（子猫）は深さで並べられないので、いちばん後ろに回す
- * （先頭に並ぶと、近い深さで開くものが見えなくなる）。
- */
-function previewOrder(u: Unlock | undefined): number {
-  if (u?.depth === undefined && u?.achievements !== undefined) return Number.MAX_VALUE;
-  if (u?.depth === undefined && u?.stageUnits) return STAGE_UNITS_ORDER + u.stageUnits.count;
-  return u?.depth ?? 0;
-}
-/** 台数で開くものを、どの深さよりも後ろに並べるための下駄。 */
-const STAGE_UNITS_ORDER = 1e12;
-
-/**
- * まだ「？？？」の一覧にも出さないもの（unlock.hidden：エンドコンテンツ）。深さ以外の条件
- * （設計図アップグレード・移転の回数）がそろうまで隠す。そろえば、あとは深さを待つものとして見せる。
- */
-function secret(u: Unlock | undefined, s: GameState): boolean {
-  if (!u?.hidden) return false;
-  if (u.blueprintUpgrade !== undefined && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
-    return true;
-  }
-  return u.relocations !== undefined && !(s.stats.relocations >= u.relocations);
-}
-
-function lockedPreview<T extends { id: string; unlock?: Unlock }>(
-  defs: T[],
+/** defs のうち、いま買えるように並べるもの：持っていなくて、解放済み。安い順。 */
+function onSale<T extends PointUpgradeDef>(
+  defs: readonly T[],
+  owned: readonly string[],
   s: GameState,
-  c: Content,
-): LockedRow[] {
+): T[] {
   return defs
-    .filter((d) => !isUnlocked(d.unlock, s) && !secret(d.unlock, s))
-    .sort((a, b) => previewOrder(a.unlock) - previewOrder(b.unlock))
-    .slice(0, LOCKED_PREVIEW)
-    .map((d) => ({ id: d.id, text: lockText(d.unlock, s, c) }));
+    .filter((u) => !owned.includes(u.id) && isUnlocked(u.unlock, s))
+    .sort((a, b) => a.cost - b.cost);
+}
+
+/** 「効果」タブ：お金で買う強化（買うと何が増えるか・いつ買えるかつき）。 */
+function upgradeRows(s: GameState, c: Content, moneyPerSec: number): ShopRow[] {
+  return onSale(c.upgrades, s.upgrades, s).map((u) => {
+    const effect = gainEffect(upgradeGain(s, c, u.id), c);
+    const wait = waitText(u.cost, s.money, moneyPerSec);
+    return {
+      id: u.id,
+      name: t(u.nameKey),
+      desc: t(u.descKey),
+      costText: moneyText(u.cost),
+      affordable: s.money >= u.cost,
+      ...(effect ? { effect } : {}),
+      ...(wait ? { wait } : {}),
+    };
+  });
+}
+
+/** ポイントで買う強化（「猫」タブの猫ポイント、「転生」タブの設計図）。points は持っているポイント。 */
+function pointUpgradeRows(
+  s: GameState,
+  defs: readonly PointUpgradeDef[],
+  owned: readonly string[],
+  points: number,
+  costText: (cost: number) => string,
+): ShopRow[] {
+  return onSale(defs, owned, s).map((u) => ({
+    id: u.id,
+    name: t(u.nameKey),
+    desc: t(u.descKey),
+    costText: costText(u.cost),
+    affordable: points >= u.cost,
+  }));
+}
+
+/** 「猫」タブ：猫ポイントで上げる機械のレベル（持っている種類だけ）。 */
+function levelRows(s: GameState, c: Content): ShopRow[] {
+  return c.machines
+    .filter((d) => ownedCount(s, d.id) > 0)
+    .map((d) => {
+      const lv = s.machineLevels[d.id] ?? 0;
+      const cost = machineLevelCost(lv);
+      return {
+        id: d.id,
+        name: t(d.nameKey),
+        desc: t("ui.level.desc", { pct: lv }),
+        count: lv,
+        costText: catPointsText(cost),
+        affordable: s.cat.points >= cost,
+      };
+    });
 }
 
 /**
@@ -261,84 +228,13 @@ export function buildView(
   const c = game.content;
   const r = game.rates();
   const live = liveFor(s, c, r);
-  const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
   const open = unlockedLayers(s, c);
-  const place = open.some((l) => l.id === placeLayer) ? placeLayer! : (open.at(-1)?.id ?? "");
+  const place = (open.find((l) => l.id === placeLayer) ?? open.at(-1))?.id ?? "";
+  const shows = (which: ShopTab) => tab === undefined || tab === which;
 
   let orePerSec = 0;
   for (const l of r.lines) orePerSec += l.ore + l.ingot;
 
-  const shows = (which: ShopTab) => tab === undefined || tab === which;
-
-  const machines: ShopRow[] = !shows("machines")
-    ? []
-    : c.machines
-        .filter((d) => isUnlocked(d.unlock, s))
-        .map((d) => machineRow(s, c, d, place, buyAmount));
-
-  const upgrades: ShopRow[] = !shows("effects")
-    ? []
-    : c.upgrades
-        .filter((u) => !s.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-        .sort((a, b) => a.cost - b.cost)
-        .map((u) => {
-          const effect = gainEffect(upgradeGain(s, c, u.id), c);
-          const wait = waitText(u.cost, s.money, r.moneyPerSec);
-          return {
-            id: u.id,
-            name: t(u.nameKey),
-            desc: t(u.descKey),
-            costText: money(u.cost),
-            affordable: s.money >= u.cost,
-            ...(effect ? { effect } : {}),
-            ...(wait ? { wait } : {}),
-          };
-        });
-
-  const catUpgrades: ShopRow[] = !shows("cat")
-    ? []
-    : c.catUpgrades
-        .filter((u) => !s.cat.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-        .sort((a, b) => a.cost - b.cost)
-        .map((u) => ({
-          id: u.id,
-          name: t(u.nameKey),
-          desc: t(u.descKey),
-          costText: t("ui.cost.catPoints", { n: formatCount(u.cost) }),
-          affordable: s.cat.points >= u.cost,
-        }));
-
-  const levels: ShopRow[] = !shows("cat")
-    ? []
-    : c.machines
-        .filter((d) => ownedCount(s, d.id) > 0)
-        .map((d) => {
-          const lv = s.machineLevels[d.id] ?? 0;
-          const cost = machineLevelCost(lv);
-          return {
-            id: d.id,
-            name: t(d.nameKey),
-            desc: t("ui.level.desc", { pct: lv }),
-            count: lv,
-            costText: t("ui.cost.catPoints", { n: formatCount(cost) }),
-            affordable: s.cat.points >= cost,
-          };
-        });
-
-  const bpUpgrades: ShopRow[] = !shows("prestige")
-    ? []
-    : c.blueprintUpgrades
-        .filter((u) => !s.blueprints.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-        .sort((a, b) => a.cost - b.cost)
-        .map((u) => ({
-          id: u.id,
-          name: t(u.nameKey),
-          desc: t(u.descKey),
-          costText: t("ui.cost.blueprints", { n: formatCount(u.cost) }),
-          affordable: s.blueprints.unspent >= u.cost,
-        }));
-
-  const fedAgo = s.now - s.cat.lastFedAt;
   return {
     money: s.money,
     // ワームが吸う分・部品に回す延べ棒の分は引いて出す（どちらも無ければ r.moneyPerSec のまま）
@@ -353,16 +249,16 @@ export function buildView(
     mood: s.cat.mood,
     catHappy: isCatHappy(s),
     canFeed: canFeed(s),
-    feedCooldownMs: canFeed(s) ? 0 : BALANCE.catFeedCooldownMs - fedAgo,
+    feedCooldownMs: canFeed(s) ? 0 : BALANCE.catFeedCooldownMs - (s.now - s.cat.lastFedAt),
     catPointProgress: Math.max(0, Math.min(1, s.cat.pointProgress)),
     feedsToNextPoint: feedsToNextPoint(s, c),
     chips: chips(s, c, r.powerEfficiency),
     layers: open.map((l) => {
-      const money = live.layers.get(l.id)?.money;
+      const money = live.layers.get(l.id)?.money ?? 0;
       return {
         id: l.id,
         name: t(l.nameKey),
-        earn: money !== undefined && money > 0 ? t("ui.perSec", { rate: formatJa(money) }) : null,
+        earn: money > 0 ? t("ui.perSec", { rate: formatJa(money) }) : null,
       };
     }),
     placeLayer: place,
@@ -370,38 +266,42 @@ export function buildView(
     processLine: shows("machines") ? processLineView(s, c, place) : null,
     lines: r.lines.map((l) => ({
       layer: l.layer,
-      name: layerName.get(l.layer) ?? l.layer,
+      name: nameOf(c.layers, l.layer),
       bottleneck: l.bottleneck,
       alsoLimits: l.alsoLimits ?? null,
     })),
-    machines,
+    machines: shows("machines")
+      ? c.machines
+          .filter((d) => isUnlocked(d.unlock, s))
+          .map((d) => machineRow(s, c, d, place, buyAmount))
+      : [],
     machinesLocked: shows("machines") ? lockedPreview(c.machines, s, c) : [],
     buyAmount,
     rateUnit: rateUnit(),
-    upgrades,
-    upgradesLocked: shows("effects")
-      ? lockedPreview(
-          c.upgrades.filter((u) => !s.upgrades.includes(u.id)),
-          s,
-          c,
-        )
-      : [],
+    upgrades: shows("effects") ? upgradeRows(s, c, r.moneyPerSec) : [],
+    upgradesLocked: shows("effects") ? lockedPreview(notOwned(c.upgrades, s.upgrades), s, c) : [],
     upgradesOwned: s.upgrades.length,
-    catUpgrades,
+    catUpgrades: shows("cat")
+      ? pointUpgradeRows(s, c.catUpgrades, s.cat.upgrades, s.cat.points, catPointsText)
+      : [],
     catUpgradesOwned: s.cat.upgrades.length,
-    levels,
+    levels: shows("cat") ? levelRows(s, c) : [],
     blueprints: {
       pending: pendingBlueprints(s),
       unspent: s.blueprints.unspent,
       total: s.blueprints.total,
     },
-    bpUpgrades,
-    bpUpgradesLocked: shows("prestige")
-      ? lockedPreview(
-          c.blueprintUpgrades.filter((u) => !s.blueprints.upgrades.includes(u.id)),
+    bpUpgrades: shows("prestige")
+      ? pointUpgradeRows(
           s,
-          c,
+          c.blueprintUpgrades,
+          s.blueprints.upgrades,
+          s.blueprints.unspent,
+          blueprintsText,
         )
+      : [],
+    bpUpgradesLocked: shows("prestige")
+      ? lockedPreview(notOwned(c.blueprintUpgrades, s.blueprints.upgrades), s, c)
       : [],
     feverSpot: s.fever.spot ? { layer: s.fever.spot.layer, v: s.fever.spot.v } : null,
     guide: guideView(s),
@@ -420,82 +320,10 @@ const NO_ACHIEVEMENTS: AchievementList = { header: "", done: 0, total: 0, rows: 
 /** 「実績」タブを開いていないときの空の記録。 */
 const NO_RECORDS: RecordList = { title: "", rows: [] };
 
-/** 上の帯の「3日目 14:05」と時間帯。 */
+/** 地図の操作の列の上に出す「3日目 14:05」と時間帯。 */
 export function clockView(s: GameState): HudView["clock"] {
   const c = clockOf(s);
   return { day: c.day, time: formatClock(c), period: c.period };
-}
-
-function guideView(s: GameState): GuideView | null {
-  const line = guideLine(s);
-  return line ? { line, target: guideTarget(s) } : null;
-}
-
-/** 見返す案内の一覧の1行（「その他」→「遊び方のガイドを見る」）。 */
-export interface GuideReviewRow {
-  id: string;
-  /** 「1/8」 */
-  n: string;
-  text: string;
-  state: GuideReviewStep["state"];
-}
-
-/** 案内の全段を、上の帯と同じ文言で（隠していても、終わっていても）。 */
-export function guideReviewRows(s: GameState, c: Content, mobile: boolean): GuideReviewRow[] {
-  const total = GUIDE_STEPS.length;
-  return guideReview(s, c).map((r) => ({
-    id: r.id,
-    n: `${r.index + 1}/${total}`,
-    text: guideText({ kind: "step", index: r.index, total, id: r.id }, mobile, c).text,
-    state: r.state,
-  }));
-}
-
-/** 案内の一行の文言。label は「次にやること 2/8」（締めの一行には無い）。 */
-export function guideText(
-  line: GuideLine,
-  mobile: boolean,
-  c: Content,
-): { label: string | null; text: string } {
-  if (line.kind === "closing") return { label: null, text: t("ui.guide.closing") };
-  return {
-    label: t("ui.guide.label", { n: line.index + 1, total: line.total }),
-    text: t(`ui.guide.step.${line.id}`, {
-      verb: t(mobile ? "ui.guide.verb.tap" : "ui.guide.verb.click"),
-      shop: t(mobile ? "ui.guide.shop.sheet" : "ui.guide.shop.side"),
-      key: mobile ? "" : t("ui.guide.key.pc"),
-      depth: secondLayerDepth(c),
-    }),
-  };
-}
-
-/** 掘削面の画面上の四角（マップの canvas 座標。HUD と同じ）。 */
-export function faceOnScreen(s: GameState, c: Content, cam: CameraInfo): Rect {
-  const f = worldFrame(s, c).digFace;
-  return {
-    x: (f.x - cam.x) * cam.zoom + cam.viewW / 2,
-    y: (f.y - cam.y) * cam.zoom + cam.viewH / 2,
-    w: f.w * cam.zoom,
-    h: f.h * cam.zoom,
-  };
-}
-
-/**
- * 案内の帯を掘削面に重ねないための縦のずらし（px）。box は帯のもとの場所、zone は掘削面とその上の
- * 掘る案内。重ならなければ 0、重なるなら掘削面のすぐ下へ（bottom より下にはみ出さないとき）。
- * どこにも入らなければ null（そのときだけ隠す）。以前は重なるたびに隠していたので、掘り進んだり
- * 地図を動かしたりすると、案内が途中で消えて見えた（試遊の声）。
- */
-export function guideShift(box: Rect, zone: Rect, bottom: number, gap = 8): number | null {
-  if (!overlaps(box, zone)) return 0;
-  const below = zone.y + zone.h + gap - box.y;
-  if (box.y + below + box.h <= bottom) return Math.round(below);
-  return null;
-}
-
-/** 2 つの四角が重なるか（辺が触れるだけなら重ならない）。 */
-export function overlaps(a: Rect, b: Rect): boolean {
-  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 /** 「いまのボトルネック：表土の運搬」の {stage} 部分。出荷は全層共通なので層名を付けない。 */

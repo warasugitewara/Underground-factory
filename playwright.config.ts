@@ -4,7 +4,8 @@ import { defineConfig, devices } from "@playwright/test";
 // このサンドボックスには、Playwright 同梱の版とは別の Chromium が置いてある。あればそれを使う。
 const LOCAL_CHROMIUM = "/opt/pw-browsers/chromium";
 const executablePath = existsSync(LOCAL_CHROMIUM) ? LOCAL_CHROMIUM : undefined;
-const PORT = 4173;
+// 別のワークツリーと同時に走らせるときは、E2E_PORT でぶつからない番号にする
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
   testDir: "tests/e2e",

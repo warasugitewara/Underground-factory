@@ -104,5 +104,6 @@ export const BALANCE = {
   milkPerAchievement: 0.04,
   autosaveMs: 30_000,
   snapshotMs: 600_000,
+  /** 残す自動バックアップの数。減らすと、次に作るときに、はみ出した古いものが消える。 */
   snapshotKeep: 10,
 } as const;

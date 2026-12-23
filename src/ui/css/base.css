@@ -1,0 +1,118 @@
+/* HUD（D案）の土台：色・文字・ボタン。マップの上に浮かぶ部品だけがポインタを受ける。 */
+.hud {
+  --ground: #17140f;
+  --ground-a: #17140fe6;
+  --panel: #221d16;
+  --row: #2b241c;
+  --line: #3a3127;
+  --text: #efe6d8;
+  --sub: #b4a792;
+  --amber: #f2a33a;
+  --amber-soft: #ffd08a;
+  --amber-bg: #3a2c17;
+  --teal: #4cc9c0;
+  --teal-soft: #8fe3dc;
+  --teal-bg: #173533;
+  --warn: #ff8a65;
+  --warn-bg: #3d1d14;
+  --num: "DotGothic16", "Zen Kaku Gothic New", monospace;
+
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--text);
+  font-family: "Zen Kaku Gothic New", system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  z-index: 10;
+}
+.hud > * {
+  pointer-events: auto;
+}
+.hud button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 44px;
+}
+.hud button:disabled {
+  cursor: not-allowed;
+}
+.hud button:focus-visible {
+  outline: 2px solid var(--amber-soft);
+  outline-offset: 2px;
+}
+.hud .num {
+  font-family: var(--num);
+}
+.hud .sub {
+  color: var(--sub);
+}
+.hud .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* 共通のボタン */
+.hud .btn {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--amber);
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+}
+.hud .btn-primary {
+  background: var(--amber);
+  color: #1e1a14;
+  border-color: var(--amber);
+  font-weight: 700;
+}
+.hud .btn-danger {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+  color: #ffd2c4;
+  font-weight: 700;
+}
+.hud .btn:disabled {
+  background: var(--row);
+  border-color: var(--line);
+  color: var(--sub);
+}
+.hud .link-btn {
+  min-height: 44px;
+  padding: 0 3px;
+  background: none;
+  border: 0;
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 11px;
+}
+.hud .link-btn:disabled {
+  color: var(--sub);
+  text-decoration: none;
+}
+
+/* フィーバーの光：効果チップ（top-left.css）と、ミニマップの印（map-controls.css）で使う */
+@keyframes hud-glow {
+  50% {
+    box-shadow: 0 0 14px 3px #f2a33aaa;
+  }
+}
+
+/* スマホ（幅 768px 未満） */
+@media (max-width: 767px) {
+  .hud {
+    font-size: 12px;
+    /* 閉じたシート：保存状態の1行（24px）＋タブ（46px） */
+    --sheet-tabs: 70px;
+  }
+  .hud:has(.hud-save.other-tab) {
+    --sheet-tabs: 136px;
+  }
+}

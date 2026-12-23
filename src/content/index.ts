@@ -24,5 +24,6 @@ export const CONTENT: Content = {
   furniture,
 };
 export { BALANCE } from "./balance";
+export { byId } from "./lookup";
 export { t, ja } from "./strings";
 export type * from "./types";

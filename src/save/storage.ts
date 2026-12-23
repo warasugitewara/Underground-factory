@@ -1,3 +1,4 @@
+import { BALANCE } from "../content/balance";
 import type { GameState } from "../core/types";
 import { decode, isNewerVersion } from "./serialize";
 
@@ -21,6 +22,12 @@ export interface Valid {
   savedAt: number;
 }
 
+/** セーブをいつ・どのタブが書いたか（別のタブとの書き合いを見分けるため。古いセーブの tab は null）。 */
+export interface SaveStamp {
+  savedAt: number;
+  tab: string | null;
+}
+
 function readValid(kv: KeyValue, key: string): Valid | null {
   try {
     const text = kv.get(key);
@@ -33,7 +40,7 @@ function readValid(kv: KeyValue, key: string): Valid | null {
 }
 
 /** 封筒だけを見て、書いた時刻とタブを返す（中身の検証はしない。読めなければ null）。 */
-function peek(text: string | null): { savedAt: number; tab: string | null } | null {
+function peek(text: string | null): SaveStamp | null {
   if (text === null) return null;
   try {
     const env: unknown = JSON.parse(text);
@@ -61,13 +68,17 @@ export class LocalSaveStore {
   constructor(private kv: KeyValue) {}
 
   /**
-   * 書き込み失敗時は例外を投げる（呼び出し側が failed として扱う）。
-   * 読み込めない文字列（壊れた状態から作ったもの）は書かずに例外にする。
+   * 書いてよいものか確かめる（だめなら例外）。読み込めない文字列（壊れた状態から作ったもの）は書かない。
+   * 新しい版のページが書いたセーブがどこかにあれば、読めなくても消さない（このページは何も書かない）。
    */
-  save(text: string): void {
+  private assertWritable(text: string): void {
     if (!decode(text).ok) throw new Error("invalid save");
-    // 新しい版のページが書いたセーブがどこかにあれば、読めなくても消さない（このページは書かない）
     if (this.hasNewerSave()) throw new Error("newer save");
+  }
+
+  /** 本体を書く。書けないとき（assertWritable・容量など）は例外を投げる（呼び出し側が failed として扱う）。 */
+  save(text: string): void {
+    this.assertWritable(text);
     // 読める main だけを prev に退避する（壊れた main で良い prev を潰さない）
     const cur = readValid(this.kv, MAIN_SAVE_KEY);
     if (cur) {
@@ -94,10 +105,9 @@ export class LocalSaveStore {
     return out;
   }
 
-  /** 「はじめから」の直前の工場を書く。読めない文字列は書かずに例外（失敗も例外）。 */
+  /** 「はじめから」の直前の工場を書く。書けないときは save と同じく例外。 */
   saveBeforeReset(text: string): void {
-    if (!decode(text).ok) throw new Error("invalid save");
-    if (this.hasNewerSave()) throw new Error("newer save");
+    this.assertWritable(text);
     this.kv.set(BEFORE_RESET_KEY, text);
   }
 
@@ -120,7 +130,7 @@ export class LocalSaveStore {
   }
 
   /** 本体を最後に書いたタブと時刻（別のタブとの書き合いを見分けるため）。 */
-  peekMain(): { savedAt: number; tab: string | null } | null {
+  peekMain(): SaveStamp | null {
     try {
       return peek(this.kv.get(MAIN_SAVE_KEY));
     } catch {
@@ -154,7 +164,10 @@ function txDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
-export function createIndexedDbSnapshots(dbName = "ugf", keep = 10): SnapshotStore {
+export function createIndexedDbSnapshots(
+  dbName = "ugf",
+  keep: number = BALANCE.snapshotKeep,
+): SnapshotStore {
   let dbp: Promise<IDBDatabase> | null = null;
   const open = (): Promise<IDBDatabase> => {
     dbp ??= new Promise((res, rej) => {

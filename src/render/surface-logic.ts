@@ -1,4 +1,18 @@
-// 地上の飾りの動き（scene-surface.ts）の計算だけ。pixi を使わないのでテストできる。
+// 地上の飾り（scene-surface.ts）と、空を渡る太陽・月（scene-sky.ts）の動きの計算だけ。pixi を使わないので
+// テストできる。
+import type { Arc } from "../core/daytime";
+import { GROUND_Y, WORLD_W } from "./world";
+
+/** 太陽と月の通り道：地平線の高さ（中心）と、真上に来たときにどれだけ上がるか。 */
+const ARC_HORIZON = GROUND_Y - 20;
+const ARC_RISE = GROUND_Y - 70;
+/** 空を渡るものの位置（世界の左の外から右の外まで）。 */
+export function arcPoint(a: Arc): { x: number; y: number } {
+  return {
+    x: Math.round(-16 + a.p * (WORLD_W + 32)),
+    y: Math.round(ARC_HORIZON - a.alt * ARC_RISE),
+  };
+}
 
 /** 工房（I6）のレベル → 地上に描く建物の段階（0 = まだ無い）。 */
 export function workshopStage(level: number): 0 | 1 | 2 | 3 {

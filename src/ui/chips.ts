@@ -8,6 +8,7 @@ import { overclockedLayers } from "../core/layer-settings";
 import type { GameState } from "../core/types";
 import { achievementPct } from "./achievement-list";
 import { extraChips } from "./extras-view";
+import { nameOf } from "./text";
 
 /** 効果チップはこれ以上並べず、残りを「+N」にまとめる。 */
 const MAX_CHIPS = 8;
@@ -34,10 +35,7 @@ function targetKey(tg: EffectTarget): string {
 }
 
 function targetName(tg: EffectTarget, c: Content): string {
-  if (tg.kind === "machine") {
-    const def = c.machines.find((m) => m.id === tg.id);
-    return def ? t(def.nameKey) : tg.id;
-  }
+  if (tg.kind === "machine") return nameOf(c.machines, tg.id);
   if (tg.kind === "stage") return t("ui.target.stage", { stage: t(`stage.${tg.stage}`) });
   return t(`ui.target.${tg.kind}`);
 }
@@ -49,8 +47,8 @@ function mulLabel(name: string, m: number): string {
   return t("ui.chip.up", { name, pct: Math.round((m - 1) * 100) });
 }
 
-export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
-  const eff = collectEffects(s, c);
+/** 効いているフィーバーと工程スペシャル（残り時間つき）。 */
+function feverChips(s: GameState): Chip[] {
   const out: Chip[] = [];
   // 2つ以上のフィーバーが同時に効いていればコンボの札を先頭に
   const combo = comboCount(s);
@@ -75,11 +73,74 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       tone: "fever",
     });
   }
+  return out;
+}
+
+/** 買った効果を、対象ごとに倍率をまとめて1枚ずつ（子猫の強化＝ミルクに比例する分は別の1枚）。 */
+function purchasedChips(s: GameState, c: Content): Chip[] {
+  const byTarget = new Map<string, { target: EffectTarget; mul: number }>();
+  let kitten: number | null = null;
+  for (const e of purchasedEffects(s, c)) {
+    // 猫ボーナスの強化は、猫のチップに含めて出す
+    if (e.target.kind === "catBonus") continue;
+    if (e.perMilk !== undefined) {
+      kitten = (kitten ?? 1) * e.mul;
+      continue;
+    }
+    const k = targetKey(e.target);
+    const cur = byTarget.get(k);
+    if (cur) cur.mul *= e.mul;
+    else byTarget.set(k, { target: e.target, mul: e.mul });
+  }
+  const out: Chip[] = [];
+  for (const [k, { target, mul: m }] of byTarget) {
+    if (Math.abs(m - 1) < 1e-9) continue;
+    out.push({
+      key: k,
+      label: mulLabel(targetName(target, c), m),
+      tone: target.kind === "powerUse" ? "teal" : "amber",
+    });
+  }
+  if (kitten !== null) {
+    out.push({
+      key: "kitten",
+      label: t("ui.chip.kitten", { pct: Math.round((kitten - 1) * 100) }),
+      tone: "amber",
+    });
+  }
+  return out;
+}
+
+/** 多すぎるときは、うしろのほうを「+N」の1枚にまとめる（中身は title に出す）。 */
+function foldChips(all: Chip[]): Chip[] {
+  if (all.length <= MAX_CHIPS) return all;
+  // 実績のチップは押すと一覧が開くので、まとめずに最後に残す
+  const ach = all.find((x) => x.key === "ach");
+  const others = all.filter((x) => x !== ach);
+  const keep = MAX_CHIPS - 1 - (ach ? 1 : 0);
+  const shown = others.slice(0, keep);
+  const rest = others.slice(keep);
+  shown.push({
+    key: "more",
+    label: t("ui.chip.more", { n: rest.length }),
+    tone: "amber",
+    title: rest.map((x) => x.label).join("\n"),
+  });
+  if (ach) shown.push(ach);
+  return shown;
+}
+
+/**
+ * 左上に並べるチップ。いまだけのもの（フィーバー・季節・ワーム・猫・電力不足）が先、ずっと効くものが後ろ
+ * （多すぎるときは後ろからまとめるので）。
+ */
+export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[] {
+  const out = feverChips(s);
   // 季節（C13）と地底のワーム（C6）
   out.push(...extraChips(s, c));
   if (isCatHappy(s)) {
     // 猫ボーナスの強化（catBonus）はここに含めて出す
-    const bonus = BALANCE.catBonusPct * mult(eff, { kind: "catBonus" });
+    const bonus = BALANCE.catBonusPct * mult(collectEffects(s, c), { kind: "catBonus" });
     out.push({
       key: "cat",
       label: t("ui.chip.cat", { pct: Math.round(bonus * 100) }),
@@ -97,35 +158,7 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
   if (oc > 0) {
     out.push({ key: "overclock", label: t("ui.chip.overclock", { n: oc }), tone: "teal" });
   }
-  // 買った効果を、対象ごとに倍率をまとめて1枚ずつ（子猫の強化＝ミルクに比例する分は別の1枚）
-  const byTarget = new Map<string, { target: EffectTarget; mul: number }>();
-  let kitten: number | null = null;
-  for (const e of purchasedEffects(s, c)) {
-    if (e.target.kind === "catBonus") continue;
-    if (e.perMilk !== undefined) {
-      kitten = (kitten ?? 1) * e.mul;
-      continue;
-    }
-    const k = targetKey(e.target);
-    const cur = byTarget.get(k);
-    if (cur) cur.mul *= e.mul;
-    else byTarget.set(k, { target: e.target, mul: e.mul });
-  }
-  for (const [k, { target, mul: m }] of byTarget) {
-    if (Math.abs(m - 1) < 1e-9) continue;
-    out.push({
-      key: k,
-      label: mulLabel(targetName(target, c), m),
-      tone: target.kind === "powerUse" ? "teal" : "amber",
-    });
-  }
-  if (kitten !== null) {
-    out.push({
-      key: "kitten",
-      label: t("ui.chip.kitten", { pct: Math.round((kitten - 1) * 100) }),
-      tone: "amber",
-    });
-  }
+  out.push(...purchasedChips(s, c));
   if (s.blueprints.total > 0) {
     out.push({
       key: "bp",
@@ -140,19 +173,5 @@ export function chips(s: GameState, c: Content, powerEfficiency: number): Chip[]
       tone: "amber",
     });
   }
-  if (out.length <= MAX_CHIPS) return out;
-  // 実績のチップは押すと一覧が開くので、まとめずに最後に残す
-  const ach = out.find((x) => x.key === "ach");
-  const others = out.filter((x) => x !== ach);
-  const keep = MAX_CHIPS - 1 - (ach ? 1 : 0);
-  const shown = others.slice(0, keep);
-  const rest = others.slice(keep);
-  shown.push({
-    key: "more",
-    label: t("ui.chip.more", { n: rest.length }),
-    tone: "amber",
-    title: rest.map((x) => x.label).join("\n"),
-  });
-  if (ach) shown.push(ach);
-  return shown;
+  return foldChips(out);
 }

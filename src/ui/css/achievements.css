@@ -1,0 +1,86 @@
+/* 実績タブのいちばん上の記録（Ruling BC） */
+.hud-records h3 {
+  margin: 0 0 4px;
+}
+.hud-records dl {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--row);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hud-records dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hud-records dt {
+  font-size: 12px;
+  color: var(--sub);
+}
+.hud-records dd {
+  margin: 0;
+  font-family: var(--num);
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* 実績の一覧 */
+.hud-ach-head {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+.hud-ach {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-ach li {
+  padding: 6px 10px;
+  border: 1px dashed #5a4a38;
+  border-radius: 8px;
+  color: var(--sub);
+}
+.hud-ach li.done {
+  background: var(--row);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+.hud-ach .top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hud-ach .name {
+  font-weight: 700;
+  font-size: 13px;
+}
+.hud-ach .progress,
+.hud-ach .mark {
+  flex-shrink: 0;
+  font-family: var(--num);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.hud-ach .mark {
+  padding: 0 8px;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.hud-ach .desc {
+  font-size: 11px;
+  color: var(--sub);
+}

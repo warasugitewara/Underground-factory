@@ -74,7 +74,7 @@ export function uncovered(visible: Rect, cover: ScreenCover, zoom: number): Rect
 export const SPOT_CLEARANCE = 40;
 
 /** 鉱脈の印が画面の端で切れないように、見えている範囲から内側へ寄せる幅（世界の px）。 */
-export const HINT_INSET = 40;
+const HINT_INSET = 40;
 
 /**
  * 見えている四角（世界座標）を、鉱脈の置き場所の目安に直す（純粋）。
@@ -136,15 +136,18 @@ export function feverViewHint(
   }
   return avoid.length > 0 ? { u0, u1, layers, avoid } : { u0, u1, layers };
 }
+
+/** マップが使うゲームの部分（本物は core/game.ts の Game）。 */
 export interface GameLike {
   state: GameState;
   rates(): Rates;
+  /** 掘る。結果は on("click") にも届く（数字はそちらで出す）。 */
   click(): ClickResult;
   claimFever(): FeverClaim | null;
   /** 猫をなでた（威嚇されていないとき）。ごく低い確率で短い鉱脈フィーバー（起きたら true）。 */
-  petCat?(): boolean;
-  /** 地底のワーム id を倒す（C6。無ければワームは押せない）。 */
-  popWorm?(id: number): { money: number; golden: boolean } | null;
+  petCat(): boolean;
+  /** 地底のワーム id を倒す（C6）。もういなければ null。 */
+  popWorm(id: number): { money: number; golden: boolean } | null;
   /** マップが聞くのは掘ったとき（HUD など別の場所からのクリックも、最前線から数字を出すため）だけ。 */
   on(ev: "click", cb: (r: ClickResult) => void): () => void;
 }

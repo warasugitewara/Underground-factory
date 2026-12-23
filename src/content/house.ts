@@ -64,7 +64,7 @@ export const furniture: FurnitureDef[] = [
     cost: 1e11,
     effects: [{ target: { kind: "stage", stage: "ship" }, mul: 1.5 }],
   },
-  // 吊りランプ：フィーバーの長さ ×1.25
+  // 鉱夫のランプ：フィーバーの長さ ×1.25
   {
     id: "lamp",
     spot: "wall",

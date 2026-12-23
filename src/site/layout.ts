@@ -1,4 +1,5 @@
 // 案内のページの外枠：地上（ロゴとゲームへのボタン）・地層の帯・ナビ・フッター。
+import { toHex } from "../art/color";
 import { layers } from "../content/layers";
 import { SITE_CSS } from "./style";
 import { OWNER_NAME, PAGES, SITE_NAME, escapeHtml, joinBase, pageOf, type PageId } from "./site";
@@ -6,10 +7,8 @@ import { OWNER_NAME, PAGES, SITE_NAME, escapeHtml, joinBase, pageOf, type PageId
 const FONTS =
   "https://fonts.googleapis.com/css2?family=DotGothic16&family=Zen+Kaku+Gothic+New:wght@400;700&display=swap";
 
-export const hex = (n: number): string => `#${n.toString(16).padStart(6, "0")}`;
-
 function strata(): string {
-  const bands = layers.flatMap((l) => [hex(l.color), hex(l.colorAlt)]);
+  const bands = layers.flatMap((l) => [toHex(l.color), toHex(l.colorAlt)]);
   return `<div class="strata" aria-hidden="true">${bands
     .map((c) => `<span style="background:${c}"></span>`)
     .join("")}</div>`;

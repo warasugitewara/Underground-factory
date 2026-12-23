@@ -1,6 +1,7 @@
 // スプライト登録簿（src/art）から pixi のテクスチャを作って持つ。
 import { BufferImageSource, Texture } from "pixi.js";
 import { toRgba } from "../art/build";
+import { mapRgb, toHex } from "../art/color";
 import { allSprites, getSprite, tintOre } from "../art/registry";
 import type { SpriteDef } from "../art/types";
 import type { Content } from "../content/types";
@@ -39,12 +40,8 @@ function groundTexture(def: SpriteDef): Texture {
   return new Texture({ source });
 }
 
-const hex = (rgb: number) => `#${rgb.toString(16).padStart(6, "0")}`;
 /** ベルト（灰色）の上で見分けられるよう、層の色を明るくして鉱石・インゴットに使う。 */
-function brighten(rgb: number, f: number): number {
-  const ch = (v: number) => Math.min(255, Math.round(v * f));
-  return (ch((rgb >> 16) & 255) << 16) | (ch((rgb >> 8) & 255) << 8) | ch(rgb & 255);
-}
+const itemColor = (layerColor: number): string => mapRgb(toHex(layerColor), (v) => v * 1.7);
 
 export class SpriteTextures {
   private frames = new Map<string, Texture[]>();
@@ -68,8 +65,9 @@ export class SpriteTextures {
     const ore = getSprite("ore-small");
     const ingot = getSprite("ingot-small");
     for (const l of c.layers) {
-      this.items.set(`ore:${l.id}`, frameTexture(tintOre(ore, hex(brighten(l.color, 1.7))), 0));
-      this.items.set(`ingot:${l.id}`, frameTexture(tintOre(ingot, hex(brighten(l.color, 1.7))), 0));
+      const color = itemColor(l.color);
+      this.items.set(`ore:${l.id}`, frameTexture(tintOre(ore, color), 0));
+      this.items.set(`ingot:${l.id}`, frameTexture(tintOre(ingot, color), 0));
     }
   }
 
@@ -91,13 +89,11 @@ export class SpriteTextures {
     return this.anim(name)[0]!;
   }
   /** t 秒時点のコマ。 */
-  at(name: string, t: number, reverse = false): Texture {
+  at(name: string, t: number): Texture {
     const f = this.anim(name);
     const fps = this.fps.get(name) ?? 0;
     if (f.length === 1 || fps <= 0) return f[0]!;
-    let i = Math.floor(t * fps) % f.length;
-    if (reverse) i = f.length - 1 - i;
-    return f[i]!;
+    return f[Math.floor(t * fps) % f.length]!;
   }
   groundOf(layerId: string): Texture {
     return this.ground.get(layerId) ?? Texture.WHITE;

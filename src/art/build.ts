@@ -1,9 +1,5 @@
+import { hexToRgb } from "./color";
 import type { SpriteDef } from "./types";
-
-export function hexToRgb(hex: string): [number, number, number] {
-  const n = parseInt(hex.replace("#", ""), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
 
 /** w*h*4 の RGBA。'.' と null パレットは透明。 */
 export function toRgba(def: SpriteDef, frame: number): Uint8ClampedArray {

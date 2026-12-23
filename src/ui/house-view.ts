@@ -70,7 +70,7 @@ export function buildHouseView(s: GameState, c: Content): HouseView {
       bonus: hidden
         ? t("ui.house.unknown")
         : t("ui.house.placedBonus", { desc: t(`furniture.${f.id}.desc`) }),
-      cost: `${formatJa(f.cost)} G`,
+      cost: t("ui.moneyValue", { n: formatJa(f.cost) }),
       owned,
       placed,
       canBuy: open && !owned && !hidden && s.money >= f.cost,

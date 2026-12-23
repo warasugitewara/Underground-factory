@@ -3,7 +3,6 @@ import { t } from "../content/strings";
 import type { LayerLive, PowerLive, StageLive } from "../core/live";
 import { formatJa, formatMul } from "../core/numbers";
 import type { LayerLine } from "../core/rates";
-import type { Camera } from "./camera";
 import {
   GRID_TOP,
   HEADER_Y,
@@ -11,6 +10,7 @@ import {
   ROWS,
   SHAFT_X,
   SLOT,
+  SURFACE_SPOTS,
   ZONES,
   type BeltReach,
   type LayerStage,
@@ -19,6 +19,24 @@ import {
 
 /** ドット絵 1 ドットをワールドで何 px にするか（マップ上はすべてこの 1 種類）。 */
 export const PX = 2;
+
+/**
+ * 世界の四角の外も、景色を続けて描く幅（世界 px）。右は縮小したときやショップの下、上下は世界より
+ * 背の高い画面で見える：空は空、地上は地面、地下はその深さの岩（暗がりもそのまま）が続く。
+ * 左は見えない（カメラは世界の左端を画面の左端より右へ出さない）。
+ */
+export const OUTSIDE_X = 8192;
+export const OUTSIDE_Y = 2048;
+
+/** 縦穴の幅と左端。 */
+export const SHAFT_W = 64;
+export const SHAFT_LEFT = SHAFT_X - SHAFT_W / 2;
+
+/** 星を散らすための乱数（0 以上 1 未満）。同じ seed なら、いつも同じ並び。 */
+export function fixedRandom(seed: number): () => number {
+  let s = seed;
+  return () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
+}
 
 // ---- 層の中の配置（world.ts の機械グリッドから求める） ----
 /** 工程ごとのグリッド範囲の x。 */
@@ -72,6 +90,9 @@ export function layerGeometry(top: number, reach: BeltReach = "smelt"): LayerGeo
   };
 }
 
+/** 地上ベルト：縦穴の脇から固定の出荷所まで。 */
+export const SURFACE_BELT = { x0: SHAFT_X + 32, x1: SURFACE_SPOTS.depot.x + 24 };
+
 /** 流れの順の工程（この間に矢印を描く）。 */
 const FLOW_STAGES: readonly LayerStage[] = ["mine", "transport", "smelt"];
 
@@ -97,7 +118,7 @@ export function lineMarks(top: number): {
 
 // ---- 流れるもの ----
 /** 1 本のベルトに載せる数：流量（個/秒）に比例、上限あり。 */
-export const ITEMS_PER_FLOW = 2;
+const ITEMS_PER_FLOW = 2;
 export const MAX_ITEMS = 14;
 export function itemCount(flow: number): number {
   if (!(flow > 0)) return 0;
@@ -217,17 +238,7 @@ export function layerEarnText(l: LayerLive): string {
   return t("map.layer.earn", { money, pct: pct === 0 && l.share > 0 ? "<1" : pct });
 }
 
-// ---- カメラとカリング ----
-export function viewRect(cam: Camera, view: { w: number; h: number }, margin = 0): Rect {
-  const w = view.w / cam.zoom;
-  const h = view.h / cam.zoom;
-  return {
-    x: cam.x - w / 2 - margin,
-    y: cam.y - h / 2 - margin,
-    w: w + 2 * margin,
-    h: h + 2 * margin,
-  };
-}
+// ---- 見えている部分とカリング ----
 /**
  * ラベル（中心 center・大きさ size）を、層 layer の見えている部分（visible との重なり）の中に、
  * 端から margin 離して置く。見えている部分のほうが小さければ、その真ん中。層が見えていなければそのまま。
@@ -265,7 +276,7 @@ export interface CatBrain {
   lastMood: number;
   eatUntil: number;
 }
-export const CAT_SLEEP_BELOW = 10;
+const CAT_SLEEP_BELOW = 10;
 export const CAT_EAT_MS = 2500;
 /** 機嫌が「はっきり上がった」とみなす差（時間で下がる分は負なので混ざらない）。 */
 const MOOD_JUMP = 5;

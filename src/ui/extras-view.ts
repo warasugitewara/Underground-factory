@@ -1,8 +1,15 @@
 // ショップの「地底」タブと効果チップに出す、あとで足した3つの仕組み（地底のワーム C6・季節の鉱石 C13・
-// 部品と自動クラフト I6）の表示（純粋。DOM に触らない）。hud.svelte.ts の buildView から呼ぶ。
+// 部品と自動クラフト I6）の表示（純粋。DOM に触らない）。hud-view.ts の buildView から呼ぶ。
 import { BALANCE, t } from "../content";
 import type { Content, SeasonDef } from "../content";
-import { canBuyPartUpgrade, craftOpen, craftRate, planCraft, workshopCost } from "../core/craft";
+import {
+  canBuyPartUpgrade,
+  craftOpen,
+  craftRate,
+  planCraft,
+  workshopCost,
+  type CraftPlan,
+} from "../core/craft";
 import { isUnlocked } from "../core/dig";
 import { formatCount, formatJa } from "../core/numbers";
 import { partUpgradeGain } from "../core/purchase-gain";
@@ -10,10 +17,10 @@ import type { Rates } from "../core/rates";
 import { activeSeason, seasonAt, seasonFound, seasonOreCount } from "../core/season";
 import type { GameState } from "../core/types";
 import { canOpenNest, wormReward, wormSuck, wormsReward } from "../core/worm";
-import type { Chip } from "./hud.svelte";
-import { gainEffect, waitText, type RowEffect } from "./shop-rows";
+import type { Chip } from "./chips";
+import { gainEffect, waitText, type RowEffect } from "./gain-text";
+import { moneyText, nameOf } from "./text";
 
-const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
 const pct = (x: number) => Math.round(x * 100);
 
 /** 押すもの（値段つき）。 */
@@ -101,26 +108,40 @@ export function extrasUnlocked(s: GameState): boolean {
   );
 }
 
+/** 工房が1秒に作る予定（工房が無い・何も作っていなければ null）。 */
+function craftPlan(s: GameState, c: Content, r: Rates): CraftPlan | null {
+  return s.craft.level > 0 && s.craft.make.length > 0 ? planCraft(s, c, r, 1) : null;
+}
+
 /** 1秒あたり、ワームが吸う分と部品に回す延べ棒の分を引いた収入（HUD の「+◯/秒」）。 */
 export function netMoneyPerSec(s: GameState, c: Content, r: Rates): number {
-  let gain = r.moneyPerSec;
-  if (s.craft.level > 0 && s.craft.make.length > 0) gain -= planCraft(s, c, r, 1).cost;
+  const gain = r.moneyPerSec - (craftPlan(s, c, r)?.cost ?? 0);
   return gain * (1 - wormSuck(s));
 }
 
 /** 月日の表示（12月25日）。 */
 const monthDay = ([m, d]: [number, number]) => `${m}月${d}日`;
 
-/** now のあとで最初に始まる季節（いまの季節は除く）。 */
+/** now のあとで最初に始まる季節（いまは季節でないとき）。 */
 function nextSeason(c: Content, now: number): SeasonDef | null {
-  const cur = seasonAt(c, now);
   const date = new Date(now);
   for (let i = 1; i <= 366; i++) {
     const day = new Date(date.getFullYear(), date.getMonth(), date.getDate() + i, 12);
     const def = seasonAt(c, day.getTime());
-    if (def && def !== cur) return def;
+    if (def) return def;
   }
   return null;
+}
+
+/** いまの季節（季節でなければ次の季節）の一行。 */
+function seasonLine(c: Content, now: number): string {
+  const today = seasonAt(c, now);
+  if (today) {
+    return t("ui.extras.season.now", { season: t(today.nameKey), until: monthDay(today.to) });
+  }
+  const next = nextSeason(c, now);
+  if (!next) return "";
+  return t("ui.extras.season.none", { season: t(next.nameKey), from: monthDay(next.from) });
 }
 
 function wormView(s: GameState): WormView {
@@ -134,17 +155,17 @@ function wormView(s: GameState): WormView {
       w.nest || !canOpenNest(s)
         ? null
         : {
-            text: t("ui.extras.worm.open", { cost: money(nestCost) }),
+            text: t("ui.extras.worm.open", { cost: moneyText(nestCost) }),
             affordable: s.money >= nestCost,
           },
     nest: w.nest,
     calling: w.calling,
     count: t("ui.extras.worm.count", { n: w.list.length, max, pct: pct(wormSuck(s)) }),
-    popAll: w.list.length > 0 ? t("ui.extras.worm.popAll", { money: money(total) }) : null,
+    popAll: w.list.length > 0 ? t("ui.extras.worm.popAll", { money: moneyText(total) }) : null,
     list: w.list.map((x) => ({
       id: x.id,
       golden: x.golden,
-      text: t("ui.extras.worm.pop", { money: money(wormReward(s, x)) }),
+      text: t("ui.extras.worm.pop", { money: moneyText(wormReward(s, x)) }),
     })),
   };
 }
@@ -152,20 +173,12 @@ function wormView(s: GameState): WormView {
 function seasonView(s: GameState, c: Content): SeasonView {
   const { depth, oreEvery, oreBonus } = BALANCE.season;
   const active = activeSeason(s, c);
-  const today = seasonAt(c, s.now);
-  const next = today ? null : nextSeason(c, s.now);
-  let now: string;
-  if (today)
-    now = t("ui.extras.season.now", { season: t(today.nameKey), until: monthDay(today.to) });
-  else if (next)
-    now = t("ui.extras.season.none", { season: t(next.nameKey), from: monthDay(next.from) });
-  else now = "";
   const left = active && seasonFound(s, active) < active.ores.length;
   const n = seasonOreCount(s, c);
   return {
     desc: t("ui.extras.season.desc", { every: oreEvery, pct: pct(oreBonus) }),
     locked: s.depth >= depth ? null : t("ui.extras.season.locked", { depth }),
-    now,
+    now: seasonLine(c, s.now),
     active: active?.id ?? null,
     progress: left
       ? t("ui.extras.season.progress", { n: Math.max(1, oreEvery - s.seasons.progress) })
@@ -184,73 +197,73 @@ function seasonView(s: GameState, c: Content): SeasonView {
   };
 }
 
-function craftView(s: GameState, c: Content, r: Rates): CraftView {
-  const cr = s.craft;
-  const open = craftOpen(s) || cr.level > 0;
-  const cost = workshopCost(cr.level);
-  const plan = cr.level > 0 && cr.make.length > 0 ? planCraft(s, c, r, 1) : null;
+/** 工房を建てる・上げるボタン（いちばん上なら null）。 */
+function workshopButton(s: GameState, r: Rates): ExtrasButton | null {
+  const { level } = s.craft;
+  const cost = workshopCost(level);
+  if (cost === null) return null;
+  const wait = waitText(cost, s.money, r.moneyPerSec);
+  return {
+    text: t(level === 0 ? "ui.extras.craft.build" : "ui.extras.craft.levelUp", {
+      cost: moneyText(cost),
+    }),
+    affordable: s.money >= cost,
+    ...(wait ? { wait } : {}),
+  };
+}
+
+/** 部品の一覧（作るかどうか・持っている数・1秒に増える数）。 */
+function partRows(s: GameState, c: Content, r: Rates, plan: CraftPlan | null): PartView[] {
   const reached = new Set(r.lines.map((l) => l.layer));
-  const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
+  return c.parts.map((p) => ({
+    id: p.id,
+    name: t(p.nameKey),
+    desc: t(p.descKey),
+    on: s.craft.make.includes(p.id),
+    stock: t("ui.extras.craft.stock", {
+      n: formatCount(s.craft.stock[p.id] ?? 0),
+      perSec: formatJa(Math.max(0, plan?.delta[p.id] ?? 0)),
+    }),
+    note: reached.has(p.layer)
+      ? null
+      : t("ui.extras.craft.noIngot", { layer: nameOf(c.layers, p.layer) }),
+  }));
+}
+
+/** 部品で作る強化のうち、持っていなくて解放済みのもの。値段は部品とお金「歯車10・回路5・1.2万 G」。 */
+function partUpgradeRows(s: GameState, c: Content): PartUpgradeRow[] {
+  return c.partUpgrades
+    .filter((u) => !s.craft.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
+    .map((u) => {
+      const parts = Object.entries(u.parts)
+        .map(([id, n]) => `${nameOf(c.parts, id)}${formatCount(n)}`)
+        .join("・");
+      const effect = gainEffect(partUpgradeGain(s, c, u.id), c);
+      return {
+        id: u.id,
+        name: t(u.nameKey),
+        desc: t(u.descKey),
+        costText: t("ui.extras.craft.need", { parts, money: moneyText(u.cost) }),
+        affordable: canBuyPartUpgrade(s, u),
+        ...(effect ? { effect } : {}),
+      };
+    });
+}
+
+function craftView(s: GameState, c: Content, r: Rates): CraftView {
+  const { level, upgrades } = s.craft;
+  const built = level > 0;
+  const open = built || craftOpen(s);
+  const plan = craftPlan(s, c, r);
   return {
     desc: t("ui.extras.craft.desc"),
     locked: open ? null : t("ui.extras.craft.locked", { depth: BALANCE.craft.depth }),
-    level:
-      cr.level > 0
-        ? t("ui.extras.craft.level", { level: cr.level, rate: formatJa(craftRate(cr.level)) })
-        : null,
-    build:
-      !open || cost === null
-        ? null
-        : {
-            text: t(cr.level === 0 ? "ui.extras.craft.build" : "ui.extras.craft.levelUp", {
-              cost: money(cost),
-            }),
-            affordable: s.money >= cost,
-            ...(() => {
-              const wait = waitText(cost, s.money, r.moneyPerSec);
-              return wait ? { wait } : {};
-            })(),
-          },
-    parts:
-      cr.level > 0
-        ? c.parts.map((p) => ({
-            id: p.id,
-            name: t(p.nameKey),
-            desc: t(p.descKey),
-            on: cr.make.includes(p.id),
-            stock: t("ui.extras.craft.stock", {
-              n: formatCount(cr.stock[p.id] ?? 0),
-              perSec: formatJa(Math.max(0, plan?.delta[p.id] ?? 0)),
-            }),
-            note: reached.has(p.layer)
-              ? null
-              : t("ui.extras.craft.noIngot", { layer: layerName.get(p.layer) ?? p.layer }),
-          }))
-        : [],
-    cost: plan && plan.cost > 0 ? t("ui.extras.craft.cost", { money: money(plan.cost) }) : null,
-    upgrades:
-      cr.level > 0
-        ? c.partUpgrades
-            .filter((u) => !cr.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
-            .map((u) => {
-              const need = Object.entries(u.parts)
-                .map(([id, n]) => {
-                  const def = c.parts.find((p) => p.id === id);
-                  return `${def ? t(def.nameKey) : id}${formatCount(n)}`;
-                })
-                .join("・");
-              const effect = gainEffect(partUpgradeGain(s, c, u.id), c);
-              return {
-                id: u.id,
-                name: t(u.nameKey),
-                desc: t(u.descKey),
-                costText: t("ui.extras.craft.need", { parts: need, money: money(u.cost) }),
-                affordable: canBuyPartUpgrade(s, u),
-                ...(effect ? { effect } : {}),
-              };
-            })
-        : [],
-    upgradesOwned: cr.upgrades.length,
+    level: built ? t("ui.extras.craft.level", { level, rate: formatJa(craftRate(level)) }) : null,
+    build: open ? workshopButton(s, r) : null,
+    parts: built ? partRows(s, c, r, plan) : [],
+    cost: plan && plan.cost > 0 ? t("ui.extras.craft.cost", { money: moneyText(plan.cost) }) : null,
+    upgrades: built ? partUpgradeRows(s, c) : [],
+    upgradesOwned: upgrades.length,
   };
 }
 

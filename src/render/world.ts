@@ -55,7 +55,7 @@ export type LayerStage = (typeof LAYER_STAGES)[number];
  * 区画を持たない層の工程の置き場（鉱石処理 I1）：処理の機械は精錬の区画に（精錬の手前の工程）、
  * 材料を作る機械は電力の区画に（流れの外で、全層に送る）、それぞれの工程の機械と同じグリッドに並べる。
  */
-export const SHARED_ZONE: Readonly<Partial<Record<Stage, LayerStage>>> = {
+const SHARED_ZONE: Readonly<Partial<Record<Stage, LayerStage>>> = {
   process: "smelt",
   material: "power",
 };
@@ -89,8 +89,8 @@ function reachIn(idx: MachineIndex, c: Content, layer: string): BeltReach {
 }
 
 /** 最初の区画（採掘）の左端と、区画どうしの隙間（工程の見出しの間に矢印を描く）。 */
-export const ZONE_X0 = 216;
-export const ZONE_GAP = 40;
+const ZONE_X0 = 216;
+const ZONE_GAP = 40;
 const ZONE_COLS: Record<LayerStage, number> = { mine: 3, transport: 3, smelt: 3, power: 2 };
 export interface Zone {
   x0: number;
@@ -407,6 +407,36 @@ export function layoutWorld(s: GameState, c: Content): WorldLayout {
     slots,
     overflow,
   };
+}
+
+/** いま描いている配置。深さか機械が変わったときだけ計算し直す（refresh は毎フレーム呼んでよい）。 */
+export class LiveLayout {
+  /** 最後に計算したもの＝いま画面に出ているもの。 */
+  current: WorldLayout;
+  /** current を計算したときの状態。 */
+  private of = { s: null as GameState | null, depth: 0, machines: 0, nextId: 0 };
+
+  constructor(
+    private readonly game: { state: GameState },
+    private readonly c: Content,
+  ) {
+    this.current = this.refresh();
+  }
+
+  refresh(): WorldLayout {
+    const s = this.game.state;
+    const { of } = this;
+    if (
+      s === of.s &&
+      s.depth === of.depth &&
+      s.machines.length === of.machines &&
+      s.nextMachineId === of.nextId
+    )
+      return this.current;
+    this.of = { s, depth: s.depth, machines: s.machines.length, nextId: s.nextMachineId };
+    this.current = layoutWorld(s, this.c);
+    return this.current;
+  }
 }
 
 /** ワールド座標の点の下にある（マップに描かれている）機械。「×N」にまとめた分は当たらない。 */

@@ -2,26 +2,18 @@ import { describe, it, expect, vi } from "vite-plus/test";
 import { BALANCE, CONTENT, t } from "../content";
 import { machineCost } from "../core/actions";
 import { Game } from "../core/game";
+import { GUIDE_END, GUIDE_FINISHED } from "../core/guide";
+import { formatCount } from "../core/numbers";
 import { newGame } from "../core/state";
 import { BALANCE_REV } from "../core/types";
 import type { MapView } from "../render/map-view";
 import type { SaveStatus } from "../save/autosave";
 import { toShareText } from "../save/transfer";
-import { formatGain } from "./shop-rows";
-import {
-  bottleneckText,
-  buildView,
-  clock,
-  createHud,
-  faceOnScreen,
-  formatCount,
-  guideReviewRows,
-  guideShift,
-  guideText,
-  overlaps,
-  type HudSaver,
-} from "./hud.svelte";
-import { GUIDE_END, GUIDE_FINISHED } from "../core/guide";
+import { clock } from "./chips";
+import { formatGain } from "./gain-text";
+import { faceOnScreen, guideReviewRows, guideShift, guideText, overlaps } from "./guide-view";
+import { bottleneckText, buildView } from "./hud-view";
+import { createHud, type HudSaver } from "./hud.svelte";
 
 const T0 = 1_000_000;
 const game = (mut?: (s: ReturnType<typeof newGame>) => void) => {

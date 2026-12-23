@@ -1,4 +1,5 @@
 import { CONTENT } from "../content";
+import { mapRgb } from "./color";
 import { ORE_KEYS } from "./palette";
 import { buildingSprites } from "./sprites/buildings";
 import { CAT_POSES, catSprites, type CatPose } from "./sprites/cat";
@@ -13,27 +14,22 @@ import { citySprites } from "./sprites/city";
 import { surfaceSprites } from "./sprites/surface";
 import type { SpriteDef } from "./types";
 
-let cache: SpriteDef[] | null = null;
-let byName: Map<string, SpriteDef> | null = null;
+const sprites: SpriteDef[] = [
+  ...machineSprites,
+  ...buildingSprites,
+  ...itemSprites,
+  ...catSprites,
+  ...smallSprites,
+  ...extraSprites,
+  ...surfaceSprites,
+  ...citySprites,
+  ...houseSprites,
+  ...CONTENT.layers.map((l, i) => groundSprite(l, i + 1)),
+];
+const byName = new Map(sprites.map((s) => [s.name, s]));
 
-export function allSprites(): SpriteDef[] {
-  if (!cache) {
-    cache = [
-      ...machineSprites,
-      ...buildingSprites,
-      ...itemSprites,
-      ...catSprites,
-      ...smallSprites,
-      ...extraSprites,
-      ...surfaceSprites,
-      ...citySprites,
-      ...houseSprites,
-      ...CONTENT.layers.map((l, i) => groundSprite(l, i + 1)),
-    ];
-    byName = new Map(cache.map((s) => [s.name, s]));
-  }
-  return cache;
-}
+/** 一覧のすべて。猫の見た目の違いは入らない（getSprite が使うときに作る）。 */
+export const allSprites = (): SpriteDef[] => sprites;
 
 /** 猫の見た目の違いの名前（cat-<姿勢>~<毛色>~<首輪>：sprites/cat-look.ts の catSpriteName）。 */
 const CAT_LOOK = /^cat-(\w+)~(\w+)~(\w+)$/;
@@ -41,8 +37,7 @@ const CAT_LOOK = /^cat-(\w+)~(\w+)~(\w+)$/;
 const isCatPose = (x: string): x is CatPose => Object.hasOwn(CAT_POSES, x);
 
 export function getSprite(name: string): SpriteDef {
-  allSprites();
-  const s = byName?.get(name);
+  const s = byName.get(name);
   if (s) return s;
   // 猫の見た目の違いは一覧に入れず、使うときに作る（cat-look.ts が覚えておく）
   const look = CAT_LOOK.exec(name);
@@ -58,20 +53,12 @@ export function slotSpriteName(name: string): string {
   const def = getSprite(name);
   if (def.w <= 16 && def.h <= 16) return name;
   const small = `${name}-small`;
-  return byName?.has(small) ? small : name;
+  return byName.has(small) ? small : name;
 }
 
-function mix(hex: string, f: number): string {
-  const n = parseInt(hex.replace("#", ""), 16);
-  const ch = (v: number) => {
-    const o = f >= 1 ? v + (255 - v) * (f - 1) : v * f;
-    return Math.max(0, Math.min(255, Math.round(o)));
-  };
-  const r = ch((n >> 16) & 255);
-  const g = ch((n >> 8) & 255);
-  const b = ch(n & 255);
-  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
-}
+/** f が 1 より大きければ白へ、小さければ黒へ寄せた色。 */
+const mix = (hex: string, f: number): string =>
+  mapRgb(hex, (v) => (f >= 1 ? v + (255 - v) * (f - 1) : v * f));
 
 /** 鉱石・インゴットの 3 色（Y/y/z）を層の色に差し替えた複製。形は変えない。 */
 export function tintOre(base: SpriteDef, color: string): SpriteDef {

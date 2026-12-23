@@ -135,7 +135,7 @@ export interface SeasonDef {
   /** [月, 日]（1月 = 1）。 */
   from: [number, number];
   to: [number, number];
-  /** 季節の鉱石の id（見つかる順）。文言は seasonOre.<id>.name。 */
+  /** 季節の鉱石の id（見つかる順）。文言は seasonOre.<id>。 */
   ores: string[];
   /** 鉱脈の光の色。 */
   color: number;
@@ -154,15 +154,9 @@ export interface PartDef {
   sub?: { part: string; n: number };
 }
 /** 部品で作る強化（I6）：お金と部品の両方で買う。移転で消える。 */
-export interface PartUpgradeDef {
-  id: string;
-  nameKey: string;
-  descKey: string;
-  cost: number;
+export interface PartUpgradeDef extends UpgradeDef {
   /** 部品の id → 個数。 */
   parts: Record<string, number>;
-  unlock: Unlock;
-  effects: Effect[];
 }
 /**
  * 工場都市の段階（Ruling AW）。お金を cost まで注ぎ込むと完成し、effects がずっと効く（移転しても残る）。
@@ -172,7 +166,7 @@ export interface CityStageDef {
   cost: number;
   effects: Effect[];
 }
-/** 家具を置く場所：壁か床（家の中に、それぞれ HOUSE_SLOTS の数だけ枠がある）。 */
+/** 家具を置く場所：壁か床（家の中に、それぞれ house.ts の HOUSE.slots の数だけ枠がある）。 */
 export type FurnitureSpot = "wall" | "floor";
 /**
  * 家具（家の中）。お金で一度だけ買う。持っているだけで所持ボーナス（全体の生産 +1%）、

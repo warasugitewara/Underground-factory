@@ -3,7 +3,7 @@ import { CONTENT } from "../content";
 import { Game } from "../core/game";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
-import { buildView } from "./hud.svelte";
+import { buildView } from "./hud-view";
 import { machineInfo } from "./machine-info";
 
 // 鉱石処理（I1・Ruling AV）の見え方：研究の前は何も見せない。研究のあとは店の行・処理の一行・説明カード。

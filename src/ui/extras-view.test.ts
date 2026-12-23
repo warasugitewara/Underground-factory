@@ -5,8 +5,9 @@ import { Game, seededRng } from "../core/game";
 import { computeRates } from "../core/rates";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
+import { chips } from "./chips";
 import { extraChips, extrasUnlocked, extrasView, netMoneyPerSec } from "./extras-view";
-import { buildView, chips } from "./hud.svelte";
+import { buildView } from "./hud-view";
 
 const day = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).getTime();
 

@@ -1,6 +1,7 @@
 // 地底のワーム（C6）をマップに描く。押せば倒せる（倒したお金は scene が出す）。
-import { Container, Sprite } from "pixi.js";
+import { Container, type Sprite } from "pixi.js";
 import type { GameState } from "../core/types";
+import { pixelSprite } from "./draw-helpers";
 import { PX } from "./scene-logic";
 import type { SpriteTextures } from "./textures";
 import type { WorldLayout } from "./world";
@@ -24,9 +25,7 @@ export class WormsView {
       alive.add(w.id);
       let sp = this.sprites.get(w.id);
       if (!sp) {
-        sp = new Sprite(this.tex.first(w.golden ? "worm-gold" : "worm"));
-        sp.anchor.set(0.5);
-        sp.scale.set(PX);
+        sp = pixelSprite(this.tex.first(w.golden ? "worm-gold" : "worm"), 0.5);
         this.sprites.set(w.id, sp);
         this.view.addChild(sp);
       }

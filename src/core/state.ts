@@ -58,6 +58,24 @@ export function newGame(now: number): GameState {
   };
 }
 
+/**
+ * ゲームの時計を delta（ms）ずらす。時刻の欄をぜんぶ一緒に動かすので、クールダウン・フィーバーの残り・
+ * ワームが付いていた時間は変わらない（時刻の欄を足したら、ここにも足す）。
+ * savedAt は呼び出し側が決める。guide.closeAt は、読み込みでは締めの一行を出さないので動かさない。
+ */
+export function shiftClock(s: GameState, delta: number): void {
+  s.now += delta;
+  // 0 以下は「未給餌」の印で、時刻ではない
+  if (s.cat.lastFedAt > 0) s.cat.lastFedAt += delta;
+  s.fever.nextSpawnAt += delta;
+  s.cat.nextFindAt += delta;
+  if (s.fever.spot) s.fever.spot.expiresAt += delta;
+  for (const f of s.fever.active) f.endsAt += delta;
+  for (const f of s.fever.specials) f.endsAt += delta;
+  s.worms.nextSpawnAt += delta;
+  for (const w of s.worms.list) w.since += delta;
+}
+
 /** ワームの欄の既定値（巣穴はまだ無い）。 */
 export function newWorms(now: number): WormState {
   return {

@@ -1,8 +1,6 @@
 // 地底のワーム（C6）。岩から顔を出してうねる、節のある虫。金色のワームは色だけ違う。
 import type { SpriteDef } from "../types";
-import { AMBER, make, type Shades } from "./draw";
-
-const PINK: Shades = ["p", "R", "r"];
+import { AMBER, PINK, make, type Shades } from "./draw";
 
 function worm(name: string, body: Shades): SpriteDef {
   return make(name, 16, 12, 2, 3, (c, i) => {

@@ -1,0 +1,183 @@
+/* 右：ショップの枠・タブ（ShopPanel）と、保存の行（SaveStatus） */
+.hud-shop {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  bottom: 16px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  background: #17140fee;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.hud-save {
+  padding: 0 6px 0 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+}
+.hud-save .status {
+  /* 状態の文が読める幅を残す：足りなければ操作のボタンが次の行に回る */
+  flex: 1 1 6em;
+  min-width: 6em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-save .status.failed {
+  color: #ffd2c4;
+  font-weight: 700;
+  white-space: normal;
+}
+/* 保存の失敗は目立たせる（見落とすと進み具合を失う） */
+.hud-save:has(.status.failed) {
+  background: var(--warn-bg);
+}
+.hud-save .actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.hud-save.other-tab {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--warn-bg);
+  color: #ffd2c4;
+  font-size: 12px;
+}
+.hud-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.hud-tabs button {
+  flex: 1;
+  /* 2周目はタブが7つ（都市）。スマホの幅に収まるよう、字の幅より狭くなってもよい */
+  min-width: 0;
+  padding-inline: 2px;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--sub);
+}
+.hud-tabs button[aria-selected="true"] {
+  background: var(--row);
+  color: var(--amber);
+  border-bottom-color: var(--amber);
+  font-weight: 700;
+}
+.hud-tabs .sheet-close {
+  display: none;
+}
+/* タブの中身。見出し・ひとこと・まだ出ていないもの・大きな数字は、どのタブでも同じ */
+.hud-shop-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hud-shop-body h3 {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sub);
+}
+.hud-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sub);
+}
+/* 買うと何が増えるか（増えないならそのわけ）：小さく1行。色は RowEffect の tone（flat は補助色のまま） */
+.hud-shop-body .effect {
+  display: block;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--sub);
+}
+.hud-shop-body .effect.up {
+  color: var(--amber-soft);
+}
+.hud-shop-body .effect.down {
+  color: var(--warn);
+}
+.hud-shop-body .effect.info {
+  color: var(--teal-soft);
+}
+.hud-locked {
+  padding: 10px;
+  border: 1px dashed #5a4a38;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--sub);
+  text-align: center;
+}
+.hud-big {
+  font-family: var(--num);
+  font-size: 18px;
+  color: var(--amber);
+}
+
+/* スマホ：画面の下から開くシートになる */
+@media (max-width: 767px) {
+  .hud-shop {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: 0;
+    width: auto;
+    border-radius: 14px 14px 0 0;
+    border-width: 1px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  /* 開いているあいだ、下に隠れる地図の操作と猫は出さない（お知らせはシートの上へ：notices.css） */
+  .hud:has(.hud-shop.open) .hud-mapctl,
+  .hud:has(.hud-shop.open) .hud-cat {
+    display: none;
+  }
+  .hud-shop.open {
+    height: 62vh;
+  }
+  .hud-shop:not(.open) .hud-shop-body {
+    display: none;
+  }
+  /* 保存状態はいつも見せる：タブの上に1行。閉じている間は書き出し・読み込みを隠す */
+  .hud-shop .hud-save:not(.other-tab) {
+    order: -2;
+  }
+  .hud-shop:not(.open) .hud-save:not(.other-tab) {
+    box-sizing: border-box;
+    height: 24px;
+  }
+  .hud-shop:not(.open) .hud-save .actions {
+    display: none;
+  }
+  .hud-shop:not(.open) .hud-save .status {
+    line-height: 24px;
+  }
+  .hud-shop:not(.open) .hud-save .status.failed {
+    white-space: nowrap;
+  }
+  .hud-shop .hud-tabs {
+    order: -1;
+  }
+  .hud-tabs .sheet-close {
+    display: block;
+    flex: 0 0 48px;
+    font-size: 18px;
+  }
+}

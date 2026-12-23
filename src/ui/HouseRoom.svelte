@@ -17,6 +17,11 @@
     void hud.view;
     return buildHouseView(hud.game.state, hud.game.content);
   });
+  /** 猫の見た目で選ぶもの（毛色・首輪）。 */
+  const looks = $derived([
+    { kind: "coat", label: t("ui.house.coat"), list: hv.coats },
+    { kind: "collar", label: t("ui.house.collar"), list: hv.collars },
+  ] as const);
 
   $effect(() => {
     if (!canvas || !hud.houseOpen) return;
@@ -48,7 +53,7 @@
   <div class="hud-dialog-backdrop" onkeydown={onKey}>
     <div
       class="hud-dialog hud-house"
-      use:focusFirst
+      {@attach focusFirst}
       role="dialog"
       aria-modal="true"
       aria-labelledby="hud-house-title"
@@ -81,7 +86,7 @@
         <p class="slots" data-house-slots>{hv.slots}</p>
         <ul class="rows">
           {#each hv.rows as r (r.id)}
-            <li class="row" class:hidden={r.hidden} data-furniture={r.id}>
+            <li class={["row", { hidden: r.hidden }]} data-furniture={r.id}>
               <div class="name">
                 <span class="spot">{t(`ui.house.spot.${r.spot}`)}</span>
                 {r.name}
@@ -115,7 +120,7 @@
         </ul>
       {:else}
         <p class="hint">{t("ui.house.lookHint")}</p>
-        {#each [{ kind: "coat", label: t("ui.house.coat"), list: hv.coats }, { kind: "collar", label: t("ui.house.collar"), list: hv.collars }] as g (g.kind)}
+        {#each looks as g (g.kind)}
           <fieldset class="looks" data-look={g.kind}>
             <legend>{g.label}</legend>
             {#each g.list as o (o.id)}
@@ -123,8 +128,7 @@
                 class="btn"
                 aria-pressed={o.selected}
                 disabled={!o.unlocked}
-                onclick={() =>
-                  hud.act((gm) => gm.setCatLook(g.kind as "coat" | "collar", o.id))}
+                onclick={() => hud.act((gm) => gm.setCatLook(g.kind, o.id))}
               >
                 {o.name}{#if !o.unlocked}<span class="lock">{o.lock}</span>{/if}
               </button>

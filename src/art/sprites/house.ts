@@ -1,7 +1,7 @@
 // 家の中（猫小屋の中）：部屋の背景と家具。家具の名前は furniture-<id>（content/house.ts の id）。
 // 壁の家具は 16x16、床の家具は 24x24（下が床にそろう）。どれもゲームの数字には関わらない絵。
 import type { SpriteDef } from "../types";
-import { AMBER, BRICK, METAL, WOOD, make, type Canvas } from "./draw";
+import { AMBER, BRICK, METAL, ORE, TEAL, WOOD, make, type Canvas } from "./draw";
 
 /** 部屋の大きさ（絵の px）。壁の下端（床の上端）は ROOM_FLOOR_Y。 */
 export const ROOM_W = 192;
@@ -112,7 +112,7 @@ const safe = floor("safe", 1, 0, (c) => {
 
 const sofa = floor("sofa", 1, 0, (c) => {
   c.bevel(2, 6, 20, 9, ["t", "u", "u"]);
-  c.bevel(1, 12, 22, 8, ["T", "t", "u"]);
+  c.bevel(1, 12, 22, 8, TEAL);
   c.bevel(0, 10, 4, 10, ["t", "u", "u"]);
   c.bevel(20, 10, 4, 10, ["t", "u", "u"]);
   c.vline(12, 13, 6, "u");
@@ -134,10 +134,10 @@ const specimens = wall("specimens", 1, 0, (c) => {
   c.bevel(0, 2, 16, 12, WOOD);
   c.rect(1, 3, 14, 10, "v");
   c.hline(1, 8, 14, "w");
-  c.disc(3.5, 5.5, 1.6, ["T", "t", "u"]);
-  c.disc(8, 5.5, 1.6, ["Y", "y", "z"]);
+  c.disc(3.5, 5.5, 1.6, TEAL);
+  c.disc(8, 5.5, 1.6, ORE);
   c.disc(12.5, 5.5, 1.6, ["X", "X", "x"]);
-  c.disc(5.5, 10.5, 1.6, ["A", "a", "b"]);
+  c.disc(5.5, 10.5, 1.6, AMBER);
   c.disc(10.5, 10.5, 1.6, ["L", "L", "l"]);
 });
 
@@ -146,15 +146,8 @@ const map = wall("map", 1, 0, (c) => {
   c.rect(1, 2, 14, 12, "h");
   c.rect(2, 3, 12, 10, "S");
   // 道と印
-  for (const [x, y] of [
-    [3, 11],
-    [5, 10],
-    [6, 8],
-    [8, 7],
-    [10, 6],
-  ] as const)
-    c.px(x, y, "q");
-  c.px(11, 4, "R").px(13, 4, "R").px(12, 5, "R").px(11, 6, "R").px(13, 6, "R");
+  c.dots("q", [3, 11], [5, 10], [6, 8], [8, 7], [10, 6]);
+  c.dots("R", [11, 4], [13, 4], [12, 5], [11, 6], [13, 6]);
   c.hline(3, 4, 4, "s");
 });
 

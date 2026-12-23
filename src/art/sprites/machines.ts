@@ -1,5 +1,17 @@
 import type { SpriteDef } from "../types";
-import { AMBER, METAL, ORE, STONE, TEAL, WOOD, make, type Canvas } from "./draw";
+import {
+  AMBER,
+  METAL,
+  ORE,
+  RED,
+  RUIN,
+  STONE,
+  TEAL,
+  WOOD,
+  make,
+  type Canvas,
+  type Shades,
+} from "./draw";
 
 /** 縦に刺さるドリルの刃。らせん縞は i で回る。 */
 function bit(c: Canvas, cx: number, top: number, hw0: number, rows: number, i: number): void {
@@ -48,19 +60,8 @@ const digger = make("digger", 16, 16, 2, 4, (c, i) => {
   // バケットホイール
   c.disc(4, 7, 2.4, METAL);
   c.px(4, 7, "n");
-  const teeth: [number, number][] = i
-    ? [
-        [2, 5],
-        [6, 5],
-        [2, 9],
-        [6, 9],
-      ]
-    : [
-        [4, 4],
-        [4, 10],
-        [1, 7],
-      ];
-  for (const [x, y] of teeth) c.px(x, y, "M");
+  if (i) c.dots("M", [2, 5], [6, 5], [2, 9], [6, 9]);
+  else c.dots("M", [4, 4], [4, 10], [1, 7]);
   c.px(1, 11, "y").px(2, 12, "z");
 });
 
@@ -111,7 +112,7 @@ const cart = make("cart", 16, 16, 4, 6, (c, i) => {
   c.hline(2, 10 + body, 12, "n");
   c.px(3, 9 + body, "A");
   for (const cx of [4.5, 11.5]) {
-    c.disc(cx, 12, 1.5, ["M", "m", "n"]);
+    c.disc(cx, 12, 1.5, METAL);
     const [dx, dy] = CART_BOLT[i]!;
     c.px(Math.floor(cx + dx), 12 + dy, "A");
   }
@@ -214,29 +215,32 @@ const autoFeeder = make("auto-feeder", 16, 16, 2, 2, (c, i) => {
   c.px(6, 5, "a").px(8, 4, "b").px(9, 5, "a").px(7, 3, "a").px(10, 3, "b");
   c.bevel(6, 7, 4, 2, METAL);
   c.px(8, i ? 10 : 9, "a");
-  c.bevel(2, 11, 12, 3, ["R", "r", "D"]);
+  c.bevel(2, 11, 12, 3, RED);
   c.px(5, 10, "a").px(7, 10, "b").px(10, 10, "a").px(11, 10, "b");
 });
 
+/** 古代の機械の印。1 こま目と 2 こま目で 4 つずつ交互に光る。 */
+const RUNES: [x: number, y: number][][] = [
+  [
+    [9, 6],
+    [6, 8],
+    [9, 9],
+    [7, 11],
+  ],
+  [
+    [6, 6],
+    [9, 7],
+    [6, 10],
+    [9, 11],
+  ],
+];
+
 const ancient = make("ancient-machine", 16, 16, 2, 2, (c, i) => {
-  c.bevel(4, 4, 8, 9, ["X", "x", "n"]);
+  c.bevel(4, 4, 8, 9, RUIN);
   c.hline(2, 13, 12, "q");
-  const lit: [number, number][] = i
-    ? [
-        [6, 6],
-        [9, 7],
-        [6, 10],
-        [9, 11],
-      ]
-    : [
-        [9, 6],
-        [6, 8],
-        [9, 9],
-        [7, 11],
-      ];
-  c.px(6, 6, "u").px(9, 7, "u").px(6, 10, "u").px(9, 11, "u");
-  c.px(9, 6, "u").px(6, 8, "u").px(9, 9, "u").px(7, 11, "u");
-  for (const [x, y] of lit) c.px(x, y, "T").px(x, y + 1, "t");
+  // 先に全部を暗く描く（光は 1px 下へにじんで、隣の印に重なるため）
+  c.dots("u", ...RUNES.flat());
+  for (const [x, y] of RUNES[i]!) c.px(x, y, "T").px(x, y + 1, "t");
   c.disc(8, 1.6, 1.4, TEAL);
   c.px(2, 5 + i, "x").px(13, 8 - i, "x");
 });
@@ -244,7 +248,7 @@ const ancient = make("ancient-machine", 16, 16, 2, 2, (c, i) => {
 // ---- 鉱石処理（I1）：処理の機械と、材料を作る機械 ----
 
 /** 粉砕機のローラー（暗い中で見えるように、明るい金属に琥珀色の縁）。 */
-const AMBER_ROLL: [string, string, string] = ["A", "M", "m"];
+const AMBER_ROLL: Shades = ["A", "M", "m"];
 
 /** 粉砕機：ホッパーに入れた鉱石を、2つの歯付きローラーで砕く。 */
 const crusher = make("crusher", 16, 16, 2, 6, (c, i) => {
@@ -254,20 +258,8 @@ const crusher = make("crusher", 16, 16, 2, 6, (c, i) => {
   c.rect(3, 5, 10, 6, "k");
   c.disc(5.5, 7.5, 2.2, AMBER_ROLL).disc(10.5, 7.5, 2.2, AMBER_ROLL);
   // 歯は回るたびに位置が変わる
-  const teeth: [number, number][] = i
-    ? [
-        [5, 5],
-        [5, 10],
-        [10, 5],
-        [10, 10],
-      ]
-    : [
-        [3, 7],
-        [7, 8],
-        [8, 7],
-        [12, 8],
-      ];
-  for (const [x, y] of teeth) c.px(x, y, "n");
+  if (i) c.dots("n", [5, 5], [5, 10], [10, 5], [10, 10]);
+  else c.dots("n", [3, 7], [7, 8], [8, 7], [12, 8]);
   c.px(5, 7, "q").px(10, 7, "q");
   c.bevel(1, 12, 14, 2, STONE);
   c.px(6 + i, 12, "y")
@@ -292,7 +284,7 @@ const washer = make("washer", 16, 16, 2, 4, (c, i) => {
 
 /** 化学処理機：薬品の入ったタンクと、泡の立つ反応釜。 */
 const chemPlant = make("chem-plant", 16, 16, 2, 3, (c, i) => {
-  c.bevel(10, 2, 4, 10, ["T", "t", "u"]);
+  c.bevel(10, 2, 4, 10, TEAL);
   c.hline(11, 4, 2, "M");
   c.disc(6, 8, 4.2, METAL);
   c.disc(6, 8, 2.4, ["X", "x", "x"]);
@@ -328,7 +320,7 @@ const pump = make("pump", 16, 16, 2, 4, (c, i) => {
   c.px(2 + i * 3, 13, "L").px(11 - i * 2, 14, "L");
   c.vline(4, 3, 9, "n").vline(5, 3, 9, "m");
   c.bevel(7, 4, 7, 7, METAL);
-  c.disc(10.5, 7.5, 2, ["T", "t", "u"]);
+  c.disc(10.5, 7.5, 2, TEAL);
   c.px(10 + i, 7 - i, "M");
   c.hline(4, 2, 6, "M").vline(9, 2, 2, "M");
   c.px(4, 5 + i * 3, "L").px(5, 8 - i * 3, "L");
@@ -349,11 +341,11 @@ const extractor = make("extractor", 16, 16, 2, 4, (c, i) => {
 
 /** 古代の触媒装置：遺跡の石の台で、光る触媒の玉を作る。 */
 const catalystRig = make("catalyst-rig", 16, 16, 2, 2, (c, i) => {
-  c.bevel(2, 10, 12, 4, ["X", "x", "n"]);
+  c.bevel(2, 10, 12, 4, RUIN);
   c.hline(3, 11, 10, "x");
   c.vline(3, 3, 7, "x").vline(12, 3, 7, "x");
   c.hline(3, 2, 10, "X");
-  c.disc(7.5, 6.5, 2.4, ["T", "t", "u"]);
+  c.disc(7.5, 6.5, 2.4, TEAL);
   c.px(7, 5, "h");
   c.px(5 + i * 5, 11, "T").px(10 - i * 5, 12, "t");
   if (i) c.px(5, 4, "T").px(10, 8, "T");

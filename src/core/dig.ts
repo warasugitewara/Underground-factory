@@ -1,7 +1,18 @@
 import type { Content, LayerDef, Unlock } from "../content";
 import { countOf } from "./machine-index";
-import { currentLayer } from "./rates";
 import type { GameState } from "./types";
+
+/** 深さ depth の層（いま掘っている層）。 */
+export function currentLayer(depth: number, c: Content): LayerDef {
+  let cur = c.layers[0]!;
+  for (const l of c.layers) if (l.startDepth <= depth) cur = l;
+  return cur;
+}
+
+/** 着いた層（内容の順。最後がいま掘っている層）。 */
+export function unlockedLayers(s: GameState, c: Content): LayerDef[] {
+  return c.layers.filter((l) => l.startDepth <= s.depth);
+}
 
 /** 掘削力（量）を、層ごとの hardness で割りながら深さに反映する。新たに越えた層 id を返す。 */
 export function advanceDepth(s: GameState, c: Content, digPower: number): string[] {
@@ -26,10 +37,6 @@ export function advanceDepth(s: GameState, c: Content, digPower: number): string
     power = 0;
   }
   return crossed;
-}
-
-export function unlockedLayers(s: GameState, c: Content): LayerDef[] {
-  return c.layers.filter((l) => l.startDepth <= s.depth);
 }
 
 export function isUnlocked(u: Unlock | undefined, s: GameState): boolean {

@@ -4,12 +4,8 @@
 import { BALANCE } from "../content/balance";
 import { newCraft, newWorms } from "../core/state";
 import type { CraftState, SeasonState, Worm, WormState } from "../core/types";
+import { isCount, isNum, isObj, isStr } from "./checks";
 
-type Obj = Record<string, unknown>;
-const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
-const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-const isCount = (x: unknown): x is number => isNum(x) && Number.isInteger(x) && x >= 0;
-const isStr = (x: unknown): x is string => typeof x === "string";
 /** 文字列だけを、重ねずに。 */
 const strList = (x: unknown): string[] => (Array.isArray(x) ? [...new Set(x.filter(isStr))] : []);
 /** 0..1 に収める（数でなければ d）。 */

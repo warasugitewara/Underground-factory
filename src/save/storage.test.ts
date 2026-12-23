@@ -107,6 +107,12 @@ describe("IndexedDB snapshots", () => {
     expect(await snaps.latest()).toBe("s5");
   });
 
+  it("keeps the newest 10 unless told otherwise", async () => {
+    const snaps = createIndexedDbSnapshots("t-default");
+    for (let i = 1; i <= 12; i++) await snaps.put(`s${i}`, i);
+    expect((await snaps.list()).map((x) => x.at)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
+  });
+
   it("loadBest uses the newest valid save of main, prev and snapshots, and says which", async () => {
     const snaps = createIndexedDbSnapshots("t2");
     const local = new LocalSaveStore(mem());

@@ -99,13 +99,14 @@ const tower = make("city-5", 40, 80, 2, 1, (c, i) => {
   // 金の冠
   for (let r = 0; r < 4; r++) c.hline(16 - r, 10 + r, 8 + 2 * r, r === 0 ? "A" : "a");
   // 塔の本体（上に行くほど細い）
+  const halfAt = (y: number) => Math.round(6 + ((y - 14) / 65) * 9);
   for (let y = 14; y < 79; y++) {
-    const half = Math.round(6 + ((y - 14) / 65) * 9);
+    const half = halfAt(y);
     c.hline(20 - half, y, half * 2, "m");
     c.px(20 - half, y, "M").px(19 + half, y, "n");
   }
   for (let y = 18; y < 74; y += 5) {
-    const half = Math.round(6 + ((y - 14) / 65) * 9);
+    const half = halfAt(y);
     for (let x = 22 - half; x < 18 + half; x += 3) c.rect(x, y, 2, 2, (x + y + i) % 4 ? "A" : "L");
   }
   c.rect(15, 70, 10, 9, "k");

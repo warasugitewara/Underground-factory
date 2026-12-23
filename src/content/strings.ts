@@ -1,3 +1,9 @@
+/**
+ * 画面に出す文（キー → 文）。{名前} は t() の vars で置きかえる。
+ * コードをキーそのままで探しても見つからない文も多い。消す前に、キーの頭の部分でも探すこと：
+ * - 定義の id から作る（ach.<id>.name・desc、furniture.<id>.name、city.<n>.name など）
+ * - 種類の名前をつなげて作る（stage.<工程>、ui.gain.why.<わけ>、info.part.<倍率の元> など）
+ */
 export const ja: Record<string, string> = {
   "upgrade.drill-1.name": "軽い鶴嘴",
   "upgrade.drill-1.desc": "採掘ドリルの採掘量が2倍になる。",
@@ -343,20 +349,11 @@ export const ja: Record<string, string> = {
   "ui.money": "お金",
   "ui.depth": "深さ",
   "ui.power": "電力",
-  "ui.oreRate": "{ore} +{rate}/秒",
   "ui.bottleneck": "いまのボトルネック：{stage}",
-  "ui.buy": "買う",
-  "ui.cost": "費用 {cost}",
-  "ui.dig": "掘る",
   "ui.feedCat": "餌をあげる",
   "ui.catMood": "猫の機嫌",
-  "ui.catPoints": "猫ポイント",
-  "ui.blueprints": "設計図",
   "ui.relocate": "新しい鉱山へ移転",
   "ui.goToSite": "採掘場へ移動",
-  "ui.save": "セーブ",
-  "ui.achievements": "実績",
-  "ui.welcomeBack": "おかえりなさい！ お金 +{money}",
   "ui.layerUnlocked": "{layer}に到達しました！",
   "stage.mine": "採掘",
   "stage.transport": "運搬",
@@ -841,7 +838,6 @@ export const ja: Record<string, string> = {
   "ui.extras.worm.popAll": "全部倒す +{money}",
   "ui.extras.worm.pop": "倒す +{money}",
   "ui.extras.worm.golden": "金色",
-  "ui.extras.worm.popped": "{money}が返ってきた",
   "ui.extras.season.title": "季節の鉱石",
   "ui.extras.season.desc":
     "季節のあいだに鉱脈を{every}回つかまえるごとに、季節の鉱石が1つ見つかる。1つにつき全体の生産 +{pct}%（移転しても残る）。",
@@ -865,7 +861,6 @@ export const ja: Record<string, string> = {
   "ui.extras.craft.cost": "部品に回している分 −{money}/秒",
   "ui.extras.craft.upgrades": "部品の強化",
   "ui.extras.craft.need": "{parts}・{money}",
-  "ui.extras.craft.owned": "買った",
   // 家の中（猫小屋の中）：家具と猫の見た目
   "furniture.cushion.name": "猫のクッション",
   "furniture.cushion.desc": "猫の機嫌が下がる速さ ×0.75",

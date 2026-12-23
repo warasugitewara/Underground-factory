@@ -5,9 +5,9 @@ import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
 import { machineNow } from "../core/live";
 import { ratesFor } from "../core/rates";
+import { digRate } from "./gain-text";
 import { machineInfo, placeCard } from "./machine-info";
 import { setRateUnit } from "./rate-unit";
-import { digRate } from "./shop-rows";
 
 const out = (id: string) => CONTENT.machines.find((m) => m.id === id)!.output;
 const powerUse = (id: string) => CONTENT.machines.find((m) => m.id === id)!.powerUse;

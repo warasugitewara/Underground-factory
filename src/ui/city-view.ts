@@ -5,6 +5,7 @@ import { cityComplete, cityRemaining, cityUnlocked, currentCityStage } from "../
 import { formatCount } from "../core/numbers";
 import type { GameState } from "../core/types";
 import { recordTime } from "./records";
+import { moneyText } from "./text";
 
 export type CityStageState = "done" | "building" | "locked";
 export interface CityStageRow {
@@ -39,8 +40,6 @@ export interface CityView {
   record: string | null;
 }
 
-const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
-
 /** 「都市」タブを出すか（2周目から）。 */
 export function cityTab(s: GameState): boolean {
   return cityUnlocked(s);
@@ -57,20 +56,26 @@ export function pourButtons(s: GameState, c: Content): PourButton[] | null {
   // （Game.pourCity → core の pourCity が、残り 0 なら払わずに完成させる）
   if (!(left > 0)) {
     return [
-      { id: "finish", label: t("ui.city.finish"), amount: 0, amountText: money(0), enabled: true },
+      {
+        id: "finish",
+        label: t("ui.city.finish"),
+        amount: 0,
+        amountText: moneyText(0),
+        enabled: true,
+      },
     ];
   }
   const have = Math.max(0, s.money);
   const button = (id: PourButton["id"], label: string, want: number): PourButton => {
     const amount = Math.min(want, left);
-    return { id, label, amount, amountText: money(amount), enabled: amount > 0 };
+    return { id, label, amount, amountText: moneyText(amount), enabled: amount > 0 };
   };
   const out = [
     button("10", t("ui.city.pct", { pct: 10 }), have * 0.1),
     button("50", t("ui.city.pct", { pct: 50 }), have * 0.5),
     button("all", t("ui.city.all"), have),
   ];
-  if (left > 0 && left < have) out.push(button("rest", t("ui.city.rest"), left));
+  if (left < have) out.push(button("rest", t("ui.city.rest"), left));
   return out;
 }
 

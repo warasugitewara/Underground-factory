@@ -4,6 +4,7 @@ import { ratesFor } from "../core/rates";
 import type { GameState } from "../core/types";
 import { ORE_LAB_ID, PROCESS_CHAIN } from "./process";
 import { seasons } from "./seasons";
+import { textKeys } from "./text-keys";
 import type { AchievementDef, AchievementUnit, Content, Unlock } from "./types";
 
 /** 「value が need 以上」で取れる実績。goal があるので、一覧に進み具合を出せる。 */
@@ -15,8 +16,7 @@ function reach(
 ): AchievementDef {
   return {
     id,
-    nameKey: `ach.${id}.name`,
-    descKey: `ach.${id}.desc`,
+    ...textKeys("ach", id),
     check: (s) => value(s) >= need,
     goal: { value, need, unit },
   };
@@ -30,8 +30,7 @@ function once(
 ): AchievementDef {
   return {
     id,
-    nameKey: `ach.${id}.name`,
-    descKey: `ach.${id}.desc`,
+    ...textKeys("ach", id),
     check,
     ...(requires ? { requires } : {}),
   };

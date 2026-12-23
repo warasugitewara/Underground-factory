@@ -1,7 +1,8 @@
-import type { Content, MachineDef } from "../content";
+import { BALANCE, byId } from "../content";
+import type { Content, MachineDef, PointUpgradeDef, UpgradeDef } from "../content";
 import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
-import { BALANCE } from "../content/balance";
 import { countOf, stageCountAt, tierCountsAt } from "./machine-index";
+import { earn } from "./money";
 import { computeRates } from "./rates";
 import { tierOf, type MergeTier } from "./tier";
 import type { GameState, MachineInstance } from "./types";
@@ -17,9 +18,7 @@ export function click(s: GameState, c: Content): ClickResult {
   const money = Number.isFinite(r.clickMoney) ? r.clickMoney : 0;
   const before = s.depth;
   s.stats.clicks++;
-  s.money += money;
-  s.earnedThisRun += money;
-  s.earnedAllTime += money;
+  earn(s, money);
   const newLayers = advanceDepth(s, c, r.clickPower);
   return { money, meters: s.depth - before, newLayers };
 }
@@ -48,7 +47,7 @@ export function machinePrice(s: GameState, c: Content, def: MachineDef, layer: s
 /** 値段を決める台数と倍率（machinePrice の中身。まとめ買いで k 台目は owned + k）。 */
 function priceBasis(s: GameState, c: Content, def: MachineDef, layer: string) {
   if (def.placement !== "layer") return { owned: ownedCount(s, def.id), costMul: 1 };
-  const costMul = c.layers.find((l) => l.id === layer)?.costMul ?? 1;
+  const costMul = byId(c.layers, layer)?.costMul ?? 1;
   return { owned: ownedCount(s, def.id, layer), costMul };
 }
 
@@ -107,7 +106,7 @@ export function canPlace(def: MachineDef, layer: string): boolean {
 }
 
 export function buyMachine(s: GameState, c: Content, type: string, layer: string): boolean {
-  const def = c.machines.find((m) => m.id === type);
+  const def = byId(c.machines, type);
   if (!def || !isUnlocked(def.unlock, s) || !canPlace(def, layer)) return false;
   if (def.placement === "layer" && !unlockedLayers(s, c).some((l) => l.id === layer)) {
     return false;
@@ -133,7 +132,7 @@ export function buyMachines(
   n: number,
 ): number {
   if (!Number.isInteger(n) || n < 1 || n > MAX_BULK) return 0;
-  const def = c.machines.find((m) => m.id === type);
+  const def = byId(c.machines, type);
   if (!def || !bulkQuote(s, c, def, layer, n).affordable) return 0;
   let bought = 0;
   while (bought < n && buyMachine(s, c, type, layer)) bought++;
@@ -155,7 +154,7 @@ export function mergeGroups(
   layer: string,
   tier: MergeTier,
 ): number {
-  const def = c.machines.find((m) => m.id === type);
+  const def = byId(c.machines, type);
   if (!def || def.stage === "cat") return 0;
   const counts = tierCountsAt(s, type, placeOf(def, layer));
   return Math.floor(counts[tier - 2]! / BALANCE.tierSize);
@@ -223,7 +222,7 @@ export function mergeMachines(
   n: number,
 ): number {
   if (!Number.isInteger(n) || n < 1 || n > MAX_BULK) return 0;
-  const def = c.machines.find((m) => m.id === type);
+  const def = byId(c.machines, type);
   if (!def || def.stage === "cat" || (tier !== 2 && tier !== 3)) return 0;
   const place = placeOf(def, layer);
   if (mergeGroups(s, c, type, place, tier) < n) return 0;
@@ -252,13 +251,36 @@ export function mergeMachines(
   return n;
 }
 
-export function buyUpgrade(s: GameState, c: Content, id: string): boolean {
-  const def = c.upgrades.find((u) => u.id === id);
-  if (!def || s.upgrades.includes(id) || !isUnlocked(def.unlock, s)) return false;
-  if (!(s.money >= def.cost)) return false;
-  s.money -= def.cost;
-  s.upgrades.push(id);
+/**
+ * list の強化 id を買う（どの強化も1つだけ）：purse の key（お金・猫ポイント・設計図）から払い、owned に
+ * 記録する。知らない id・もう持っている・まだ解放されていない・足りないなら false で、何も変えない。
+ */
+function buyOnce<K extends string>(
+  s: GameState,
+  list: readonly (UpgradeDef | PointUpgradeDef)[],
+  id: string,
+  owned: string[],
+  purse: Record<K, number>,
+  key: K,
+): boolean {
+  const def = byId(list, id);
+  if (!def || owned.includes(id) || !isUnlocked(def.unlock, s)) return false;
+  if (!(purse[key] >= def.cost)) return false;
+  purse[key] -= def.cost;
+  owned.push(id);
   return true;
+}
+
+export function buyUpgrade(s: GameState, c: Content, id: string): boolean {
+  return buyOnce(s, c.upgrades, id, s.upgrades, s, "money");
+}
+
+export function buyCatUpgrade(s: GameState, c: Content, id: string): boolean {
+  return buyOnce(s, c.catUpgrades, id, s.cat.upgrades, s.cat, "points");
+}
+
+export function buyBlueprintUpgrade(s: GameState, c: Content, id: string): boolean {
+  return buyOnce(s, c.blueprintUpgrades, id, s.blueprints.upgrades, s.blueprints, "unspent");
 }
 
 export function machineLevelCost(level: number): number {
@@ -272,23 +294,5 @@ export function levelMachine(s: GameState, type: string): boolean {
   if (!(s.cat.points >= cost)) return false;
   s.cat.points -= cost;
   s.machineLevels[type] = level + 1;
-  return true;
-}
-
-export function buyCatUpgrade(s: GameState, c: Content, id: string): boolean {
-  const def = c.catUpgrades.find((u) => u.id === id);
-  if (!def || s.cat.upgrades.includes(id) || !isUnlocked(def.unlock, s)) return false;
-  if (!(s.cat.points >= def.cost)) return false;
-  s.cat.points -= def.cost;
-  s.cat.upgrades.push(id);
-  return true;
-}
-
-export function buyBlueprintUpgrade(s: GameState, c: Content, id: string): boolean {
-  const def = c.blueprintUpgrades.find((u) => u.id === id);
-  if (!def || s.blueprints.upgrades.includes(id) || !isUnlocked(def.unlock, s)) return false;
-  if (!(s.blueprints.unspent >= def.cost)) return false;
-  s.blueprints.unspent -= def.cost;
-  s.blueprints.upgrades.push(id);
   return true;
 }

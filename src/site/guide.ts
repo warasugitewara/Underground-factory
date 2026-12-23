@@ -1,9 +1,9 @@
 // 遊び方・攻略のページ。層・機械・数字はゲームの中身（src/content）から読むので、調整してもずれない。
+import { toHex } from "../art/color";
 import { BALANCE } from "../content/balance";
 import { layers } from "../content/layers";
 import { machines } from "../content/machines";
 import { ja } from "../content/strings";
-import { hex } from "./layout";
 import { escapeHtml } from "./site";
 
 const name = (key: string): string => ja[key] ?? key;
@@ -23,7 +23,7 @@ function layerList(): string {
         ? `${fmtDepth(l.startDepth)}〜${fmtDepth(l.endDepth)}`
         : `${fmtDepth(l.startDepth)}〜`;
       const added = machinesUnlockedAt(l.startDepth);
-      return `<li><span class="swatch" style="background:${hex(l.color)}" aria-hidden="true"></span><strong>${escapeHtml(name(l.nameKey))}</strong><span class="depth">${range}</span><span class="what">${
+      return `<li><span class="swatch" style="background:${toHex(l.color)}" aria-hidden="true"></span><strong>${escapeHtml(name(l.nameKey))}</strong><span class="depth">${range}</span><span class="what">${
         added.length > 0 ? `新しい機械：${added.map(escapeHtml).join("・")}` : "はじめの層"
       }</span></li>`;
     })

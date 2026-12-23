@@ -56,18 +56,17 @@ export function roomPieces(s: GameState, c: Content, time: number): RoomPiece[] 
     if (at) put(d.id, at);
   });
   let cushion: { x: number; y: number } | null = null;
-  placedIn(s, c, "floor").forEach((d, i) => {
+  for (const [i, d] of placedIn(s, c, "floor").entries()) {
     const at = FLOOR_SLOTS[i];
-    if (!at) return;
+    if (!at) continue;
     put(d.id, at);
     if (d.id === "cushion") cushion = at;
-  });
+  }
   const { coat, collar } = s.house;
-  const on = cushion as { x: number; y: number } | null;
-  if (on) {
+  if (cushion) {
     // クッションがあれば、猫はその上で寝る
     const name = catSpriteName("sleep", coat, collar);
-    out.push({ name, frame: frameAt(name, time), x: on.x + 4, y: on.y + 6 });
+    out.push({ name, frame: frameAt(name, time), x: cushion.x + 4, y: cushion.y + 6 });
   } else {
     // なければ手前の床を行ったり来たり
     const span = CAT_X_MAX - CAT_X_MIN;

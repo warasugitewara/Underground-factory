@@ -1,6 +1,6 @@
 // バランス確認用の「ふつうに遊ぶ人」の真似（テスト専用。ゲーム本体からは使わない）。
 // 決まった手順で買い物・クリック・餌やりをし、放置は applyOffline でまとめて進める。
-import { BALANCE } from "../content";
+import { BALANCE, byId } from "../content";
 import type { Content, LayerDef, MachineDef } from "../content";
 import {
   buyCatUpgrade,
@@ -11,7 +11,7 @@ import {
   mergeMachines,
 } from "./actions";
 import { canFeed, feedCat } from "./cat";
-import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
+import { advanceDepth, currentLayer, isUnlocked, unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
 import {
   affectedBySettings,
@@ -28,9 +28,10 @@ import {
   withModule,
   type LayerMuls,
 } from "./layer-settings";
+import { earn } from "./money";
 import { applyOffline } from "./offline";
 import { pendingBlueprints } from "./prestige";
-import { computeRates, currentLayer, type Rates } from "./rates";
+import { computeRates, type Rates } from "./rates";
 import { newGame } from "./state";
 import { tierOf, tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import { tick } from "./tick";
@@ -137,9 +138,8 @@ function buildModel(s: GameState, c: Content): Model {
       muls: mulsOf(set),
     });
   }
-  const defs = new Map(c.machines.map((d) => [d.id, d]));
   for (const inst of s.machines) {
-    const d = defs.get(inst.type);
+    const d = byId(c.machines, inst.type);
     if (!d) continue;
     const k = countKey(d.id, inst.layer);
     const tier = tierOf(inst);
@@ -200,8 +200,7 @@ function modelValue(m: Model): Gain {
 }
 
 function price(s: GameState, c: Content, m: Model, d: MachineDef, place: string): number {
-  const costMul =
-    d.placement === "layer" ? (c.layers.find((l) => l.id === place)?.costMul ?? 1) : 1;
+  const costMul = d.placement === "layer" ? (byId(c.layers, place)?.costMul ?? 1) : 1;
   return machineCost(d, m.counts.get(countKey(d.id, place)) ?? 0, costMul);
 }
 
@@ -430,7 +429,7 @@ function options(s: GameState, c: Content, upgradeGains: Map<string, Gain>): Opt
   for (const [k, t] of m.tiers) {
     if (t[0] < BALANCE.tierSize && t[1] < BALANCE.tierSize) continue;
     const [type, place] = k.split("\u0000") as [string, string];
-    const d = c.machines.find((x) => x.id === type);
+    const d = byId(c.machines, type);
     if (!d || d.stage === "cat") continue;
     for (const tier of [2, 3] as const) {
       const o = mergeTrial(s, c, m, base, d, place, tier);
@@ -583,9 +582,7 @@ export function runBot(
           }
           const r = clickRates;
           s.stats.clicks += n;
-          s.money += r.clickMoney * n;
-          s.earnedThisRun += r.clickMoney * n;
-          s.earnedAllTime += r.clickMoney * n;
+          earn(s, r.clickMoney * n);
           advanceDepth(s, c, r.clickPower * n);
         }
       }

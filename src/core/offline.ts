@@ -1,12 +1,10 @@
 import { BALANCE } from "../content";
 import type { Content } from "../content";
-import { accrueCatPoints, addPointProgress, hasAutoFeeder } from "./cat";
-import { runCraft } from "./craft";
-import { advanceDepth } from "./dig";
+import { addPointProgress, hasAutoFeeder } from "./cat";
 import { collectEffects, mult } from "./effects";
+import { produce } from "./produce";
 import { computeRates } from "./rates";
 import type { GameState } from "./types";
-import { feedWorms } from "./worm";
 
 const HOUR_MS = 3_600_000;
 
@@ -74,21 +72,11 @@ export function applyOffline(s: GameState, c: Content, elapsedMs: number): Offli
 
     const segment = (ms: number) => {
       if (!(ms > 0)) return;
-      const sec = ms / 1000;
-      const r = computeRates(s, c);
-      let gain = r.moneyPerSec * sec;
-      // 留守中も部品を作り（使った延べ棒は売らない）、ワームは吸う（新しくは出ない）
-      gain -= runCraft(s, c, r, sec);
-      gain -= feedWorms(s, gain);
-      s.money += gain;
-      s.earnedThisRun += gain;
-      s.earnedAllTime += gain;
-      report.money += gain;
-      let flow = 0;
-      for (const l of r.lines) flow += l.ore + l.ingot;
-      s.oreMinedAllTime += flow * sec;
-      report.newLayers.push(...advanceDepth(s, c, r.digPower * sec));
-      report.catPoints += accrueCatPoints(s, c, ms);
+      // 留守中も部品を作り、ワームは吸う（新しくは出ない）
+      const made = produce(s, c, computeRates(s, c), ms);
+      report.money += made.money;
+      report.newLayers.push(...made.newLayers);
+      report.catPoints += made.catPoints;
     };
 
     if (feeder) {

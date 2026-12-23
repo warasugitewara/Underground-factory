@@ -1,0 +1,188 @@
+/* 左上の列：資源の帯・効果チップ・案内・おかえり。右端はマップ操作の手前まで（ショップの下に潜らない） */
+.hud .hud-topleft {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  right: calc(16px + 300px + 16px + 44px + 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud-topleft > * {
+  pointer-events: auto;
+}
+
+/* 資源の帯（ResourceBar） */
+.hud-resources {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  row-gap: 2px;
+  align-items: center;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 8px 16px;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  white-space: nowrap;
+}
+.hud-resources .title {
+  font-family: var(--num);
+  font-size: 16px;
+  color: var(--amber);
+}
+.hud-resources .res {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.hud-resources .res b {
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 17px;
+}
+.hud-resources .money b {
+  color: var(--amber);
+  font-size: 20px;
+}
+/* 深さは cm まで毎回動くので、数字の幅をそろえ、4 桁（9,999.99 m）までは場所を取っておく */
+.hud-resources .depth-value {
+  font-variant-numeric: tabular-nums;
+  min-width: 10ch;
+}
+.hud-resources .power b {
+  color: var(--teal);
+}
+.hud-resources .power.short b {
+  color: var(--warn);
+}
+.hud-resources .bar {
+  align-self: center;
+  width: 40px;
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.hud-resources .bar i {
+  display: block;
+  height: 100%;
+  background: var(--teal);
+}
+.hud-resources .power.short .bar i {
+  background: var(--warn);
+}
+/* 1024px 前後のPC：タイトルとお金の毎秒を外して詰める */
+@media (min-width: 768px) and (max-width: 1199px) {
+  .hud-resources {
+    column-gap: 10px;
+    padding: 8px 12px;
+  }
+  .hud-resources .title,
+  .hud-resources .money .sub {
+    display: none;
+  }
+}
+
+/* 効果チップ（EffectChips） */
+.hud-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  max-width: 100%;
+}
+.hud-chips li[title] {
+  cursor: help;
+}
+.hud-chips li {
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+  white-space: nowrap;
+}
+/* 実績のチップは押せる：見た目はチップのまま、押せる範囲は上下に広げて 44px にする */
+.hud-chips li.action {
+  padding: 0;
+}
+.hud-chips li.action button {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.hud-chips li.action button::after {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
+.hud-chips li.action button:hover {
+  color: var(--text);
+}
+.hud-chips .teal {
+  background: var(--teal-bg);
+  color: var(--teal-soft);
+}
+.hud-chips .warn {
+  background: var(--warn-bg);
+  color: #ffb39c;
+}
+.hud-chips .fever {
+  background: var(--amber);
+  color: #1e1a14;
+  font-weight: 700;
+  font-family: var(--num);
+  animation: hud-glow 1.6s ease-in-out infinite;
+}
+
+/* スマホ */
+@media (max-width: 767px) {
+  .hud .hud-topleft {
+    left: 0;
+    right: 0;
+    top: 0;
+    gap: 6px;
+  }
+  /* 幅 390px では 1 行に収まらず、2 行に折り返す（値の途中では切らない） */
+  .hud-resources {
+    width: 100%;
+    column-gap: 12px;
+    row-gap: 0;
+    padding: 4px 10px;
+    border-radius: 0;
+    border-width: 0 0 1px;
+  }
+  .hud-resources .bar {
+    width: 28px;
+  }
+  /* お金は「G」で分かるので見出しを省く。深さなどは見出しを残す（数字が続いて読めなくなるため） */
+  .hud-resources .title,
+  .hud-resources .money .label,
+  .hud-resources .money .sub {
+    display: none;
+  }
+  .hud-resources .res b {
+    font-size: 15px;
+  }
+  .hud-resources .money b {
+    font-size: 17px;
+  }
+  .hud-chips {
+    margin-left: 8px;
+    max-width: calc(100vw - 70px);
+    font-size: 11px;
+  }
+}

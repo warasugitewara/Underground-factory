@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "../content";
-  import { formatDepth, formatJa } from "../core/numbers";
-  import { formatCount, type HudModel } from "./hud.svelte";
+  import { formatCount, formatDepth, formatJa } from "../core/numbers";
+  import type { HudModel } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
   const v = $derived(hud.view);
@@ -25,7 +25,7 @@
     <span class="sub num">{t("ui.perSec", { rate: formatJa(v.orePerSec) })}</span>
   </span>
   {#if showPower}
-    <span class="res power" class:short>
+    <span class={["res power", { short }]}>
       <span class="label">{t("ui.power")}</span>
       <b>{formatCount(v.powerUse)}/{formatCount(v.powerGen)}</b>
       <span class="bar" role="presentation"><i style:width="{powerPct}%"></i></span>

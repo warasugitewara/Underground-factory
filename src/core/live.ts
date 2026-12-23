@@ -1,35 +1,29 @@
 // いまの速さと倍率（Ruling AY）：地図の工程の見出しの下の数字・機械の動く速さ・機械の説明の
 // 「倍率の内訳」と「いま ◯/秒」。新しい計算はしない：レート（computeRates / ratesFor）と同じ
 // 効果・台数の索引・流れから読み直すだけ（純粋）。
+import { byId } from "../content";
 import type { Content, MachineDef } from "../content";
-import { collectEffects, effectSources, type SourcedEffect } from "./effects";
-import { activeLayerMuls, affectedBySettings, type LayerMuls } from "./layer-settings";
+import { currentLayer } from "./dig";
+import { effectSources, mult, type SourcedEffect } from "./effects";
+import { activeLayerMuls, affectedBySettings, outMulOf, type LayerMuls } from "./layer-settings";
 import { machineIndex } from "./machine-index";
 import {
-  currentLayer,
+  capOf,
+  isLineStage,
+  LINE_STAGES,
   outputUnits,
   scanMachines,
+  shippedPerSec,
   type LayerLine,
   type LineStage,
   type Rates,
+  type Scan,
 } from "./rates";
 import { tierOutput, tierUnits, type Tier } from "./tier";
 import type { GameState } from "./types";
 
 /** 倍率の内訳の部分（この順に並べる）。 */
-export type MulPartKey =
-  | "upgrade"
-  | "level"
-  | "tier"
-  | "layer"
-  | "cat"
-  | "achievement"
-  | "blueprint"
-  | "season"
-  | "city"
-  | "house"
-  | "fever";
-export const MUL_PARTS: readonly MulPartKey[] = [
+const MUL_PARTS = [
   "upgrade",
   "level",
   "tier",
@@ -41,7 +35,8 @@ export const MUL_PARTS: readonly MulPartKey[] = [
   "city",
   "house",
   "fever",
-];
+] as const;
+export type MulPartKey = (typeof MUL_PARTS)[number];
 export interface MulPart {
   key: MulPartKey;
   mul: number;
@@ -67,7 +62,7 @@ const VALUE_STAGES = new Set(["mine", "transport", "smelt", "process"]);
  * 全体の倍率（実績・設計図・猫・フィーバー。生産のお金と掘る速さに掛かる。発電には掛からない）。
  * 猫の機械（餌やり）は倍率が無いので null。
  */
-export function breakdownOf(
+function breakdownOf(
   d: MachineDef,
   layer: string,
   tier: Tier,
@@ -105,7 +100,7 @@ export function breakdownOf(
   acc.tier = tierOutput(tier) / tierUnits(tier);
   const lm = affectedBySettings(d) ? layerMuls.get(layer) : undefined;
   if (lm) {
-    const out = d.powerUse > 0 ? lm.out : lm.plainOut;
+    const out = outMulOf(d, lm);
     speed *= out;
     acc.layer = out * (VALUE_STAGES.has(d.stage) ? lm.value : 1);
   }
@@ -126,7 +121,7 @@ export function machineBreakdown(
   layer: string,
   tier: Tier = 1,
 ): Breakdown | null {
-  const d = c.machines.find((m) => m.id === type);
+  const d = byId(c.machines, type);
   if (!d) return null;
   return breakdownOf(d, layer, tier, effectSources(s, c), activeLayerMuls(s, c));
 }
@@ -139,7 +134,7 @@ export const ANIM_MAX = 2;
  * 処理の速さの倍率 speed を、動く速さの倍率に縮める（Ruling BA2）：1 + 0.25·log2(speed)。
  * ×1 で 1、×8 で 1.75、×1 未満は 1（遅い機械をさらに遅く見せない）。後半の大きな倍率でも上限に張り付かない。
  */
-export function speedFactor(speed: number): number {
+function speedFactor(speed: number): number {
   return 1 + 0.25 * Math.log2(Math.max(1, Number.isFinite(speed) ? speed : 1));
 }
 
@@ -209,92 +204,68 @@ export interface LiveView {
 
 export const animKey = (layer: string, type: string) => `${layer}\u0000${type}`;
 
-const LINE: readonly LineStage[] = ["mine", "transport", "smelt"];
-
-/** 置き場の工程の実際の流れと能力（いまの rates と、同じ効果の能力から）。 */
+/** 層のラインの工程 stage を実際に通っている量（精錬はインゴットにした量）。 */
 function lineFlow(line: LayerLine, stage: LineStage): number {
   return stage === "smelt" ? line.ingot : line.ore + line.ingot;
 }
 
 const util = (flow: number, cap: number) => (cap > 0 ? Math.min(1, Math.max(0, flow / cap)) : 0);
 
+/** 発電が 0 なら、電力を使う機械があれば 1（足りない）、無ければ 0。 */
+function powerLive(rates: Rates): PowerLive {
+  const { powerGen: gen, powerUse: use, powerEfficiency: efficiency } = rates;
+  return { gen, use, efficiency, util: gen > 0 ? Math.min(1, use / gen) : use > 0 ? 1 : 0 };
+}
+
 /**
- * いまの数字（rates と同じ状態から）。地図の数字と機械の動く速さに使う。
- * rates は ratesFor(s, c) の結果（同じ状態のもの）。
+ * 種類 d の機械（置き場 layer）の工程の稼働率（0..1）を引く関数を作る。流れは rates、能力は同じ状態の
+ * caps から。掘削機と猫の機械は詰まることがないので 1。
  */
-export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
-  const sources = effectSources(s, c);
-  const layerMuls = activeLayerMuls(s, c);
-  const scan = scanMachines(s, c, collectEffects(s, c));
-  const idx = machineIndex(s);
-  const defs = new Map(c.machines.map((m) => [m.id, m]));
+function utilReader(
+  rates: Rates,
+  caps: Scan["caps"],
+  power: PowerLive,
+): (d: MachineDef, layer: string) => number {
   const lines = new Map(rates.lines.map((l) => [l.layer, l]));
-  const eff = rates.powerEfficiency;
-
-  // 種類×置き場の倍率（ティアの上乗せは置き場の平均）と、工程の重み付きの平均
-  const anim = new Map<string, number>();
-  const utils = new Map<string, number>();
-  const stageMul = new Map<string, { base: number; weighted: number }>();
-  /**
-   * 種類×置き場の、表示する倍率 total と、動く速さに掛ける倍率 speed（Ruling BA：処理の速さに効く分
-   * ＝機械・工程の効果・レベル・ティア・層の設定の速さと、目に見える弾みとしてフィーバーだけ。
-   * お金だけに効く倍率（実績・設計図・猫・値段）は入れない）。ティアの上乗せは置き場の平均。
-   */
-  const typeMul = (d: MachineDef, layer: string, units: number) => {
-    const b = breakdownOf(d, layer, 1, sources, layerMuls);
-    if (!b) return { total: 1, speed: 1, fever: 1 };
-    const tier = units > 0 ? outputUnits(units, idx.tiered.get(d.id)?.get(layer)) / units : 1;
-    const fever = b.parts.find((p) => p.key === "fever")?.mul ?? 1;
-    return { total: b.total * tier, speed: b.speed * tier, fever };
-  };
-
-  const power: PowerLive = {
-    gen: rates.powerGen,
-    use: rates.powerUse,
-    efficiency: eff,
-    util:
-      rates.powerGen > 0
-        ? Math.min(1, rates.powerUse / rates.powerGen)
-        : rates.powerUse > 0
-          ? 1
-          : 0,
-  };
-  let shipped = 0;
-  for (const l of rates.lines) shipped += l.ore + l.ingot;
-  const shipUtil = util(shipped, scan.caps.get("surface")?.get("ship") ?? 0);
+  const shipUtil = util(shippedPerSec(rates), capOf(caps, "surface", "ship"));
   const materialUtil = new Map(rates.materials.map((m) => [m.producer, util(m.used, m.supply)]));
-
-  const layerHas = new Set<string>();
-  const lineHas = new Set<string>();
-  for (const [type, byLayer] of idx.byType) {
-    const d = defs.get(type);
-    if (!d) continue;
-    for (const [layer, units] of byLayer) {
-      if (!(units > 0)) continue;
-      layerHas.add(layer);
-      const line = lines.get(layer);
-      const m = typeMul(d, layer, units);
-      let u = 1;
-      if (d.stage === "mine" || d.stage === "transport" || d.stage === "smelt") {
-        lineHas.add(layer);
-        const key = `${layer}:${d.stage}`;
-        const w = stageMul.get(key) ?? { base: 0, weighted: 0 };
-        w.base += units * d.output;
-        w.weighted += units * d.output * m.total;
-        stageMul.set(key, w);
-        u = line ? util(lineFlow(line, d.stage), scan.caps.get(layer)?.get(d.stage) ?? 0) : 0;
-      } else if (d.stage === "process") {
-        lineHas.add(layer);
-        const st = line?.process?.stages.find((x) => x.machine === d.id);
-        u = st ? util(st.flow, st.capacity) : 0;
-      } else if (d.stage === "material") u = materialUtil.get(d.id) ?? 0;
-      else if (d.stage === "power") u = power.util;
-      else if (d.stage === "ship") u = shipUtil;
-      anim.set(animKey(layer, type), animRate(u, eff, d.powerUse > 0, m.speed, m.fever));
-      utils.set(animKey(layer, type), u);
+  return (d, layer) => {
+    const line = lines.get(layer);
+    if (isLineStage(d.stage)) {
+      return line ? util(lineFlow(line, d.stage), capOf(caps, layer, d.stage)) : 0;
     }
-  }
+    switch (d.stage) {
+      case "process": {
+        const st = line?.process?.stages.find((x) => x.machine === d.id);
+        return st ? util(st.flow, st.capacity) : 0;
+      }
+      case "material":
+        return materialUtil.get(d.id) ?? 0;
+      case "power":
+        return power.util;
+      case "ship":
+        return shipUtil;
+      default:
+        return 1;
+    }
+  };
+}
 
+/** 機械のある置き場1つの集計。 */
+interface LayerTally {
+  /** ラインの機械（流れの工程か鉱石処理）がある。 */
+  line: boolean;
+  /** 工程の倍率の平均を出すための、基本の出力の合計 base と、それに倍率を掛けた合計 weighted。 */
+  stages: Partial<Record<LineStage, { base: number; weighted: number }>>;
+}
+
+/** 着いた層のうち機械のある層の、稼ぎと工程の数字（内容の順）。global は全体の倍率。 */
+function layersLive(
+  rates: Rates,
+  caps: Scan["caps"],
+  tallies: ReadonlyMap<string, LayerTally>,
+  global: number,
+): Map<string, LayerLive> {
   let total = 0;
   let earning = 0;
   for (const l of rates.lines) {
@@ -305,20 +276,22 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
   }
   const layers = new Map<string, LayerLive>();
   for (const l of rates.lines) {
-    if (!layerHas.has(l.layer)) continue;
+    const tally = tallies.get(l.layer);
+    if (!tally) continue;
     const stages: LayerLive["stages"] = {};
-    if (lineHas.has(l.layer)) {
-      for (const st of LINE) {
-        const w = stageMul.get(`${l.layer}:${st}`);
+    if (tally.line) {
+      for (const st of LINE_STAGES) {
+        const w = tally.stages[st];
         // 精錬の機械が無い層は鉱石のまま売る仕様なので、精錬の数字は出さない
         if (st === "smelt" && !w) continue;
-        const capacity = scan.caps.get(l.layer)?.get(st) ?? 0;
+        const capacity = capOf(caps, l.layer, st);
         const rate = lineFlow(l, st);
         stages[st] = {
           rate,
           capacity,
           util: util(rate, capacity),
-          mul: w && w.base > 0 ? w.weighted / w.base : globalMulOf(sources),
+          // 機械の無い工程は全体の倍率だけ（機械を置けばそれが掛かる）
+          mul: w && w.base > 0 ? w.weighted / w.base : global,
           bottleneck:
             st === "smelt"
               ? l.smeltShort && l.ingot > 0
@@ -334,14 +307,59 @@ export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
       shipBottleneck: l.bottleneck === "ship",
     });
   }
-  return { rates, layers, power, anim, util: utils };
+  return layers;
 }
 
-/** 機械の無い工程の倍率：全体の倍率だけ（機械を置けばそれが掛かる）。 */
-function globalMulOf(sources: readonly SourcedEffect[]): number {
-  let m = 1;
-  for (const { effect } of sources) if (effect.target.kind === "global") m *= effect.mul;
-  return m;
+/**
+ * いまの数字（rates と同じ状態から）。地図の数字と機械の動く速さに使う。
+ * rates は ratesFor(s, c) の結果（同じ状態のもの）。
+ */
+export function computeLive(s: GameState, c: Content, rates: Rates): LiveView {
+  const sources = effectSources(s, c);
+  const effects = sources.map((x) => x.effect);
+  const { caps, layerMuls } = scanMachines(s, c, effects);
+  const idx = machineIndex(s);
+  const power = powerLive(rates);
+  const utilOf = utilReader(rates, caps, power);
+  /**
+   * 種類×置き場の、表示する倍率 total と、動く速さに掛ける倍率 speed（Ruling BA：処理の速さに効く分
+   * ＝機械・工程の効果・レベル・ティア・層の設定の速さと、目に見える弾みとしてフィーバーだけ。
+   * お金だけに効く倍率（実績・設計図・猫・値段）は入れない）。ティアの上乗せは置き場の平均。
+   */
+  const typeMul = (d: MachineDef, layer: string, units: number) => {
+    const b = breakdownOf(d, layer, 1, sources, layerMuls);
+    if (!b) return { total: 1, speed: 1, fever: 1 };
+    const tier = outputUnits(units, idx.tiered.get(d.id)?.get(layer)) / units;
+    const fever = b.parts.find((p) => p.key === "fever")?.mul ?? 1;
+    return { total: b.total * tier, speed: b.speed * tier, fever };
+  };
+
+  const anim = new Map<string, number>();
+  const utils = new Map<string, number>();
+  const tallies = new Map<string, LayerTally>();
+  for (const [type, byLayer] of idx.byType) {
+    const d = byId(c.machines, type);
+    if (!d) continue;
+    for (const [layer, units] of byLayer) {
+      if (!(units > 0)) continue;
+      const m = typeMul(d, layer, units);
+      const u = utilOf(d, layer);
+      const key = animKey(layer, type);
+      anim.set(key, animRate(u, rates.powerEfficiency, d.powerUse > 0, m.speed, m.fever));
+      utils.set(key, u);
+
+      let tally = tallies.get(layer);
+      if (!tally) tallies.set(layer, (tally = { line: false, stages: {} }));
+      if (VALUE_STAGES.has(d.stage)) tally.line = true;
+      if (isLineStage(d.stage)) {
+        const w = (tally.stages[d.stage] ??= { base: 0, weighted: 0 });
+        w.base += units * d.output;
+        w.weighted += units * d.output * m.total;
+      }
+    }
+  }
+  const layers = layersLive(rates, caps, tallies, mult(effects, { kind: "global" }));
+  return { rates, layers, power, anim, util: utils };
 }
 
 const memo = new WeakMap<Rates, { s: GameState; c: Content; live: LiveView }>();
@@ -358,12 +376,6 @@ export function liveFor(s: GameState, c: Content, rates: Rates): LiveView {
   return live;
 }
 
-/** 置き場 layer の種類 type の、ティアの上乗せ込みの台数分（rates の生産の数え方）。 */
-function outUnits(s: GameState, type: string, layer: string): number {
-  const idx = machineIndex(s);
-  return outputUnits(idx.byType.get(type)?.get(layer) ?? 0, idx.tiered.get(type)?.get(layer));
-}
-
 /**
  * 置き場 layer の種類 type の機械が、いま全部で出している量：台数分（ティアの上乗せ込み）×
  * 1台の速さ（電力の効率込み）× 工程の稼働率。流れの工程・処理・出荷は個/秒、材料は材料/秒、
@@ -376,20 +388,23 @@ export function machineNow(
   layer: string,
   rates: Rates,
 ): number | null {
-  const d = c.machines.find((m) => m.id === type);
+  const d = byId(c.machines, type);
   if (!d) return null;
-  const n = outUnits(s, type, layer);
+  const idx = machineIndex(s);
+  // 台数分に、まとめた機械の上乗せを足す（rates の生産の数え方）
+  const units = idx.byType.get(type)?.get(layer) ?? 0;
+  const n = outputUnits(units, idx.tiered.get(type)?.get(layer));
   if (!(n > 0)) return null;
-  const b = breakdownOf(d, layer, 1, effectSources(s, c), activeLayerMuls(s, c));
+  const sources = effectSources(s, c);
+  const b = breakdownOf(d, layer, 1, sources, activeLayerMuls(s, c));
   if (!b) return null;
-  const live = liveFor(s, c, rates);
   const powered = d.powerUse > 0 && d.stage !== "power";
   const each = d.output * b.speed * (powered ? rates.powerEfficiency : 1);
-  const u = live.util.get(animKey(layer, type)) ?? 0;
   if (d.stage === "dig") {
     // 掘る速さは全体の倍率込みで、いまの層の硬さで割る（rates の digMetersPerSec と同じ）
-    const gm = globalMulOf(effectSources(s, c));
+    const effects = sources.map((x) => x.effect);
+    const gm = mult(effects, { kind: "global" });
     return (n * each * gm) / currentLayer(s.depth, c).hardness;
   }
-  return n * each * u;
+  return n * each * (liveFor(s, c, rates).util.get(animKey(layer, type)) ?? 0);
 }

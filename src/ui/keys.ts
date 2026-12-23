@@ -1,5 +1,5 @@
 // キーボードの操作：Space で掘る、+ / − で地図を拡大・縮小する。
-// どのキーで何をするかは純粋な関数（keyAction）にして、つなぐ側（hud.svelte.ts）はそれに従うだけにする。
+// どのキーで何をするかは純粋な関数（keyAction）にして、キーを聞く側（keyboard.ts）はそれに従うだけにする。
 
 export type KeyAction = "dig" | "zoomIn" | "zoomOut";
 

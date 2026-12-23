@@ -40,7 +40,8 @@ describe("tick", () => {
     {
       expect(s.money).toBeCloseTo(r.moneyPerSec * 10, 5);
       expect(s.earnedAllTime).toBeCloseTo(r.moneyPerSec * 10, 5);
-      expect(s.oreMinedAllTime).toBeGreaterThan(0);
+      // 採掘ドリル 1 台の 1 個/秒が、そのまま出荷まで届く
+      expect(s.oreMinedAllTime).toBeCloseTo(10, 5);
     }
     expect(s.now).toBe(10_000);
   });
@@ -48,7 +49,7 @@ describe("tick", () => {
     const s = newGame(0);
     s.money = 1e6;
     for (let i = 0; i < 5; i++) buyMachine(s, CONTENT, "digger", "frontier");
-    s.depth = 60; // bedrock, hardness 4
+    s.depth = 60; // 岩盤の層の中
     s.money = 0;
     const r = computeRates(s, CONTENT);
     tick(s, CONTENT, 10_000, rng);

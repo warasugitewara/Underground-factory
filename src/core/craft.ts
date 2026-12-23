@@ -2,7 +2,7 @@
 // 作る部品を選んでおくと、工房の速さの範囲で作り続ける（留守中も）。上の部品に要る下の部品が足りなければ、
 // その場で下の部品から作る（自動クラフト）。使った延べ棒は売らないので、そのぶん収入が減る。
 // 部品はお金と一緒に「部品の強化」を買うのに使う。
-import { BALANCE } from "../content";
+import { BALANCE, byId } from "../content";
 import type { Content, PartDef, PartUpgradeDef } from "../content";
 import { isUnlocked } from "./dig";
 import { newCraft } from "./state";
@@ -65,7 +65,7 @@ interface Pool {
 function pools(c: Content, rates: Rates, sec: number): Map<string, Pool> {
   const out = new Map<string, Pool>();
   for (const line of rates.lines) {
-    const def = c.layers.find((l) => l.id === line.layer);
+    const def = byId(c.layers, line.layer);
     if (!def || !(line.ingot > 0)) continue;
     const base = line.ore * def.oreValue + line.ingot * def.ingotValue;
     const price = base > 0 ? (line.moneyPerSec * def.ingotValue) / base : 0;
@@ -74,63 +74,85 @@ function pools(c: Content, rates: Rates, sec: number): Map<string, Pool> {
   return out;
 }
 
-interface Need {
-  crafts: number;
-  ingots: Map<string, number>;
+/** 1つの部品を作る段：part を x 個。使う下の部品 sub のうち fromStock 個は持っている分から出す。 */
+interface Step {
+  part: PartDef;
+  x: number;
+  sub: PartDef | undefined;
+  fromStock: number;
 }
 
-/** 部品 p を x 個作るのに要る回数と延べ棒（下の部品は持っている分を先に使い、足りない分をその場で作る）。 */
-function need(
-  p: PartDef,
+/**
+ * 部品 part を x 個作るのに要る段を、上の部品から順に並べる。下の部品は持っている分（stock）を先に使い、
+ * 足りない分は次の段でその場で作る。
+ */
+function stepsFor(
+  c: Content,
+  part: PartDef,
   x: number,
-  defs: Map<string, PartDef>,
-  stock: Record<string, number>,
-  acc: Need,
-): void {
-  if (!(x > 0)) return;
-  acc.crafts += x;
-  acc.ingots.set(p.layer, (acc.ingots.get(p.layer) ?? 0) + x * p.ingots);
-  if (!p.sub) return;
-  const sub = defs.get(p.sub.part);
-  if (!sub) return;
-  const want = x * p.sub.n;
-  need(sub, want - Math.min(stock[sub.id] ?? 0, want), defs, stock, acc);
+  stock: Readonly<Record<string, number>>,
+): Step[] {
+  const steps: Step[] = [];
+  let next: PartDef | undefined = part;
+  while (next && x > 0) {
+    const p: PartDef = next;
+    const sub = p.sub && byId(c.parts, p.sub.part);
+    const want = p.sub ? x * p.sub.n : 0;
+    const fromStock = sub ? Math.min(stock[sub.id] ?? 0, want) : 0;
+    steps.push({ part: p, x, sub, fromStock });
+    next = sub;
+    x = want - fromStock;
+  }
+  return steps;
 }
 
-function fits(n: Need, budget: number, pool: Map<string, Pool>): boolean {
-  if (n.crafts > budget * (1 + 1e-12)) return false;
-  for (const [layer, k] of n.ingots) {
-    if (k > (pool.get(layer)?.avail ?? 0) * (1 + 1e-12)) return false;
+/** steps が、作る回数 budget と層ごとの延べ棒に収まるか（計算の誤差のぶんだけ甘く見る）。 */
+function fits(steps: readonly Step[], budget: number, pool: Map<string, Pool>): boolean {
+  let crafts = 0;
+  for (const t of steps) crafts += t.x;
+  if (crafts > budget * (1 + 1e-12)) return false;
+  for (const { layer } of steps.map((t) => t.part)) {
+    // 同じ層の延べ棒を使う部品が続くこともあるので、層ごとに足して比べる
+    let ingots = 0;
+    for (const t of steps) if (t.part.layer === layer) ingots += t.x * t.part.ingots;
+    if (ingots > (pool.get(layer)?.avail ?? 0) * (1 + 1e-12)) return false;
   }
   return true;
 }
 
-/** 部品 p を x 個作ったことにする（下の部品は持っている分から使い、足りない分はその場で作って使う）。 */
+/** steps のとおりに作ったことにする：回数・延べ棒・持っている下の部品を使う。 */
 function consume(
-  p: PartDef,
-  x: number,
-  defs: Map<string, PartDef>,
+  steps: readonly Step[],
   stock: Record<string, number>,
   pool: Map<string, Pool>,
   plan: CraftPlan,
 ): void {
-  if (!(x > 0)) return;
-  plan.crafts += x;
-  const used = x * p.ingots;
-  const pl = pool.get(p.layer);
-  if (pl) {
-    pl.avail = Math.max(0, pl.avail - used);
-    plan.cost += used * pl.price;
+  for (const { part, x, sub, fromStock } of steps) {
+    plan.crafts += x;
+    const used = x * part.ingots;
+    const pl = pool.get(part.layer);
+    if (pl) {
+      pl.avail = Math.max(0, pl.avail - used);
+      plan.cost += used * pl.price;
+    }
+    plan.ingots[part.layer] = (plan.ingots[part.layer] ?? 0) + used;
+    if (!sub) continue;
+    stock[sub.id] = (stock[sub.id] ?? 0) - fromStock;
+    plan.delta[sub.id] = (plan.delta[sub.id] ?? 0) - fromStock;
   }
-  plan.ingots[p.layer] = (plan.ingots[p.layer] ?? 0) + used;
-  if (!p.sub) return;
-  const sub = defs.get(p.sub.part);
-  if (!sub) return;
-  const want = x * p.sub.n;
-  const fromStock = Math.min(stock[sub.id] ?? 0, want);
-  stock[sub.id] = (stock[sub.id] ?? 0) - fromStock;
-  plan.delta[sub.id] = (plan.delta[sub.id] ?? 0) - fromStock;
-  consume(sub, want - fromStock, defs, stock, pool, plan);
+}
+
+/** ok が成り立ついちばん大きい数（0 から max まで。大きいほど成り立ちにくいものを、2分して探す）。 */
+function largest(max: number, ok: (x: number) => boolean): number {
+  if (ok(max)) return max;
+  let lo = 0;
+  let hi = max;
+  for (let i = 0; i < 48; i++) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
 }
 
 /**
@@ -142,30 +164,13 @@ export function planCraft(s: GameState, c: Content, rates: Rates, sec: number): 
   const making = c.parts.filter((p) => s.craft.make.includes(p.id));
   const budget = craftRate(s.craft.level) * sec;
   if (making.length === 0 || !(budget > 0)) return plan;
-  const defs = new Map(c.parts.map((p) => [p.id, p]));
   const stock = { ...s.craft.stock };
   const pool = pools(c, rates, sec);
   const share = budget / making.length;
   for (const p of [...making].reverse()) {
-    const can = (x: number) => {
-      const acc: Need = { crafts: 0, ingots: new Map() };
-      need(p, x, defs, stock, acc);
-      return fits(acc, share, pool);
-    };
-    let x = 0;
-    if (can(share)) x = share;
-    else {
-      let lo = 0;
-      let hi = share;
-      for (let i = 0; i < 48; i++) {
-        const mid = (lo + hi) / 2;
-        if (can(mid)) lo = mid;
-        else hi = mid;
-      }
-      x = lo;
-    }
+    const x = largest(share, (n) => fits(stepsFor(c, p, n, stock), share, pool));
     if (!(x > 0)) continue;
-    consume(p, x, defs, stock, pool, plan);
+    consume(stepsFor(c, p, x, stock), stock, pool, plan);
     stock[p.id] = (stock[p.id] ?? 0) + x;
     plan.delta[p.id] = (plan.delta[p.id] ?? 0) + x;
   }
@@ -193,7 +198,7 @@ export function canBuyPartUpgrade(s: GameState, u: PartUpgradeDef): boolean {
 
 /** 部品の強化を買う（お金と部品を払う）。 */
 export function buyPartUpgrade(s: GameState, c: Content, id: string): boolean {
-  const u = c.partUpgrades.find((x) => x.id === id);
+  const u = byId(c.partUpgrades, id);
   if (!u || !canBuyPartUpgrade(s, u)) return false;
   s.money -= u.cost;
   for (const [part, n] of Object.entries(u.parts))

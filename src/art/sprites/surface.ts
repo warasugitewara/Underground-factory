@@ -20,7 +20,7 @@ const wheel = make("headframe-wheel", 16, 16, 4, 0, (c, i) => {
       "M",
     );
   }
-  c.disc(cx, cy, 1.6, ["M", "m", "n"]);
+  c.disc(cx, cy, 1.6, METAL);
   c.px(7, 7, "k").px(8, 8, "k");
 });
 
@@ -46,11 +46,7 @@ const flag = make("flag", 12, 9, 3, 4, (c, i) => {
   }
   // つるはし印
   const y0 = 2 + Math.round(Math.sin(3 * 0.7 - i * 2.1) * 0.3);
-  c.px(3, y0, "A")
-    .px(4, y0 + 1, "A")
-    .px(5, y0 + 2, "A")
-    .px(5, y0, "A")
-    .px(3, y0 + 2, "A");
+  c.dots("A", [3, y0], [4, y0 + 1], [5, y0 + 2], [5, y0], [3, y0 + 2]);
 });
 
 /**
@@ -87,7 +83,7 @@ const worker = make("worker", 12, 16, 4, 0, (c, i) => {
   }
 });
 
-/** 工房（I6）の 3 段階。2こまで炉の火がゆらぐ。煙突の先は WORKSHOP_CHIMNEY。 */
+/** 炉の口。こまごとに火がゆらぐ。 */
 function forge(c: Canvas, x: number, y: number, w: number, h: number, i: number): void {
   c.rect(x, y, w, h, "k");
   c.rect(x + 1, y + 1, w - 2, h - 1, i ? "f" : "g");
@@ -95,6 +91,7 @@ function forge(c: Canvas, x: number, y: number, w: number, h: number, i: number)
   c.px(x + 1 + (i ? 1 : 0), y + h - 3, "F");
 }
 
+/** 延べ棒の山（いちばん下の段が rows 本）。 */
 function ingots(c: Canvas, x: number, y: number, rows: number): void {
   for (let r = 0; r < rows; r++) {
     const n = rows - r;
@@ -106,6 +103,7 @@ function ingots(c: Canvas, x: number, y: number, rows: number): void {
   }
 }
 
+/** 金床。 */
 function anvil(c: Canvas, x: number, y: number): void {
   c.hline(x, y, 6, "M");
   c.hline(x + 1, y + 1, 4, "m");
@@ -113,6 +111,7 @@ function anvil(c: Canvas, x: number, y: number): void {
   c.hline(x + 1, y + 4, 4, "n");
 }
 
+// 工房（I6）の 3 段階。煙突の先（煙の出る所）は render/surface-logic.ts の WORKSHOP_CHIMNEY。
 // 幅 24 で描く（猫小屋と出荷の機械の列のあいだに収まるように）
 const workshop1 = make("workshop-1", 24, 32, 2, 3, (c, i) => {
   // 小屋：木の壁、片流れの屋根、細い煙突
@@ -167,13 +166,7 @@ const workshop3 = make("workshop-3", 24, 32, 2, 3, (c, i) => {
   // 歯車の看板
   c.disc(12, 16.5, 3.2, AMBER);
   c.disc(12, 16.5, 1.2, ["b", "b", "b"]);
-  for (const [dx, dy] of [
-    [0, -4],
-    [0, 4],
-    [-4, 0],
-    [4, 0],
-  ] as const)
-    c.px(12 + dx, 16 + dy, "a");
+  c.dots("a", [12, 12], [12, 20], [8, 16], [16, 16]);
   // 炉の戸口 2 つ、金床と延べ棒の山
   c.rect(2, 21, 8, 9, "k");
   forge(c, 3, 22, 6, 7, i);
@@ -194,21 +187,10 @@ const sun = make(
   (c) => {
     c.disc(7.5, 7.5, 4.6, ["A", "A", "a"]);
     c.px(6, 5, "h").px(5, 6, "h");
-    for (const [x, y] of [
-      [7, 0],
-      [8, 0],
-      [7, 15],
-      [8, 15],
-      [0, 7],
-      [0, 8],
-      [15, 7],
-      [15, 8],
-      [2, 2],
-      [13, 2],
-      [2, 13],
-      [13, 13],
-    ] as const)
-      c.px(x, y, "A");
+    // 光：上下、左右、ななめ
+    c.dots("A", [7, 0], [8, 0], [7, 15], [8, 15]);
+    c.dots("A", [0, 7], [0, 8], [15, 7], [15, 8]);
+    c.dots("A", [2, 2], [13, 2], [2, 13], [13, 13]);
   },
   false,
 );

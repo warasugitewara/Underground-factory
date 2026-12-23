@@ -1,20 +1,20 @@
 // 機械：1 台ずつスプライトを持ち、コマ送りする。画面外は visible=false（カリング）。
-import { Container, Graphics, Sprite, type Text } from "pixi.js";
+import { Container, Graphics, type Sprite, type Text } from "pixi.js";
 import { slotSpriteName } from "../art/registry";
+import { byId } from "../content";
 import { t } from "../content/strings";
-import type { Content, MachineDef } from "../content/types";
+import type { Content } from "../content/types";
 import { animKey, type LiveView } from "../core/live";
-import { tierOf } from "../core/tier";
-import type { GameState } from "../core/types";
+import { tierOf, type Tier } from "../core/tier";
+import type { GameState, MachineInstance } from "../core/types";
+import { label, pixelSprite } from "./draw-helpers";
 import { intersects, PX } from "./scene-logic";
-import { label } from "./scene-terrain";
 import type { SpriteTextures } from "./textures";
 import type { Rect, WorldLayout } from "./world";
 
 interface Entry {
   sprite: Sprite;
   name: string;
-  rect: Rect;
   phase: number;
   /** その機械のアニメの時計（秒。cell.rate の速さで進む）。 */
   clock: number;
@@ -37,7 +37,6 @@ export class Machines {
   private entries = new Map<number, Entry>();
   /** まとめた機械の印（機械と流れる品物の上に描く）。 */
   private badges = new Container();
-  private defs: Map<string, MachineDef>;
   private overflowTexts: Text[] = [];
   /** 説明を出している機械の枠。 */
   private focusFrame = new Graphics();
@@ -46,10 +45,9 @@ export class Machines {
   private live: LiveView | null = null;
 
   constructor(
-    c: Content,
+    private c: Content,
     private tex: SpriteTextures,
   ) {
-    this.defs = new Map(c.machines.map((m) => [m.id, m]));
     this.labels.addChild(this.badges, this.focusFrame);
   }
 
@@ -72,75 +70,84 @@ export class Machines {
     this.focusId = id;
   }
 
-  /** dt：前のフレームからの秒。機械のコマは、その機械の工程のいまの速さで進む。 */
+  /** dt：前のフレームからの秒。 */
   update(s: GameState, layout: WorldLayout, view: Rect, dt: number): void {
     const seen = new Set<number>();
     for (const m of s.machines) {
       const rect = layout.slots.get(m.id);
-      const def = this.defs.get(m.type);
-      if (!rect || !def) continue;
+      if (!rect) continue; // 並べきれない分（「×N」）
+      const def = byId(this.c.machines, m.type);
+      if (!def) continue;
       seen.add(m.id);
-      let e = this.entries.get(m.id);
-      const name = slotSpriteName(def.sprite); // スロットは常に 16x16 を 2 倍
-      if (!e || e.name !== name) {
-        e?.sprite.destroy();
-        e?.badge?.destroy();
-        const sprite = new Sprite(this.tex.first(name));
-        sprite.scale.set(PX);
-        const tier = tierOf(m);
-        let badge: Sprite | null = null;
-        if (tier > 1) {
-          badge = new Sprite(this.tex.first(`tier-${tier}`));
-          badge.scale.set(PX);
-          this.badges.addChild(badge);
-        }
-        const phase = (m.id * 0.37) % 1;
-        e = { sprite, name, rect, phase, clock: 0, cell: this.cellOf(m.layer, m.type), badge };
-        this.entries.set(m.id, e);
-      }
+      const e = this.entryOf(m, slotSpriteName(def.sprite)); // スロットは常に 16x16 を 2 倍
       const parent = m.layer === "frontier" ? this.frontier : this.view;
       if (e.sprite.parent !== parent) parent.addChild(e.sprite);
-      e.rect = rect;
-      const sp = e.sprite;
-      // スロットの下端に立たせる（地上では地面の上）
-      sp.position.set(
-        Math.round(rect.x + (rect.w - sp.width) / 2),
-        Math.round(rect.y + rect.h - sp.height),
-      );
-      e.clock += dt * e.cell.rate;
-      sp.visible = intersects(rect, view);
-      if (sp.visible) sp.texture = this.tex.at(name, e.clock + e.phase);
-      if (e.badge) {
-        // 機械の右上の角に少し掛けて重ねる（スロットの中に収まる）
-        e.badge.position.set(sp.x + sp.width - e.badge.width + 2 * PX, sp.y - PX);
-        e.badge.visible = sp.visible;
-      }
+      stand(e, rect);
+      this.animate(e, dt, intersects(rect, view));
     }
+    this.discardUnseen(seen);
+    this.drawFocus(layout);
+    this.drawOverflow(layout.overflow);
+  }
+
+  /** 機械 m の絵。はじめての機械か、同じ id で絵が変わったら（はじめから・読み込み）作る。 */
+  private entryOf(m: MachineInstance, name: string): Entry {
+    const old = this.entries.get(m.id);
+    if (old?.name === name) return old;
+    if (old) discard(old);
+    const sprite = pixelSprite(this.tex.first(name));
+    const badge = this.badgeOf(tierOf(m));
+    const phase = (m.id * 0.37) % 1;
+    const e = { sprite, name, phase, clock: 0, cell: this.cellOf(m.layer, m.type), badge };
+    this.entries.set(m.id, e);
+    return e;
+  }
+
+  /** まとめた機械（改良型・上位型）の印。 */
+  private badgeOf(tier: Tier): Sprite | null {
+    if (tier === 1) return null;
+    const badge = pixelSprite(this.tex.first(`tier-${tier}`));
+    this.badges.addChild(badge);
+    return badge;
+  }
+
+  /** 機械のコマは、その機械の工程のいまの速さで進む（画面の外でも時計は進める）。 */
+  private animate(e: Entry, dt: number, inView: boolean): void {
+    e.clock += dt * e.cell.rate;
+    e.sprite.visible = inView;
+    if (inView) e.sprite.texture = this.tex.at(e.name, e.clock + e.phase);
+    if (e.badge) e.badge.visible = inView;
+  }
+
+  /** 無くなった機械の絵を捨てる。 */
+  private discardUnseen(seen: ReadonlySet<number>): void {
     for (const [id, e] of this.entries) {
       if (seen.has(id)) continue;
-      e.sprite.destroy();
-      e.badge?.destroy();
+      discard(e);
       this.entries.delete(id);
     }
+  }
 
+  private drawFocus(layout: WorldLayout): void {
+    const g = this.focusFrame.clear();
     const focus = this.focusId === null ? undefined : layout.slots.get(this.focusId);
-    const fg = this.focusFrame.clear();
-    if (focus) {
-      fg.rect(focus.x + 1, focus.y + 1, focus.w - 2, focus.h - 2).stroke({
-        width: 2,
-        color: 0xffd98a,
-        alpha: 0.85,
-      });
-    }
+    if (!focus) return;
+    g.rect(focus.x + 1, focus.y + 1, focus.w - 2, focus.h - 2).stroke({
+      width: 2,
+      color: 0xffd98a,
+      alpha: 0.85,
+    });
+  }
 
-    // 並べきれない分は「×N」
-    while (this.overflowTexts.length < layout.overflow.length) {
+  /** 並べきれない分は「×N」。 */
+  private drawOverflow(overflow: WorldLayout["overflow"]): void {
+    while (this.overflowTexts.length < overflow.length) {
       const tx = label("", 16, 0xf2a33a);
       this.overflowTexts.push(tx);
       this.labels.addChild(tx);
     }
     this.overflowTexts.forEach((tx, i) => {
-      const o = layout.overflow[i];
+      const o = overflow[i];
       tx.visible = !!o;
       if (!o) return;
       const text = t("map.overflow", { n: o.count });
@@ -148,4 +155,18 @@ export class Machines {
       tx.position.set(o.align === "start" ? o.at.x : o.at.x + o.at.w - tx.width, o.at.y);
     });
   }
+}
+
+/** スロットの下端に立たせる（地上では地面の上）。印は機械の右上の角に少し掛けて重ねる。 */
+function stand({ sprite, badge }: Entry, slot: Rect): void {
+  sprite.position.set(
+    Math.round(slot.x + (slot.w - sprite.width) / 2),
+    Math.round(slot.y + slot.h - sprite.height),
+  );
+  badge?.position.set(sprite.x + sprite.width - badge.width + 2 * PX, sprite.y - PX);
+}
+
+function discard({ sprite, badge }: Entry): void {
+  sprite.destroy();
+  badge?.destroy();
 }

@@ -1,7 +1,19 @@
 // マップのスロット用の 16x16 版（32x32 の建物は地上の固定建物にだけ使う）と、ベルトに載せる 8x8 の品物。
 // マップ上のドット密度を 1 種類（2 倍）にそろえるため。
 import type { SpriteDef } from "../types";
-import { AMBER, BRICK, METAL, ORE, STONE, WOOD, make, sprite } from "./draw";
+import {
+  AMBER,
+  BRICK,
+  DARK_METAL,
+  DARK_STONE,
+  METAL,
+  ORE,
+  PINK,
+  STONE,
+  WOOD,
+  make,
+  sprite,
+} from "./draw";
 
 const shipDepotSmall = make("ship-depot-small", 16, 16, 1, 0, (c) => {
   // 木箱
@@ -15,7 +27,7 @@ const shipDepotSmall = make("ship-depot-small", 16, 16, 1, 0, (c) => {
   c.vline(14, 2, 3, "n");
   c.rect(13, 5, 3, 2, "a");
   // 積み荷
-  c.bevel(10, 11, 5, 4, ["p", "R", "r"]);
+  c.bevel(10, 11, 5, 4, PINK);
   c.hline(10, 13, 5, "h");
 });
 
@@ -24,7 +36,7 @@ const hqSmall = make("hq-small", 16, 16, 1, 0, (c) => {
   c.vline(3, 0, 4, "M");
   c.px(2, 0, "T").px(4, 0, "T");
   // 屋根と壁
-  c.bevel(1, 4, 14, 3, ["m", "n", "q"]);
+  c.bevel(1, 4, 14, 3, DARK_METAL);
   c.bevel(2, 7, 12, 8, BRICK);
   // 窓と看板とドア
   c.rect(3, 10, 2, 2, "a").px(3, 10, "A");
@@ -40,7 +52,7 @@ const blastFurnaceSmall = make("blast-furnace-small", 16, 16, 2, 5, (c, i) => {
   c.bevel(12, 3, 2, 11, METAL);
   c.px(12, 7, i ? "T" : "t");
   // 炉本体
-  c.bevel(1, 5, 11, 10, ["s", "q", "n"]);
+  c.bevel(1, 5, 11, 10, DARK_STONE);
   c.hline(2, 8, 9, "m");
   // 炉口
   c.rect(3, 9, 7, 6, "k");

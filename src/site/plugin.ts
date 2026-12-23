@@ -23,7 +23,7 @@ function git(root: string, args: string[]): string | null {
   }
 }
 
-export function readSources(root: string): SiteSources {
+function readSources(root: string): SiteSources {
   let changelogMd = "";
   try {
     changelogMd = readFileSync(join(root, "CHANGELOG.md"), "utf8");

@@ -1,7 +1,9 @@
 // 動くもの：鉱脈フィーバーの光る鉱脈と、地上を歩く猫。
+import { Container, Graphics, type Sprite } from "pixi.js";
+import type { CatPose } from "../art/sprites/cat";
 import { catSpriteName } from "../art/sprites/cat-look";
-import { Container, Graphics, Sprite } from "pixi.js";
 import type { GameState } from "../core/types";
+import { pixelSprite } from "./draw-helpers";
 import {
   CAT_HISS_S,
   CAT_PET_S,
@@ -28,9 +30,7 @@ export class FeverSpotView {
   private at: { x: number; y: number } | null = null;
 
   constructor(private tex: SpriteTextures) {
-    this.sprite = new Sprite(tex.first("fever-vein"));
-    this.sprite.anchor.set(0.5);
-    this.sprite.scale.set(PX);
+    this.sprite = pixelSprite(tex.first("fever-vein"), 0.5);
     this.view.addChild(this.glow, this.sprite);
     this.view.visible = false;
   }
@@ -96,20 +96,14 @@ export class CatView {
   still = false;
 
   constructor(private tex: SpriteTextures) {
-    this.sprite = new Sprite(tex.first("cat-walk"));
-    this.sprite.anchor.set(0.5, 1);
-    this.sprite.scale.set(PX);
+    this.sprite = pixelSprite(tex.first("cat-walk"), 0.5, 1);
     for (let i = 0; i < CAT_HEARTS; i++) {
-      const s = new Sprite(tex.first("cat-heart"));
-      s.anchor.set(0.5, 1);
-      s.scale.set(PX);
+      const s = pixelSprite(tex.first("cat-heart"), 0.5, 1);
       s.visible = false;
       this.hearts.addChild(s);
       this.heartSprites.push({ s, at: Number.NEGATIVE_INFINITY, x: 0, y: 0 });
     }
-    this.angry = new Sprite(tex.first("cat-angry"));
-    this.angry.anchor.set(0.5, 1);
-    this.angry.scale.set(PX);
+    this.angry = pixelSprite(tex.first("cat-angry"), 0.5, 1);
     this.angry.visible = false;
     this.hearts.addChild(this.angry);
   }
@@ -150,49 +144,65 @@ export class CatView {
     return "pet";
   }
 
-  /** 威嚇しているところか。 */
-  get hissing(): boolean {
-    return this.time - this.hissAt < CAT_HISS_S;
+  update(s: GameState, time: number, dt: number): void {
+    this.time = time;
+    const pose = this.nextPose(s.cat.mood);
+    if (pose === "walk") this.walk(dt);
+    this.drawCat(catSpriteName(pose, s.house.coat, s.house.collar));
+    this.drawAngry();
+    this.drawHearts();
   }
 
-  /** なでられて反応しているところか（通しテスト・カーソル用）。 */
-  get petting(): boolean {
+  /** 威嚇しているところか。 */
+  private get hissing(): boolean {
+    return this.time - this.hissAt < CAT_HISS_S;
+  }
+  /** なでられて反応しているところか（威嚇を始めると終わる）。 */
+  private get petting(): boolean {
     return this.time - this.petAt < CAT_PET_S;
   }
 
-  update(s: GameState, time: number, dt: number): void {
-    this.time = time;
-    const now = time * 1000;
-    this.brain = this.brain ? stepCat(this.brain, s.cat.mood, now) : newCatBrain(s.cat.mood);
-    const since = time - this.petAt;
-    const hissSince = time - this.hissAt;
-    const hissing = hissSince < CAT_HISS_S;
-    const petting = !hissing && since < CAT_PET_S;
-    const pose = hissing ? "hiss" : petting ? "pet" : this.brain.pose;
-    if (pose === "walk") {
-      this.x += this.dir * CAT_SPEED * dt;
-      if (this.x > CAT_X_MAX) [this.x, this.dir] = [CAT_X_MAX, -1];
-      if (this.x < CAT_X_MIN) [this.x, this.dir] = [CAT_X_MIN, 1];
-    }
-    const look = catSpriteName(pose, s.house.coat, s.house.collar);
-    this.sprite.texture =
-      this.still && (petting || hissing) ? this.tex.first(look) : this.tex.at(look, time);
-    this.sprite.scale.x = PX * this.dir;
-    this.sprite.position.set(
-      Math.round(this.x) + (hissing ? catHissShake(hissSince, this.still) : 0),
-      GROUND_Y + 2 + (petting ? catPetHop(since, this.still) : 0),
+  /** いまの姿勢。威嚇となでられた反応は、歩く・寝る・食べるより先。 */
+  private nextPose(mood: number): CatPose {
+    const now = this.time * 1000;
+    this.brain = this.brain ? stepCat(this.brain, mood, now) : newCatBrain(mood);
+    if (this.hissing) return "hiss";
+    return this.petting ? "pet" : this.brain.pose;
+  }
+
+  /** 猫小屋の区画の端まで行ったら、向きを変える。 */
+  private walk(dt: number): void {
+    this.x += this.dir * CAT_SPEED * dt;
+    if (this.x > CAT_X_MAX) [this.x, this.dir] = [CAT_X_MAX, -1];
+    if (this.x < CAT_X_MIN) [this.x, this.dir] = [CAT_X_MIN, 1];
+  }
+
+  /** look：いまの姿勢と見た目の絵。震えとはねは、反応の始めだけ（そのほかは 0）。 */
+  private drawCat(look: string): void {
+    const { sprite, still, time } = this;
+    const frozen = still && (this.hissing || this.petting);
+    sprite.texture = frozen ? this.tex.first(look) : this.tex.at(look, time);
+    sprite.scale.x = PX * this.dir;
+    sprite.position.set(
+      Math.round(this.x) + catHissShake(time - this.hissAt, still),
+      GROUND_Y + 2 + catPetHop(time - this.petAt, still),
     );
-    const angry = hissing ? catAngryAt(hissSince, this.still) : null;
-    this.angry.visible = !!angry;
-    if (angry) {
-      this.angry.position.set(
-        Math.round(this.x + this.dir * 7 * PX),
-        GROUND_Y + 2 - 16 * PX + 4 + angry.dy,
-      );
-      this.angry.scale.set(PX * angry.scale);
-    }
+  }
+
+  private drawAngry(): void {
+    const at = catAngryAt(this.time - this.hissAt, this.still);
+    this.angry.visible = !!at;
+    if (!at) return;
+    this.angry.position.set(
+      Math.round(this.x + this.dir * 7 * PX),
+      GROUND_Y + 2 - 16 * PX + 4 + at.dy,
+    );
+    this.angry.scale.set(PX * at.scale);
+  }
+
+  private drawHearts(): void {
     for (const h of this.heartSprites) {
-      const at = catHeartAt(time - h.at, this.still);
+      const at = catHeartAt(this.time - h.at, this.still);
       h.s.visible = !!at;
       if (!at) continue;
       h.s.position.set(h.x + at.dx, h.y + at.dy);

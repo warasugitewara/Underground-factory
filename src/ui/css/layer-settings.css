@@ -1,0 +1,174 @@
+/*
+ * 置く層の設定（オーバークロック・モジュールの枠）：層を選ぶボタンのすぐ下の小さなまとまり。
+ * 都市（CityPanel）と地底（ExtrasPanel）のまとまりも、同じ枠（.hud-layer-set）を使う
+ */
+.hud-layer-set {
+  /* details は display: flex が効かないブラウザがあるので、すき間は子の margin で取る */
+  display: block;
+  padding: 6px 8px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+}
+.hud-layer-set > * + * {
+  margin-top: 6px;
+}
+.hud-layer-set > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-height: 28px;
+  align-content: center;
+  cursor: pointer;
+  list-style: none;
+}
+.hud-layer-set > summary::-webkit-details-marker {
+  display: none;
+}
+.hud-layer-set > summary::before {
+  content: "▸";
+  color: var(--sub);
+}
+.hud-layer-set[open] > summary::before {
+  content: "▾";
+}
+.hud-layer-set > summary .ttl {
+  font-weight: 700;
+  color: var(--amber);
+}
+.hud-layer-set > summary .sum {
+  color: var(--sub);
+}
+.hud-layer-set .oc {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hud-layer-set .oc .info {
+  flex: 1;
+  min-width: 0;
+}
+.hud-layer-set .desc {
+  font-size: 11px;
+  color: var(--sub);
+}
+.hud-layer-set .switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  background: var(--row);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.hud-layer-set .switch .knob {
+  width: 22px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--line);
+  position: relative;
+}
+.hud-layer-set .switch .knob::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sub);
+}
+.hud-layer-set .switch[aria-pressed="true"] {
+  border-color: var(--teal);
+  color: var(--teal-soft);
+  background: var(--teal-bg);
+}
+.hud-layer-set .switch[aria-pressed="true"] .knob {
+  background: var(--teal);
+}
+.hud-layer-set .switch[aria-pressed="true"] .knob::after {
+  left: 12px;
+  background: var(--ground);
+}
+.hud-layer-set .mods {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hud-layer-set .mods > .label {
+  color: var(--sub);
+}
+.hud-layer-set .legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--sub);
+}
+.hud-layer-set .legend .nm {
+  font-weight: 700;
+  color: var(--text);
+  margin-right: 4px;
+}
+.hud-layer-set .slot {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.hud-layer-set .choice {
+  padding: 2px 4px;
+  background: var(--row);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+.hud-layer-set .choice .nm {
+  display: block;
+  font-weight: 700;
+}
+.hud-layer-set .choice .effect {
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.hud-layer-set .choice[aria-pressed="true"] {
+  border-color: var(--amber);
+  color: var(--amber-soft);
+  background: var(--amber-bg);
+}
+.hud-layer-set .buy-slot {
+  align-self: flex-start;
+  padding: 2px 10px;
+  background: var(--amber-bg);
+  color: var(--amber-soft);
+  border: 1px solid var(--amber);
+  border-radius: 6px;
+  font-size: 12px;
+}
+.hud-layer-set .buy-slot .cost {
+  margin-left: 6px;
+  font-family: var(--num);
+}
+.hud-layer-set .buy-slot .wait {
+  display: block;
+  font-size: 10px;
+  line-height: 1.1;
+}
+.hud-layer-set .buy-slot:disabled {
+  background: transparent;
+  border: 1px dashed #5a4a38;
+  color: var(--sub);
+}
+
+/* スマホ */
+@media (max-width: 767px) {
+  /* 開け閉めする見出しも、ほかのボタンと同じく指で押せる高さに */
+  .hud-layer-set > summary {
+    min-height: 44px;
+  }
+}

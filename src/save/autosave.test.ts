@@ -385,6 +385,27 @@ describe("autosaver and a save from a newer build (step A guard)", () => {
     }
   });
 
+  it.each(["saveNow", "snapshotNow", "keepBeforeReset", "checkExternalWrite"] as const)(
+    "%s gives way before writing anything, says why once (newer first), and stays quiet after",
+    (write) => {
+      for (const newerPrev of [false, true]) {
+        const { a, m, put, statuses } = setup();
+        a.saveNow();
+        m.set("ugf.save.main", encode(newGame(1), 9_999, "other"));
+        if (newerPrev) m.set("ugf.save.prev", newer(5_000));
+        const before = new Map(m);
+        const told = statuses.length;
+        a[write]();
+        a[write]();
+        expect(statuses.slice(told)).toEqual([
+          newerPrev ? { kind: "otherTab", newer: true } : { kind: "otherTab" },
+        ]);
+        expect(m).toEqual(before);
+        expect(put).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("another tab of the same version is still just 「別のタブ」", () => {
     const { a, m, statuses } = setup();
     a.saveNow();
