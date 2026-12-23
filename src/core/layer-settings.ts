@@ -81,6 +81,11 @@ export function layerMulsAt(s: GameState, c: Content, layer: string): LayerMuls 
   return activeLayerMuls(s, c).get(layer) ?? mulsOf(NO_SETTING);
 }
 
+/** 層の倍率 m のうち、種類 d の機械の生産に掛かる分（電動の機械とそうでない機械で違う）。 */
+export function outMulOf(d: MachineDef, m: LayerMuls): number {
+  return d.powerUse > 0 ? m.out : m.plainOut;
+}
+
 /** 層の設定が効く機械か：層に置く機械で、発電機ではない（地上・最前線の機械には効かない）。 */
 export function affectedBySettings(d: MachineDef): boolean {
   return d.placement === "layer" && d.stage !== "power";

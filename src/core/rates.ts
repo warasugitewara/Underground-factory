@@ -1,5 +1,5 @@
 import { BALANCE, byId } from "../content";
-import type { Content, Effect, LayerDef } from "../content";
+import type { Content, Effect, LayerDef, Stage } from "../content";
 import { currentLayer, unlockedLayers } from "./dig";
 import { collectEffects, isCatHappy, mult } from "./effects";
 import {
@@ -13,6 +13,7 @@ import {
   activeLayerMuls,
   affectedBySettings,
   layerSettingsKey,
+  outMulOf,
   type LayerMuls,
 } from "./layer-settings";
 import { machineIndex, type MachineIndex, type TierCounts } from "./machine-index";
@@ -72,7 +73,10 @@ export interface StageFlows {
   ship: StageFlow;
 }
 
-const LINE_STAGES = ["mine", "transport", "smelt"] as const satisfies LineStage[];
+/** 層のラインの工程（流れる順）。 */
+export const LINE_STAGES = ["mine", "transport", "smelt"] as const satisfies LineStage[];
+export const isLineStage = (stage: Stage): stage is LineStage =>
+  (LINE_STAGES as readonly Stage[]).includes(stage);
 const SHIP_ID = "surface:ship";
 
 /**
@@ -150,7 +154,7 @@ export interface Scan {
 }
 
 /** 置き場 layer の、工程（処理・材料の機械なら種類）key の処理能力。機械が無ければ 0。 */
-function capOf(caps: Scan["caps"], layer: string, key: string): number {
+export function capOf(caps: Scan["caps"], layer: string, key: string): number {
   return caps.get(layer)?.get(key) ?? 0;
 }
 
@@ -220,7 +224,7 @@ function scanOutput(
       let n = weighted(units, tl?.get(layer), OUT_EXTRA);
       if (settable) {
         const m = layerMuls.get(layer);
-        if (m) n *= d.powerUse > 0 ? m.out : m.plainOut;
+        if (m) n *= outMulOf(d, m);
       }
       if (d.stage === "dig") {
         dig += n * unit;
