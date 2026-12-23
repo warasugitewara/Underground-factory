@@ -45,6 +45,7 @@ import {
   type ProcessLineView,
   type RowEffect,
 } from "./shop-rows";
+import { moneyText, nameOf } from "./text";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */
 const LOCKED_PREVIEW = 3;
@@ -176,21 +177,17 @@ export interface CameraInfo {
 }
 
 export { formatCount };
-const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
 
 /** 未解放の条件。もうそろっている設計図アップグレードは書かない（足りないものだけ）。 */
 function lockText(u: Unlock | undefined, s: GameState, c: Content): string {
   const parts: string[] = [];
   if (u?.depth) parts.push(t("ui.lock.depth", { depth: u.depth }));
   if (u?.machine) {
-    const def = c.machines.find((m) => m.id === u.machine!.id);
-    parts.push(
-      t("ui.lock.machine", { name: def ? t(def.nameKey) : u.machine.id, count: u.machine.count }),
-    );
+    const { id, count } = u.machine;
+    parts.push(t("ui.lock.machine", { name: nameOf(c.machines, id), count }));
   }
   if (u?.blueprintUpgrade && !s.blueprints.upgrades.includes(u.blueprintUpgrade)) {
-    const def = c.blueprintUpgrades.find((b) => b.id === u.blueprintUpgrade);
-    parts.push(t("ui.lock.blueprint", { name: def ? t(def.nameKey) : u.blueprintUpgrade }));
+    parts.push(t("ui.lock.blueprint", { name: nameOf(c.blueprintUpgrades, u.blueprintUpgrade) }));
   }
   if (u?.achievements !== undefined) parts.push(t("ui.lock.achievements", { n: u.achievements }));
   // 移転の回数は、そろっていれば書かない（2周目からの強化で、毎回「移転1回」と出さない）
@@ -261,7 +258,6 @@ export function buildView(
   const c = game.content;
   const r = game.rates();
   const live = liveFor(s, c, r);
-  const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
   const open = unlockedLayers(s, c);
   const place = open.some((l) => l.id === placeLayer) ? placeLayer! : (open.at(-1)?.id ?? "");
 
@@ -288,7 +284,7 @@ export function buildView(
             id: u.id,
             name: t(u.nameKey),
             desc: t(u.descKey),
-            costText: money(u.cost),
+            costText: moneyText(u.cost),
             affordable: s.money >= u.cost,
             ...(effect ? { effect } : {}),
             ...(wait ? { wait } : {}),
@@ -370,7 +366,7 @@ export function buildView(
     processLine: shows("machines") ? processLineView(s, c, place) : null,
     lines: r.lines.map((l) => ({
       layer: l.layer,
-      name: layerName.get(l.layer) ?? l.layer,
+      name: nameOf(c.layers, l.layer),
       bottleneck: l.bottleneck,
       alsoLimits: l.alsoLimits ?? null,
     })),

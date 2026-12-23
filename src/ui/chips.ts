@@ -8,6 +8,7 @@ import { overclockedLayers } from "../core/layer-settings";
 import type { GameState } from "../core/types";
 import { achievementPct } from "./achievement-list";
 import { extraChips } from "./extras-view";
+import { nameOf } from "./text";
 
 /** 効果チップはこれ以上並べず、残りを「+N」にまとめる。 */
 const MAX_CHIPS = 8;
@@ -34,10 +35,7 @@ function targetKey(tg: EffectTarget): string {
 }
 
 function targetName(tg: EffectTarget, c: Content): string {
-  if (tg.kind === "machine") {
-    const def = c.machines.find((m) => m.id === tg.id);
-    return def ? t(def.nameKey) : tg.id;
-  }
+  if (tg.kind === "machine") return nameOf(c.machines, tg.id);
   if (tg.kind === "stage") return t("ui.target.stage", { stage: t(`stage.${tg.stage}`) });
   return t(`ui.target.${tg.kind}`);
 }

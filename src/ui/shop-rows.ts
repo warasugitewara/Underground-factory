@@ -1,5 +1,5 @@
 // ショップの「機械」タブの1行（純粋。DOM に触らない）。
-import { BALANCE, t } from "../content";
+import { BALANCE, byId, t } from "../content";
 import type { Content, MachineDef, Placement } from "../content";
 import { ORE_LAB_ID } from "../content/process";
 import { bulkQuote, canPlace, mergeQuote, ownedCount, type BuyAmount } from "../core/actions";
@@ -26,6 +26,7 @@ import { ratesFor } from "../core/rates";
 import type { MergeTier } from "../core/tier";
 import type { GameState, ModuleKind } from "../core/types";
 import { rateUnit, type RateUnit } from "./rate-unit";
+import { moneyText, nameOf } from "./text";
 
 /** 「あと◯」を出すのはこの時間まで（これより長いのは、待っても買えないのと同じ）。 */
 const WAIT_MAX_SEC = 1000 * 3600;
@@ -167,12 +168,10 @@ function reasonText(r: GainReason, c: Content): string {
   if (r.kind === "bottleneck" || r.kind === "together") {
     const stage = t(`stage.${r.stage}`);
     if (r.layer === undefined) return t(`ui.gain.why.${r.kind}`, { stage });
-    const l = c.layers.find((x) => x.id === r.layer);
-    return t(`ui.gain.why.${r.kind}At`, { layer: l ? t(l.nameKey) : r.layer, stage });
+    return t(`ui.gain.why.${r.kind}At`, { layer: nameOf(c.layers, r.layer), stage });
   }
   if (r.kind === "processBefore") {
-    const def = c.machines.find((m) => m.id === r.machine);
-    return t("ui.gain.why.processBefore", { name: def ? t(def.nameKey) : r.machine });
+    return t("ui.gain.why.processBefore", { name: nameOf(c.machines, r.machine) });
   }
   if (r.kind === "material" || r.kind === "materialSpare") {
     return t(`ui.gain.why.${r.kind}`, { material: t(`material.${r.material}`) });
@@ -235,8 +234,7 @@ export function waitTime(sec: number): string {
 function homeInfo(s: GameState, c: Content, def: MachineDef, place: string): HomeInfo | undefined {
   const home = def.homeLayer;
   if (home === undefined) return undefined;
-  const layerDef = c.layers.find((l) => l.id === home);
-  const layer = layerDef ? t(layerDef.nameKey) : home;
+  const layer = nameOf(c.layers, home);
   return {
     layer: home,
     only: t("ui.home.only", { layer }),
@@ -274,7 +272,7 @@ function mergeRows(
     if ((tier === 2 ? t1 : t2) < BALANCE.tierSize) continue;
     const q = mergeQuote(s, c, def, where, tier, amount);
     const label = t(`ui.merge.t${tier}`);
-    const costText = t("ui.moneyValue", { n: formatCount(q.total) });
+    const costText = moneyText(q.total);
     const gain = mergeGain(s, c, def, where, tier, q.count);
     const effect = gainEffect(gain, c, "merge");
     const saved = digSaved(s, c, gain);
@@ -327,7 +325,7 @@ export function machineRow(
     name: t(def.nameKey),
     desc: t(def.descKey),
     count: ownedCount(s, def.id, def.placement === "layer" ? place : undefined),
-    costText: t("ui.moneyValue", { n: formatCount(q.total) }),
+    costText: moneyText(q.total),
     affordable: q.affordable && placeable,
     placement: def.placement,
     buyCount: q.count,
@@ -398,8 +396,7 @@ export function layerSettingsView(
   layer: string,
 ): LayerSettingsView | null {
   if (!canConfigure(s, c, layer)) return null;
-  const def = c.layers.find((l) => l.id === layer)!;
-  const name = t(def.nameKey);
+  const name = nameOf(c.layers, layer);
   const cur = settingOf(s, layer);
   const set = (next: Parameters<typeof settingGain>[3]) =>
     gainEffect(settingGain(s, c, layer, next), c, "set");
@@ -423,7 +420,7 @@ export function layerSettingsView(
   const cost = nextSlotCost(s, c, layer);
   let buySlot: LayerSettingsView["buySlot"];
   if (cost !== null) {
-    const costText = t("ui.moneyValue", { n: formatCount(cost) });
+    const costText = moneyText(cost);
     const affordable = s.money >= cost;
     const wait = affordable ? undefined : waitText(cost, s.money, ratesFor(s, c).moneyPerSec);
     buySlot = {
@@ -472,10 +469,9 @@ export function processShortTexts(c: Content, proc: LineProcess | undefined): st
   const out: string[] = [];
   for (const st of proc?.stages ?? []) {
     if (!st.material || !(st.demand > 0) || st.supplied >= 1) continue;
-    const def = c.machines.find((m) => m.id === st.machine);
     out.push(
       t("ui.process.short", {
-        stage: def ? t(def.nameKey) : st.machine,
+        stage: nameOf(c.machines, st.machine),
         material: t(`material.${st.material}`),
         pct: Math.floor(st.supplied * 100),
       }),
@@ -490,7 +486,7 @@ export function processShortTexts(c: Content, proc: LineProcess | undefined): st
  */
 export function processLineView(s: GameState, c: Content, layer: string): ProcessLineView | null {
   if (!s.blueprints.upgrades.includes(ORE_LAB_ID)) return null;
-  if (!c.layers.some((l) => l.id === layer)) return null;
+  if (!byId(c.layers, layer)) return null;
   const proc = ratesFor(s, c).lines.find((l) => l.layer === layer)?.process;
   return {
     layer,

@@ -1,5 +1,5 @@
 // マップの機械にカーソルを合わせた（タップした）ときの説明カードの中身と置き場所（純粋。DOM に触らない）。
-import { t } from "../content";
+import { byId, t } from "../content";
 import type { Content, Stage } from "../content";
 import { ownedCount } from "../core/actions";
 import { collectEffects, mult } from "../core/effects";
@@ -12,6 +12,7 @@ import { digRate } from "./shop-rows";
 import { tierPower } from "../core/tier";
 import { processShortTexts } from "./shop-rows";
 import type { GameState } from "../core/types";
+import { nameOf } from "./text";
 
 export interface InfoLine {
   text: string;
@@ -45,8 +46,7 @@ const LINE_STAGES: readonly Stage[] = ["mine", "transport", "smelt"];
 
 function placeName(layer: string, c: Content): string {
   if (layer === "surface" || layer === "frontier") return t(`info.place.${layer}`);
-  const l = c.layers.find((x) => x.id === layer);
-  return l ? t(l.nameKey) : layer;
+  return nameOf(c.layers, layer);
 }
 
 function countKey(layer: string): string {
@@ -66,7 +66,7 @@ export function machineInfo(
   c: Content,
   target: { type: string; layer: string; tier?: number },
 ): MachineInfoView | null {
-  const def = c.machines.find((m) => m.id === target.type);
+  const def = byId(c.machines, target.type);
   if (!def) return null;
   // 台数は層ごと（値段もその層の台数で決まる：core/actions の machinePrice）
   const n = ownedCount(s, def.id, target.layer);
@@ -123,8 +123,7 @@ export function machineInfo(
   }
 
   if (def.homeLayer !== undefined) {
-    const home = c.layers.find((l) => l.id === def.homeLayer);
-    const layer = home ? t(home.nameKey) : def.homeLayer;
+    const layer = nameOf(c.layers, def.homeLayer);
     lines.push({ text: t("ui.home.why", { layer, why: t(`machine.${def.id}.home`) }) });
   }
 

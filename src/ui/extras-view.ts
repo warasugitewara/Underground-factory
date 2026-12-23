@@ -12,8 +12,8 @@ import type { GameState } from "../core/types";
 import { canOpenNest, wormReward, wormSuck, wormsReward } from "../core/worm";
 import type { Chip } from "./hud.svelte";
 import { gainEffect, waitText, type RowEffect } from "./shop-rows";
+import { moneyText, nameOf } from "./text";
 
-const money = (n: number) => t("ui.moneyValue", { n: formatCount(n) });
 const pct = (x: number) => Math.round(x * 100);
 
 /** 押すもの（値段つき）。 */
@@ -134,17 +134,17 @@ function wormView(s: GameState): WormView {
       w.nest || !canOpenNest(s)
         ? null
         : {
-            text: t("ui.extras.worm.open", { cost: money(nestCost) }),
+            text: t("ui.extras.worm.open", { cost: moneyText(nestCost) }),
             affordable: s.money >= nestCost,
           },
     nest: w.nest,
     calling: w.calling,
     count: t("ui.extras.worm.count", { n: w.list.length, max, pct: pct(wormSuck(s)) }),
-    popAll: w.list.length > 0 ? t("ui.extras.worm.popAll", { money: money(total) }) : null,
+    popAll: w.list.length > 0 ? t("ui.extras.worm.popAll", { money: moneyText(total) }) : null,
     list: w.list.map((x) => ({
       id: x.id,
       golden: x.golden,
-      text: t("ui.extras.worm.pop", { money: money(wormReward(s, x)) }),
+      text: t("ui.extras.worm.pop", { money: moneyText(wormReward(s, x)) }),
     })),
   };
 }
@@ -190,7 +190,6 @@ function craftView(s: GameState, c: Content, r: Rates): CraftView {
   const cost = workshopCost(cr.level);
   const plan = cr.level > 0 && cr.make.length > 0 ? planCraft(s, c, r, 1) : null;
   const reached = new Set(r.lines.map((l) => l.layer));
-  const layerName = new Map(c.layers.map((l) => [l.id, t(l.nameKey)]));
   return {
     desc: t("ui.extras.craft.desc"),
     locked: open ? null : t("ui.extras.craft.locked", { depth: BALANCE.craft.depth }),
@@ -203,7 +202,7 @@ function craftView(s: GameState, c: Content, r: Rates): CraftView {
         ? null
         : {
             text: t(cr.level === 0 ? "ui.extras.craft.build" : "ui.extras.craft.levelUp", {
-              cost: money(cost),
+              cost: moneyText(cost),
             }),
             affordable: s.money >= cost,
             ...(() => {
@@ -224,27 +223,24 @@ function craftView(s: GameState, c: Content, r: Rates): CraftView {
             }),
             note: reached.has(p.layer)
               ? null
-              : t("ui.extras.craft.noIngot", { layer: layerName.get(p.layer) ?? p.layer }),
+              : t("ui.extras.craft.noIngot", { layer: nameOf(c.layers, p.layer) }),
           }))
         : [],
-    cost: plan && plan.cost > 0 ? t("ui.extras.craft.cost", { money: money(plan.cost) }) : null,
+    cost: plan && plan.cost > 0 ? t("ui.extras.craft.cost", { money: moneyText(plan.cost) }) : null,
     upgrades:
       cr.level > 0
         ? c.partUpgrades
             .filter((u) => !cr.upgrades.includes(u.id) && isUnlocked(u.unlock, s))
             .map((u) => {
               const need = Object.entries(u.parts)
-                .map(([id, n]) => {
-                  const def = c.parts.find((p) => p.id === id);
-                  return `${def ? t(def.nameKey) : id}${formatCount(n)}`;
-                })
+                .map(([id, n]) => `${nameOf(c.parts, id)}${formatCount(n)}`)
                 .join("・");
               const effect = gainEffect(partUpgradeGain(s, c, u.id), c);
               return {
                 id: u.id,
                 name: t(u.nameKey),
                 desc: t(u.descKey),
-                costText: t("ui.extras.craft.need", { parts: need, money: money(u.cost) }),
+                costText: t("ui.extras.craft.need", { parts: need, money: moneyText(u.cost) }),
                 affordable: canBuyPartUpgrade(s, u),
                 ...(effect ? { effect } : {}),
               };
