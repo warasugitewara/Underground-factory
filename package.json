@@ -12,7 +12,7 @@
     "e2e": "playwright test --trace off"
   },
   "dependencies": {
-    "pixi.js": "^8.23.0"
+    "pixi.js": "^8.24.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2",
