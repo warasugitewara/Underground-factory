@@ -30,21 +30,13 @@ import { achievementList, type AchievementList } from "./achievement-list";
 import { chips, type Chip } from "./chips";
 import { cityTab, cityView, type CityView } from "./city-view";
 import { extrasUnlocked, extrasView, netMoneyPerSec, type ExtrasView } from "./extras-view";
+import { gainEffect, waitText, type RowEffect } from "./gain-text";
+import { layerSettingsView, type LayerSettingsView } from "./layer-settings-view";
 import { nextLayerText } from "./next-layer";
+import { processLineView, type ProcessLineView } from "./process-view";
 import { rateUnit, type RateUnit } from "./rate-unit";
 import { recordList, type RecordList } from "./records";
-import {
-  gainEffect,
-  layerSettingsView,
-  machineRow,
-  processLineView,
-  waitText,
-  type HomeInfo,
-  type LayerSettingsView,
-  type MergeRow,
-  type ProcessLineView,
-  type RowEffect,
-} from "./shop-rows";
+import { machineRow, type HomeInfo, type MergeRow } from "./shop-rows";
 import { moneyText, nameOf } from "./text";
 
 /** 未解放の項目は、近いものから何件まで「？？？」で見せるか。 */

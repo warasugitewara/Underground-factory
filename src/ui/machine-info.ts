@@ -8,10 +8,10 @@ import { tierCountsAt } from "../core/machine-index";
 import { formatJa } from "../core/numbers";
 import { machineBreakdown, machineNow } from "../core/live";
 import { ratesFor, stageFlows, type StageFlow } from "../core/rates";
-import { digRate } from "./shop-rows";
 import { tierPower } from "../core/tier";
-import { processShortTexts } from "./shop-rows";
 import type { GameState } from "../core/types";
+import { digRate } from "./gain-text";
+import { processShortTexts } from "./process-view";
 import { nameOf } from "./text";
 
 export interface InfoLine {

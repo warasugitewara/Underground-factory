@@ -1,5 +1,5 @@
 // ショップの「地底」タブと効果チップに出す、あとで足した3つの仕組み（地底のワーム C6・季節の鉱石 C13・
-// 部品と自動クラフト I6）の表示（純粋。DOM に触らない）。hud.svelte.ts の buildView から呼ぶ。
+// 部品と自動クラフト I6）の表示（純粋。DOM に触らない）。hud-view.ts の buildView から呼ぶ。
 import { BALANCE, t } from "../content";
 import type { Content, SeasonDef } from "../content";
 import { canBuyPartUpgrade, craftOpen, craftRate, planCraft, workshopCost } from "../core/craft";
@@ -10,8 +10,8 @@ import type { Rates } from "../core/rates";
 import { activeSeason, seasonAt, seasonFound, seasonOreCount } from "../core/season";
 import type { GameState } from "../core/types";
 import { canOpenNest, wormReward, wormSuck, wormsReward } from "../core/worm";
-import type { Chip } from "./hud.svelte";
-import { gainEffect, waitText, type RowEffect } from "./shop-rows";
+import type { Chip } from "./chips";
+import { gainEffect, waitText, type RowEffect } from "./gain-text";
 import { moneyText, nameOf } from "./text";
 
 const pct = (x: number) => Math.round(x * 100);

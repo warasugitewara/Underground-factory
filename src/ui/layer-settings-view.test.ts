@@ -6,8 +6,9 @@ import { settingGain } from "../core/purchase-gain";
 import { computeRates } from "../core/rates";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
+import { formatGain } from "./gain-text";
 import { chips } from "./hud.svelte";
-import { formatGain, layerSettingsView } from "./shop-rows";
+import { layerSettingsView } from "./layer-settings-view";
 
 const c = CONTENT;
 const bedMul = c.layers.find((l) => l.id === "bedrock")!.costMul;
