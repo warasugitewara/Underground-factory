@@ -11,6 +11,7 @@ import * as layerSettings from "./layer-settings";
 import { applyOffline, type OfflineReport } from "./offline";
 import { relocate } from "./prestige";
 import { ratesFor, type Rates } from "./rates";
+import { shiftClock } from "./state";
 import type { MergeTier } from "./tier";
 import { tick } from "./tick";
 import type { FeverClaim, FeverSpot, FeverViewHint, GameState, ModuleKind, Rng } from "./types";
@@ -329,17 +330,7 @@ export class Game {
    */
   replaceState(s: GameState): void {
     const delta = (this.lastRealNow ?? this.state.now) - s.now;
-    if (Number.isFinite(delta) && delta !== 0) {
-      s.now += delta;
-      if (s.cat.lastFedAt > 0) s.cat.lastFedAt += delta;
-      s.fever.nextSpawnAt += delta;
-      s.cat.nextFindAt += delta;
-      if (s.fever.spot) s.fever.spot.expiresAt += delta;
-      for (const f of s.fever.active) f.endsAt += delta;
-      for (const f of s.fever.specials) f.endsAt += delta;
-      s.worms.nextSpawnAt += delta;
-      for (const w of s.worms.list) w.since += delta;
-    }
+    if (Number.isFinite(delta) && delta !== 0) shiftClock(s, delta);
     s.savedAt = s.now;
     settleGuide(s, this.content);
     this.offlineReport = null;
