@@ -1,5 +1,6 @@
-import { BALANCE } from "../content";
-import type { Content, LayerDef } from "../content";
+import { BALANCE, byId } from "../content";
+import type { Content, Effect, LayerDef } from "../content";
+import { currentLayer, unlockedLayers } from "./dig";
 import { collectEffects, isCatHappy, mult } from "./effects";
 import {
   computeFlows,
@@ -15,9 +16,12 @@ import {
   type LayerMuls,
 } from "./layer-settings";
 import { machineIndex, type MachineIndex, type TierCounts } from "./machine-index";
-import { computeProcess, type LineProcess, type MaterialFlow } from "./process";
+import { computeProcess, type LineProcess, type MaterialFlow, type ProcessResult } from "./process";
 import { tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import type { GameState } from "./types";
+
+// 層は dig.ts が決める。レートと一緒に currentLayer を読むところのために、ここからも出す
+export { currentLayer };
 
 export interface LayerLine {
   layer: string;
@@ -70,18 +74,6 @@ export interface StageFlows {
 
 const LINE_STAGES = ["mine", "transport", "smelt"] as const satisfies LineStage[];
 const SHIP_ID = "surface:ship";
-
-export function currentLayer(depth: number, c: Content): LayerDef {
-  let cur = c.layers[0]!;
-  for (const l of c.layers) if (l.startDepth <= depth) cur = l;
-  return cur;
-}
-
-function reachedLayers(s: GameState, c: Content): LayerDef[] {
-  return c.layers.filter((l) => l.startDepth <= s.depth);
-}
-
-type Effects = ReturnType<typeof collectEffects>;
 
 /**
  * 買ったつもりで足す機械（種類 type を置き場 layer に n 台）。merge があれば、そのうえ同じ置き場の
@@ -157,31 +149,25 @@ export interface Scan {
   layerMuls: Map<string, LayerMuls>;
 }
 
-/**
- * 電力・工程ごとの処理能力・掘削力をまとめる。機械を1台ずつなめず、種類×置き場の台数の索引
- * （machineIndex）から「台数分 × 1台分」で足す（機械が数千台でも軽く済むように）。まとめた機械
- * （改良型・上位型）は、生産をティアごとに ×tierOutputBonus、電力を ×tierPowerMul で数える。
- * まず電力の効率を決め（forcedEfficiency があればそれを使う）、次に効率込みの能力を足す。
- * 足す順が1台ずつのときと違うので、結果は最後の桁でずれることがある。テスト用にも公開する。
- * 層の設定（オーバークロック・モジュール：layer-settings.ts）は、その層に置いた機械（発電機を除く）の
- * 生産と電力に掛ける（電動の機械とそうでない機械で倍率が違う）。設定の無い層は何も変えない。
- */
-export function scanMachines(
-  s: GameState,
+/** 置き場 layer の、工程（処理・材料の機械なら種類）key の処理能力。機械が無ければ 0。 */
+function capOf(caps: Scan["caps"], layer: string, key: string): number {
+  return caps.get(layer)?.get(key) ?? 0;
+}
+
+/** 発電量と使う電力。まとめた機械は生産 ×1.2・電力 ×0.8（ティアごと）で数える。 */
+function scanPower(
+  idx: Counts,
   c: Content,
-  eff: Effects,
-  forcedEfficiency?: number,
-  extra?: ExtraMachines,
-): Scan {
-  const idx = extra ? withExtra(machineIndex(s), extra) : machineIndex(s);
-  const defs = new Map(c.machines.map((m) => [m.id, m]));
+  eff: Effect[],
+  layerMuls: Scan["layerMuls"],
+): Pick<Scan, "gen" | "use"> {
   const puMult = mult(eff, { kind: "powerUse" });
   let gen = 0;
   let use = 0;
   for (const [type, n] of idx.totals) {
-    const d = defs.get(type);
+    const d = byId(c.machines, type);
     if (!d) continue;
-    // まとめた機械は生産 ×1.2・電力 ×0.8（ティアごと）。まとめた機械が無ければ台数分のまま
+    // まとめた機械が無ければ台数分のまま
     let outN = n;
     let powN = n;
     const tl = idx.tiered.get(type);
@@ -194,27 +180,34 @@ export function scanMachines(
     if (d.stage === "power") gen += outN * (d.output * mult(eff, { kind: "machine", id: d.id }));
     use += powN * (d.powerUse * puMult);
   }
-  const layerMuls = activeLayerMuls(s, c);
-  // 層の設定で電力が変わる分を足す（設定の無いときは上と同じ足し算のまま）
-  if (layerMuls.size > 0) {
-    for (const [type, byLayer] of idx.byType) {
-      const d = defs.get(type);
-      if (!d || !(d.powerUse > 0) || !affectedBySettings(d)) continue;
-      const tl = idx.tiered.get(type);
-      for (const [layer, m] of layerMuls) {
-        if (m.power === 1) continue;
-        const units = byLayer.get(layer);
-        if (!units) continue;
-        use += weighted(units, tl?.get(layer), POW_EXTRA) * (d.powerUse * puMult) * (m.power - 1);
-      }
+  if (layerMuls.size === 0) return { gen, use };
+  // 層の設定で電力が変わる分を足す（設定の無いときは上の足し算のまま）
+  for (const [type, byLayer] of idx.byType) {
+    const d = byId(c.machines, type);
+    if (!d || !(d.powerUse > 0) || !affectedBySettings(d)) continue;
+    const tl = idx.tiered.get(type);
+    for (const [layer, m] of layerMuls) {
+      if (m.power === 1) continue;
+      const units = byLayer.get(layer);
+      if (!units) continue;
+      use += weighted(units, tl?.get(layer), POW_EXTRA) * (d.powerUse * puMult) * (m.power - 1);
     }
   }
-  const efficiency = forcedEfficiency ?? (use <= gen ? 1 : gen / use);
+  return { gen, use };
+}
 
+/** 電力の効率 efficiency で動かしたときの、工程ごとの処理能力と掘削力。 */
+function scanOutput(
+  idx: Counts,
+  c: Content,
+  eff: Effect[],
+  layerMuls: Scan["layerMuls"],
+  efficiency: number,
+): Pick<Scan, "caps" | "dig"> {
   const caps = new Map<string, Map<string, number>>();
   let dig = 0;
   for (const [type, byLayer] of idx.byType) {
-    const d = defs.get(type);
+    const d = byId(c.machines, type);
     if (!d) continue;
     const unit =
       d.output *
@@ -239,19 +232,43 @@ export function scanMachines(
       byStage.set(key, (byStage.get(key) ?? 0) + n * unit);
     }
   }
+  return { caps, dig };
+}
+
+/**
+ * 電力・工程ごとの処理能力・掘削力をまとめる。機械を1台ずつなめず、種類×置き場の台数の索引
+ * （machineIndex）から「台数分 × 1台分」で足す（機械が数千台でも軽く済むように）。まとめた機械
+ * （改良型・上位型）は、生産をティアごとに ×tierOutputBonus、電力を ×tierPowerMul で数える。
+ * まず電力の効率を決め（forcedEfficiency があればそれを使う）、次に効率込みの能力を足す。
+ * 足す順が1台ずつのときと違うので、結果は最後の桁でずれることがある。テスト用にも公開する。
+ * 層の設定（オーバークロック・モジュール：layer-settings.ts）は、その層に置いた機械（発電機を除く）の
+ * 生産と電力に掛ける（電動の機械とそうでない機械で倍率が違う）。設定の無い層は何も変えない。
+ */
+export function scanMachines(
+  s: GameState,
+  c: Content,
+  eff: Effect[],
+  forcedEfficiency?: number,
+  extra?: ExtraMachines,
+): Scan {
+  const idx = extra ? withExtra(machineIndex(s), extra) : machineIndex(s);
+  const layerMuls = activeLayerMuls(s, c);
+  const { gen, use } = scanPower(idx, c, eff, layerMuls);
+  const efficiency = forcedEfficiency ?? (use <= gen ? 1 : gen / use);
+  const { caps, dig } = scanOutput(idx, c, eff, layerMuls, efficiency);
   return { gen, use, efficiency, caps, dig, layerMuls };
 }
 
-function graphFrom(s: GameState, c: Content, caps: Scan["caps"]): ProductionGraph {
+function graphFrom(reached: readonly LayerDef[], caps: Scan["caps"]): ProductionGraph {
   const nodes: GraphNode[] = [];
   const edges: Array<[string, string]> = [];
-  for (const l of reachedLayers(s, c)) {
+  for (const l of reached) {
     for (const stage of LINE_STAGES) {
       nodes.push({
         id: `${l.id}:${stage}`,
         layer: l.id,
         stage,
-        capacity: caps.get(l.id)?.get(stage) ?? 0,
+        capacity: capOf(caps, l.id, stage),
       });
     }
     edges.push([`${l.id}:mine`, `${l.id}:transport`]);
@@ -262,19 +279,25 @@ function graphFrom(s: GameState, c: Content, caps: Scan["caps"]): ProductionGrap
     id: SHIP_ID,
     layer: "surface",
     stage: "ship",
-    capacity: caps.get("surface")?.get("ship") ?? 0,
+    capacity: capOf(caps, "surface", "ship"),
   });
   return { nodes, edges };
 }
 
-/** 電力の効率 powerEfficiency を与えて生産のグラフを作る（検証・テスト用）。 */
-export function buildGraph(s: GameState, c: Content, powerEfficiency: number): ProductionGraph {
-  return graphFrom(s, c, scanMachines(s, c, collectEffects(s, c), powerEfficiency).caps);
+/** 着いた層 reached のラインと、全層で共有する出荷の流れ。 */
+interface SolvedFlows {
+  /** `${層}:${工程}` ごと（出荷の詰まりを掛ける前）。 */
+  flows: Map<string, NodeFlow>;
+  ship: NodeFlow;
+  /** 出荷が詰まっているとき、各層のラインが実際に流せる割合（0..1。詰まっていなければ 1）。 */
+  shipScale: number;
 }
 
-/** 出荷が詰まっているとき、各層のラインが実際に流せる割合（0..1）。 */
-function shipScaleOf(ship: NodeFlow | undefined): number {
-  return ship && ship.inflow > 0 ? (ship.ore + ship.ingot) / ship.inflow : 1;
+function solveFlows(reached: readonly LayerDef[], caps: Scan["caps"]): SolvedFlows {
+  const flows = computeFlows(graphFrom(reached, caps));
+  const ship = flows.get(SHIP_ID)!;
+  const shipScale = ship.inflow > 0 ? (ship.ore + ship.ingot) / ship.inflow : 1;
+  return { flows, ship, shipScale };
 }
 
 /**
@@ -282,25 +305,23 @@ function shipScaleOf(ship: NodeFlow | undefined): number {
  * 採掘・運搬の「実際」は運搬で運ばれて出荷まで届く量、精錬の「実際」はインゴットにした量。
  */
 export function stageFlows(s: GameState, c: Content): StageFlows {
-  const g = graphFrom(s, c, scanMachines(s, c, collectEffects(s, c)).caps);
-  const flows = computeFlows(g);
-  const cap = new Map(g.nodes.map((n) => [n.id, n.capacity]));
-  const ship = flows.get(SHIP_ID);
-  const scale = shipScaleOf(ship);
+  const { caps } = scanMachines(s, c, collectEffects(s, c));
+  const reached = unlockedLayers(s, c);
+  const { flows, ship, shipScale } = solveFlows(reached, caps);
   const layers: StageFlows["layers"] = new Map();
-  for (const l of reachedLayers(s, c)) {
+  for (const l of reached) {
     const tr = flows.get(`${l.id}:transport`)!;
     const sm = flows.get(`${l.id}:smelt`)!;
-    const moved = (tr.ore + tr.ingot) * scale;
+    const moved = (tr.ore + tr.ingot) * shipScale;
     layers.set(l.id, {
-      mine: { capacity: cap.get(`${l.id}:mine`) ?? 0, flow: moved },
-      transport: { capacity: cap.get(`${l.id}:transport`) ?? 0, flow: moved },
-      smelt: { capacity: cap.get(`${l.id}:smelt`) ?? 0, flow: sm.ingot * scale },
+      mine: { capacity: capOf(caps, l.id, "mine"), flow: moved },
+      transport: { capacity: capOf(caps, l.id, "transport"), flow: moved },
+      smelt: { capacity: capOf(caps, l.id, "smelt"), flow: sm.ingot * shipScale },
     });
   }
   return {
     layers,
-    ship: { capacity: cap.get(SHIP_ID) ?? 0, flow: ship ? ship.ore + ship.ingot : 0 },
+    ship: { capacity: capOf(caps, "surface", "ship"), flow: ship.ore + ship.ingot },
   };
 }
 
@@ -316,22 +337,13 @@ export function ratesAfterBuying(s: GameState, c: Content, extra: ExtraMachines)
   return ratesWith(s, c, extra);
 }
 
-function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
-  const eff = collectEffects(s, c);
-  const { gen, use, efficiency, caps, dig, layerMuls } = scanMachines(s, c, eff, undefined, extra);
-  const g = graphFrom(s, c, caps);
-  const flows = computeFlows(g);
-  const cap = new Map(g.nodes.map((n) => [n.id, n.capacity]));
-  const gm = mult(eff, { kind: "global" });
-
-  const ship = flows.get(SHIP_ID);
-  const shipSaturated = !!ship && ship.utilization >= 0.999;
-  const shipCap = cap.get(SHIP_ID) ?? 0;
-  const shipScale = shipScaleOf(ship);
-
-  const reached = reachedLayers(s, c);
-  // 鉱石処理：精錬へ届く鉱石（出荷の詰まり込み）を層ごとに処理する。材料は全層で共有
-  const process = computeProcess(
+/** 鉱石処理：精錬へ届く鉱石（出荷の詰まり込み）を層ごとに処理する。材料は全層で共有。 */
+function solveProcess(
+  reached: readonly LayerDef[],
+  caps: Scan["caps"],
+  { flows, shipScale }: SolvedFlows,
+): ProcessResult {
+  return computeProcess(
     reached.map((l) => ({
       layer: l.id,
       input: flows.get(`${l.id}:smelt`)!.inflow * shipScale,
@@ -339,13 +351,43 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
     })),
     (producer) => {
       let n = 0;
-      for (const l of reached) n += caps.get(l.id)?.get(producer) ?? 0;
+      for (const l of reached) n += capOf(caps, l.id, producer);
       return n;
     },
   );
+}
+
+/** 層 layer のラインを止めている工程（機械の無い層は null）。inflow は精錬へ届く品物。 */
+function bottleneckOf(
+  caps: Scan["caps"],
+  layer: string,
+  inflow: number,
+  shipScale: number,
+): Pick<LayerLine, "bottleneck" | "alsoLimits"> {
+  if (!caps.has(layer)) return { bottleneck: null };
+  // 出荷が足りない、または出荷所が無いのに品物が届いている：出荷がボトルネック
+  if (inflow > 0 && shipScale < 0.999) return { bottleneck: "ship" };
+  const mineCap = capOf(caps, layer, "mine");
+  const transCap = capOf(caps, layer, "transport");
+  // 採掘と運搬がちょうど同じ：どちらも詰まっている（片方だけ買っても増えない。試遊の声：
+  // ショップの行が互いに相手を「ボトルネック」と指していた）
+  if (mineCap > 0 && Math.abs(transCap - mineCap) <= 1e-9 * mineCap) {
+    return { bottleneck: "mine", alsoLimits: "transport" };
+  }
+  return { bottleneck: transCap < mineCap ? "transport" : "mine" };
+}
+
+function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
+  const eff = collectEffects(s, c);
+  const { gen, use, efficiency, caps, dig, layerMuls } = scanMachines(s, c, eff, undefined, extra);
+  const gm = mult(eff, { kind: "global" });
+  const reached = unlockedLayers(s, c);
+  const solved = solveFlows(reached, caps);
+  const { flows, shipScale } = solved;
+  const process = solveProcess(reached, caps, solved);
 
   const lines: LayerLine[] = [];
-  let moneyBase = 0;
+  let moneyPerSec = 0;
   for (const l of reached) {
     const smelt = flows.get(`${l.id}:smelt`)!;
     const ore = smelt.ore * shipScale;
@@ -356,31 +398,14 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
     let money = (ore * l.oreValue + ingot * l.ingotValue) * gm * value;
     // 鉱石処理：処理した分だけ品物の値段が上がる（運ぶ量・出荷する量は変わらない）
     if (proc) money *= proc.mul;
-    moneyBase += money;
-    const mineCap = cap.get(`${l.id}:mine`) ?? 0;
-    const transCap = cap.get(`${l.id}:transport`) ?? 0;
-    const hasMachines = caps.has(l.id);
-    let bottleneck: NodeStage | null = null;
-    let alsoLimits: NodeStage | undefined;
-    if (hasMachines) {
-      // 出荷が詰まっている、または出荷所が無い（能力 0）のに品物が届いている：出荷がボトルネック
-      const shipBlocked = shipSaturated || shipCap <= 0;
-      if (shipBlocked && smelt.inflow > 0 && shipScale < 0.999) bottleneck = "ship";
-      else if (mineCap > 0 && Math.abs(transCap - mineCap) <= 1e-9 * mineCap) {
-        // 採掘と運搬がちょうど同じ：どちらも詰まっている（片方だけ買っても増えない。試遊の声：
-        // ショップの行が互いに相手を「ボトルネック」と指していた）
-        bottleneck = "mine";
-        alsoLimits = "transport";
-      } else bottleneck = transCap < mineCap ? "transport" : "mine";
-    }
+    moneyPerSec += money;
     lines.push({
       layer: l.id,
       ore,
       ingot,
       moneyPerSec: money,
-      bottleneck,
-      ...(alsoLimits ? { alsoLimits } : {}),
-      smeltShort: (cap.get(`${l.id}:smelt`) ?? 0) < smelt.inflow - 1e-9,
+      ...bottleneckOf(caps, l.id, smelt.inflow, shipScale),
+      smeltShort: capOf(caps, l.id, "smelt") < smelt.inflow - 1e-9,
       ...(proc ? { process: proc } : {}),
     });
   }
@@ -390,7 +415,7 @@ function ratesWith(s: GameState, c: Content, extra?: ExtraMachines): Rates {
   const clickPower = BALANCE.clickPowerBase * clickMult;
 
   return {
-    moneyPerSec: moneyBase,
+    moneyPerSec,
     digPower: dig * gm,
     digMetersPerSec: (dig * gm) / layer.hardness,
     clickPower,
