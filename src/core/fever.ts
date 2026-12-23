@@ -7,9 +7,20 @@ import { machineIndex } from "./machine-index";
 import { earn } from "./money";
 import { computeRates, currentLayer } from "./rates";
 import { findSeasonOre } from "./season";
-import type { FeverClaim, FeverKind, FeverOutcome, FeverViewHint, GameState, Rng } from "./types";
+import type {
+  ActiveFever,
+  FeverClaim,
+  FeverKind,
+  FeverOutcome,
+  FeverSpot,
+  FeverViewHint,
+  GameState,
+  Rng,
+} from "./types";
 
-const DURATION_MS: Record<"frenzy" | "drillRush", number> = {
+/** 時間つきで効くもの（ラッキーはその場でお金になるだけ。工程スペシャルは別の欄に持つ）。 */
+type TimedKind = Exclude<FeverKind, "lucky">;
+const DURATION_MS: Record<TimedKind, number> = {
   frenzy: 60_000,
   drillRush: 15_000,
 };
@@ -55,6 +66,8 @@ export const FEVER_FALLBACK_U: readonly [number, number] = [0.3, 0.95];
 /** 避ける箱に当たったとき、選び直す回数。 */
 const PLACE_TRIES = 8;
 
+type Place = Omit<FeverSpot, "expiresAt">;
+type VisibleLayer = FeverViewHint["layers"][number];
 type Interval = [number, number];
 
 /** [lo, hi] から、箱の横の範囲を取り除いた残り。 */
@@ -72,45 +85,49 @@ function subtract(lo: number, hi: number, cut: Interval[]): Interval[] {
   return rest.filter(([x, y]) => y > x);
 }
 
-function spotPlace(
-  s: GameState,
-  c: Content,
-  rng: Rng,
-  hint: FeverViewHint | null,
-): { layer: string; u: number; v: number } {
-  const dug = new Set(unlockedLayers(s, c).map((l) => l.id));
-  const usable = (hint?.layers ?? []).filter((h) => dug.has(h.layer) && h.v1 > h.v0);
-  if (hint && usable.length > 0 && hint.u1 >= hint.u0) {
-    const total = usable.reduce((a, h) => a + (h.v1 - h.v0), 0);
-    for (let i = 0; i < PLACE_TRIES; i++) {
-      // 見えている縦の長さに比例して層を選ぶ
-      let r = rng() * total;
-      let pick = usable[usable.length - 1]!;
-      for (const h of usable) {
-        r -= h.v1 - h.v0;
-        if (r < 0) {
-          pick = h;
-          break;
-        }
-      }
-      const v = pick.v0 + rng() * (pick.v1 - pick.v0);
-      // その高さで避ける箱を除いた横の範囲から選ぶ
-      const cut = (hint.avoid ?? [])
-        .filter((b) => b.layer === pick.layer && v >= b.v0 && v <= b.v1)
-        .map((b): Interval => [b.u0, b.u1]);
-      const free = subtract(hint.u0, hint.u1, cut);
-      const width = free.reduce((a, [x, y]) => a + (y - x), 0);
-      if (width <= 0) continue;
-      let w = rng() * width;
-      for (const [x, y] of free) {
-        if (w <= y - x) return { layer: pick.layer, u: x + w, v };
-        w -= y - x;
-      }
-      const [x, y] = free[free.length - 1]!;
-      return { layer: pick.layer, u: (x + y) / 2, v };
-    }
+/** 見えている縦の長さに比例して層を選ぶ（r は 0 から長さの合計まで）。 */
+function pickLayer(layers: VisibleLayer[], r: number): VisibleLayer {
+  for (const h of layers) {
+    r -= h.v1 - h.v0;
+    if (r < 0) return h;
   }
-  // 最前線のあたり（いま掘っている層の、最前線より上。左端の縦穴と岩は避ける）
+  return layers[layers.length - 1]!;
+}
+
+/** 層 layer の高さ v で、避ける箱を除いた横の範囲から選ぶ。空いていなければ null。 */
+function pickU(hint: FeverViewHint, layer: string, v: number, rng: Rng): number | null {
+  const cut = (hint.avoid ?? [])
+    .filter((b) => b.layer === layer && v >= b.v0 && v <= b.v1)
+    .map((b): Interval => [b.u0, b.u1]);
+  const free = subtract(hint.u0, hint.u1, cut);
+  const width = free.reduce((a, [x, y]) => a + (y - x), 0);
+  if (width <= 0) return null;
+  let w = rng() * width;
+  for (const [x, y] of free) {
+    if (w <= y - x) return x + w;
+    w -= y - x;
+  }
+  const [x, y] = free[free.length - 1]!;
+  return (x + y) / 2;
+}
+
+/** 見えていて、もう掘った範囲から選ぶ。使える範囲が無い・避ける箱でふさがっていれば null。 */
+function visiblePlace(s: GameState, c: Content, rng: Rng, hint: FeverViewHint): Place | null {
+  const dug = new Set(unlockedLayers(s, c).map((l) => l.id));
+  const usable = hint.layers.filter((h) => dug.has(h.layer) && h.v1 > h.v0);
+  if (usable.length === 0 || !(hint.u1 >= hint.u0)) return null;
+  const total = usable.reduce((a, h) => a + (h.v1 - h.v0), 0);
+  for (let i = 0; i < PLACE_TRIES; i++) {
+    const { layer, v0, v1 } = pickLayer(usable, rng() * total);
+    const v = v0 + rng() * (v1 - v0);
+    const u = pickU(hint, layer, v, rng);
+    if (u !== null) return { layer, u, v };
+  }
+  return null;
+}
+
+/** 最前線のあたりから選ぶ（いま掘っている層の、最前線より上。左端の縦穴と岩は避ける）。 */
+function frontierPlace(s: GameState, c: Content, rng: Rng): Place {
   const layer = currentLayer(s.depth, c);
   const span = layer.endDepth - layer.startDepth;
   const f = Number.isFinite(span) && span > 0 ? (s.depth - layer.startDepth) / span : 0.5;
@@ -139,10 +156,9 @@ export function updateFever(
     result = "expired";
   }
   if (!s.fever.spot && s.now >= s.fever.nextSpawnAt) {
-    s.fever.spot = {
-      ...spotPlace(s, c, rng, view?.() ?? null),
-      expiresAt: s.now + BALANCE.feverSpotLifetimeMs,
-    };
+    const hint = view?.();
+    const place = (hint && visiblePlace(s, c, rng, hint)) ?? frontierPlace(s, c, rng);
+    s.fever.spot = { ...place, expiresAt: s.now + BALANCE.feverSpotLifetimeMs };
     scheduleNext(s, c, rng);
     result = "spawned";
   }
@@ -150,34 +166,62 @@ export function updateFever(
 }
 
 /**
- * 時間つきのフィーバーを足す。同じ種類（工程スペシャルは同じ工程）が効いていれば、新しく足さずに
- * 終わる時刻を延ばす（倍率は掛け合わせない。工程スペシャルは大きいほうの倍率）。
+ * 時間つきのフィーバーを足す。同じ種類が効いていれば、新しく足さずに終わる時刻を延ばす（倍率は掛け合わせない）。
  */
-function addTimed(
-  s: GameState,
-  add: { kind: "frenzy" | "drillRush" } | { kind: "special"; stage: Stage; mul: number },
-  dur: number,
-): void {
-  if (add.kind === "special") {
-    const cur = s.fever.specials.find((f) => f.stage === add.stage && f.endsAt > s.now);
-    if (cur) {
-      cur.endsAt += dur;
-      cur.mul = Math.max(cur.mul, add.mul);
-    } else s.fever.specials.push({ stage: add.stage, mul: add.mul, endsAt: s.now + dur });
-    return;
-  }
-  let cur: { endsAt: number } | undefined;
+function addTimed(s: GameState, kind: TimedKind, dur: number): void {
+  let cur: ActiveFever | undefined;
   for (const f of s.fever.active) {
-    if (f.kind === add.kind && f.endsAt > s.now && (!cur || f.endsAt > cur.endsAt)) cur = f;
+    if (f.kind === kind && f.endsAt > s.now && (!cur || f.endsAt > cur.endsAt)) cur = f;
   }
   if (cur) cur.endsAt += dur;
-  else s.fever.active.push({ kind: add.kind, endsAt: s.now + dur });
+  else s.fever.active.push({ kind, endsAt: s.now + dur });
+}
+
+/** 工程スペシャルを足す。同じ工程が効いていれば、終わる時刻を延ばして大きいほうの倍率にする。 */
+function addSpecial(s: GameState, stage: Stage, mul: number, dur: number): void {
+  const cur = s.fever.specials.find((f) => f.stage === stage && f.endsAt > s.now);
+  if (cur) {
+    cur.endsAt += dur;
+    cur.mul = Math.max(cur.mul, mul);
+  } else s.fever.specials.push({ stage, mul, endsAt: s.now + dur });
+}
+
+/** 引いたもの（FeverOutcome のうち、その場で終わるラッキーと、時間つきのものを型で分ける）。 */
+type Lucky = { kind: "lucky" };
+type Timed = { kind: TimedKind } | Extract<FeverOutcome, { kind: "special" }>;
+
+/**
+ * 鉱脈から何が出るかを引く。工程スペシャルを引ける工程があれば 40% 鉱脈フィーバー・20% ドリルラッシュ・
+ * 20% ラッキー・20% 工程スペシャル（工程は同じ確率で1つ）、無ければ 50% / 25% / 25%。
+ */
+function drawOutcome(s: GameState, c: Content, rng: Rng): Lucky | Timed {
+  const candidates = specialCandidates(s, c);
+  const r = rng();
+  if (candidates.length === 0) {
+    return { kind: r < 0.5 ? "frenzy" : r < 0.75 ? "drillRush" : "lucky" };
+  }
+  if (r < 0.8) return { kind: r < 0.4 ? "frenzy" : r < 0.6 ? "drillRush" : "lucky" };
+  const i = Math.min(candidates.length - 1, Math.floor(rng() * candidates.length));
+  const { stage, count } = candidates[i]!;
+  return { kind: "special", stage, count, mul: specialMul(count) };
+}
+
+/** 引いた時間つきのものを効かせて、効果時間（ms）を返す。 */
+function startTimed(s: GameState, c: Content, drawn: Timed): number {
+  const durMul = mult(collectEffects(s, c), { kind: "feverDuration" });
+  if (drawn.kind === "special") {
+    const dur = BALANCE.specialDurationMs * durMul;
+    addSpecial(s, drawn.stage, drawn.mul, dur);
+    return dur;
+  }
+  const dur = DURATION_MS[drawn.kind] * durMul;
+  addTimed(s, drawn.kind, dur);
+  return dur;
 }
 
 /**
- * 鉱脈をつかまえる。工程スペシャルを引ける工程があれば 40% 鉱脈フィーバー・20% ドリルラッシュ・
- * 20% ラッキー・20% 工程スペシャル、無ければ 50% / 25% / 25%。時間つきのものを引いたら、
- * feverComboChance の確率で次の鉱脈を早める（効果時間の 0.2〜0.6 倍後。遅くはしない）。
+ * 鉱脈をつかまえる。ラッキーならその場でお金になる。時間つきのものを引いたら、feverComboChance の確率で
+ * 次の鉱脈を早める（効果時間の 0.2〜0.6 倍後。遅くはしない）。
  */
 export function claimFever(s: GameState, c: Content, rng: Rng): FeverClaim | null {
   if (!s.fever.spot) return null;
@@ -186,42 +230,20 @@ export function claimFever(s: GameState, c: Content, rng: Rng): FeverClaim | nul
   // 季節の鉱石（C13）：季節のあいだは、数回に1回、鉱脈から季節の鉱石も見つかる（乱数は使わない）
   const seasonOre = findSeasonOre(s, c);
   const before = comboCount(s);
-  const candidates = specialCandidates(s, c);
-  const r = rng();
-  let kind: FeverKind | "special";
-  if (candidates.length > 0) {
-    kind = r < 0.4 ? "frenzy" : r < 0.6 ? "drillRush" : r < 0.8 ? "lucky" : "special";
-  } else kind = r < 0.5 ? "frenzy" : r < 0.75 ? "drillRush" : "lucky";
-  const done = (claim: FeverOutcome): FeverClaim => {
-    const combo = comboCount(s);
-    const out: FeverClaim = { ...claim, combo, comboUp: combo >= 2 && combo > before };
-    if (seasonOre !== null) out.seasonOre = seasonOre;
-    return out;
-  };
-  if (kind === "lucky") {
+  const drawn = drawOutcome(s, c, rng);
+  if (drawn.kind === "lucky") {
     earn(s, Math.min(s.money * 0.15, computeRates(s, c).moneyPerSec * 900));
-    return done({ kind });
-  }
-  const durMul = mult(collectEffects(s, c), { kind: "feverDuration" });
-  let dur: number;
-  let claim: FeverOutcome;
-  if (kind === "special") {
-    const pick =
-      candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))]!;
-    const mul = specialMul(pick.count);
-    dur = BALANCE.specialDurationMs * durMul;
-    addTimed(s, { kind, stage: pick.stage, mul }, dur);
-    claim = { kind, stage: pick.stage, count: pick.count, mul };
   } else {
-    dur = DURATION_MS[kind] * durMul;
-    addTimed(s, { kind }, dur);
-    claim = { kind };
+    const dur = startTimed(s, c, drawn);
+    if (rng() < BALANCE.feverComboChance) {
+      const at = s.now + (0.2 + 0.4 * rng()) * dur;
+      if (at < s.fever.nextSpawnAt) s.fever.nextSpawnAt = at;
+    }
   }
-  if (rng() < BALANCE.feverComboChance) {
-    const at = s.now + (0.2 + 0.4 * rng()) * dur;
-    if (at < s.fever.nextSpawnAt) s.fever.nextSpawnAt = at;
-  }
-  return done(claim);
+  const combo = comboCount(s);
+  const claim: FeverClaim = { ...drawn, combo, comboUp: combo >= 2 && combo > before };
+  if (seasonOre !== null) claim.seasonOre = seasonOre;
+  return claim;
 }
 
 /** 猫をなでたときのくじの、連打よけの記録（セーブには入れない。Game が持つ）。 */
@@ -247,6 +269,6 @@ export function catPetFever(s: GameState, rng: Rng, memo: CatPetMemo): boolean {
   memo.rolledAt = s.now;
   if (rng() >= cfg.chance) return false;
   memo.readyAt = s.now + cfg.cooldownMs;
-  addTimed(s, { kind: "frenzy" }, cfg.durationMs);
+  addTimed(s, "frenzy", cfg.durationMs);
   return true;
 }
