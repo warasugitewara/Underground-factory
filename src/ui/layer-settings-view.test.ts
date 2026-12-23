@@ -6,8 +6,8 @@ import { settingGain } from "../core/purchase-gain";
 import { computeRates } from "../core/rates";
 import { newGame } from "../core/state";
 import type { GameState } from "../core/types";
+import { chips } from "./chips";
 import { formatGain } from "./gain-text";
-import { chips } from "./hud.svelte";
 import { layerSettingsView } from "./layer-settings-view";
 
 const c = CONTENT;

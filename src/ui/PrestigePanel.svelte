@@ -1,9 +1,10 @@
 <script lang="ts">
   // ショップの「転生」タブ：移転でもらえる設計図と、設計図で買う強化。
   import { t } from "../content";
+  import { formatCount } from "../core/numbers";
   import LockedRows from "./LockedRows.svelte";
   import ShopRows from "./ShopRows.svelte";
-  import { formatCount, type HudModel } from "./hud.svelte";
+  import type { HudModel } from "./hud.svelte";
 
   let {
     hud,

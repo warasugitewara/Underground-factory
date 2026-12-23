@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { t } from "../content";
-  import { faceOnScreen, guideShift, guideText, type HudModel } from "./hud.svelte";
+  import { faceOnScreen, guideShift, guideText } from "./guide-view";
+  import type { HudModel } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
 

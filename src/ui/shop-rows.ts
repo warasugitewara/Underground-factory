@@ -12,8 +12,6 @@ import { gainEffect, waitText, type RowEffect } from "./gain-text";
 import { digSaveEffect } from "./next-layer";
 import { moneyText, nameOf } from "./text";
 
-export { formatGain } from "./gain-text";
-
 /** その層にしか置けない機械（MachineDef.homeLayer）の案内。 */
 export interface HomeInfo {
   layer: string;

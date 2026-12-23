@@ -2,7 +2,8 @@
   // 見返す案内（「その他」→「遊び方のガイドを見る」）：全部の手順を、済んだ印つきで並べる。
   import { t } from "../content";
   import Dialog from "./Dialog.svelte";
-  import { guideReviewRows, type HudModel } from "./hud.svelte";
+  import { guideReviewRows } from "./guide-view";
+  import type { HudModel } from "./hud.svelte";
 
   let { hud, onclose, onback }: { hud: HudModel; onclose: () => void; onback: () => void } =
     $props();

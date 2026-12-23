@@ -30,18 +30,6 @@ import { recordList, type RecordList } from "./records";
 import { machineRow, type HomeInfo, type MergeRow } from "./shop-rows";
 import { moneyText, nameOf } from "./text";
 
-// 画面の部品は、これらも hud.svelte.ts（ここを丸ごと出し直している）から読む
-export { formatCount };
-export {
-  faceOnScreen,
-  guideReviewRows,
-  guideShift,
-  guideText,
-  overlaps,
-  type CameraInfo,
-} from "./guide-view";
-export type { LockedRow };
-
 export interface ShopRow {
   id: string;
   name: string;

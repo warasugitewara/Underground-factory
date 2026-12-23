@@ -1,8 +1,9 @@
 <script lang="ts">
   // ショップの「猫」タブ：猫ポイントで買う、猫の強化と機械のレベル上げ。
   import { t } from "../content";
+  import { formatCount } from "../core/numbers";
   import ShopRows from "./ShopRows.svelte";
-  import { formatCount, type HudModel } from "./hud.svelte";
+  import type { HudModel } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   // ショップの買う行（機械・効果・猫の強化・機械のレベル・設計図）。機械の行には、まとめる行が続くことがある。
   import { t } from "../content";
-  import type { HudModel, ShopRow } from "./hud.svelte";
+  import type { ShopRow } from "./hud-view";
+  import type { HudModel } from "./hud.svelte";
   import type { MachineRow, MergeRow } from "./shop-rows";
 
   type Row = ShopRow & Pick<MachineRow, "saved">;

@@ -5,7 +5,8 @@
   import LockedRows from "./LockedRows.svelte";
   import ShopRows from "./ShopRows.svelte";
   import { BUY_AMOUNTS } from "./buy-amount";
-  import { bottleneckText, type HudModel, type ShopRow } from "./hud.svelte";
+  import { bottleneckText, type ShopRow } from "./hud-view";
+  import type { HudModel } from "./hud.svelte";
   import { RATE_UNITS } from "./rate-unit";
   import type { MergeRow } from "./shop-rows";
 

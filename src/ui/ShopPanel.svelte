@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "../content";
+  import { formatCount } from "../core/numbers";
   import AchievementsPanel from "./AchievementsPanel.svelte";
   import CatPanel from "./CatPanel.svelte";
   import CityPanel from "./CityPanel.svelte";
@@ -9,7 +10,8 @@
   import MachinesPanel from "./MachinesPanel.svelte";
   import PrestigePanel from "./PrestigePanel.svelte";
   import SaveStatus from "./SaveStatus.svelte";
-  import { formatCount, shopTabs, type HudModel, type ShopTab } from "./hud.svelte";
+  import { shopTabs, type ShopTab } from "./hud-view";
+  import type { HudModel } from "./hud.svelte";
   import { rovingTab, tabKey } from "./keys";
 
   let { hud }: { hud: HudModel } = $props();

@@ -10,7 +10,8 @@ import type { SaveStatus } from "../save/autosave";
 import { slotIsAhead } from "../save/storage";
 import { downloadSaveFile, importText, toShareText } from "../save/transfer";
 import { loadBuyAmount, saveBuyAmount } from "./buy-amount";
-import { buildView, type CameraInfo, type HudView, type ShopTab } from "./hud-view";
+import type { CameraInfo } from "./guide-view";
+import { buildView, type HudView, type ShopTab } from "./hud-view";
 import { listenKeys } from "./keyboard";
 import type { KeyAction } from "./keys";
 import {
@@ -21,10 +22,6 @@ import {
 } from "./map-numbers";
 import { loadRateUnit, saveRateUnit, setRateUnit, type RateUnit } from "./rate-unit";
 import { announceGameEvents, Toasts, type Toast } from "./toasts.svelte";
-
-// 表示データ（hud-view.ts）とチップ（chips.ts）はここからも読めるようにしておく
-export * from "./chips";
-export * from "./hud-view";
 
 /** これより短い留守は「おかえり」を出さない（タブの切り替え程度）。 */
 const WELCOME_MIN_MS = 60_000;

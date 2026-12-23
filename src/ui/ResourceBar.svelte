@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "../content";
-  import { formatDepth, formatJa } from "../core/numbers";
-  import { formatCount, type HudModel } from "./hud.svelte";
+  import { formatCount, formatDepth, formatJa } from "../core/numbers";
+  import type { HudModel } from "./hud.svelte";
 
   let { hud }: { hud: HudModel } = $props();
   const v = $derived(hud.view);

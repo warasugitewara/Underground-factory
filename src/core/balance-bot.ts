@@ -11,7 +11,7 @@ import {
   mergeMachines,
 } from "./actions";
 import { canFeed, feedCat } from "./cat";
-import { advanceDepth, isUnlocked, unlockedLayers } from "./dig";
+import { advanceDepth, currentLayer, isUnlocked, unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
 import {
   affectedBySettings,
@@ -31,7 +31,7 @@ import {
 import { earn } from "./money";
 import { applyOffline } from "./offline";
 import { pendingBlueprints } from "./prestige";
-import { computeRates, currentLayer, type Rates } from "./rates";
+import { computeRates, type Rates } from "./rates";
 import { newGame } from "./state";
 import { tierOf, tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import { tick } from "./tick";

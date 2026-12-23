@@ -2,7 +2,8 @@
   // 地上の日付と時刻（24 分で一日）。上の帯に入れると帯が1段増えて地図がずれるので、地図の操作の列の上に浮かせる。
   // 日付が変わったら、日付を少しのあいだ光らせる（開いたときは光らせない）
   import { t } from "../content";
-  import { formatCount, type HudView } from "./hud.svelte";
+  import { formatCount } from "../core/numbers";
+  import type { HudView } from "./hud-view";
 
   let { clock }: { clock: HudView["clock"] } = $props();
 

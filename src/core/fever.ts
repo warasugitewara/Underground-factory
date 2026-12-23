@@ -1,11 +1,11 @@
 import { BALANCE } from "../content";
 import type { Content, Stage } from "../content";
 import { comboCount, SPECIAL_STAGES } from "./combo";
-import { unlockedLayers } from "./dig";
+import { currentLayer, unlockedLayers } from "./dig";
 import { collectEffects, mult } from "./effects";
 import { machineIndex } from "./machine-index";
 import { earn } from "./money";
-import { computeRates, currentLayer } from "./rates";
+import { computeRates } from "./rates";
 import { findSeasonOre } from "./season";
 import type {
   ActiveFever,

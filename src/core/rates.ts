@@ -21,9 +21,6 @@ import { computeProcess, type LineProcess, type MaterialFlow, type ProcessResult
 import { tierOutput, tierPower, tierUnits, type MergeTier } from "./tier";
 import type { GameState } from "./types";
 
-// 層は dig.ts が決める。レートと一緒に currentLayer を読むところのために、ここからも出す
-export { currentLayer };
-
 export interface LayerLine {
   layer: string;
   ore: number;

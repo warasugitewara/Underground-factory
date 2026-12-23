@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vite-plus/test";
 import { CONTENT } from "../content";
 import { buyMachines, buyUpgrade } from "./actions";
+import { currentLayer } from "./dig";
 import { machineGain, upgradeGain } from "./purchase-gain";
-import { computeRates, currentLayer, ratesFor } from "./rates";
+import { computeRates, ratesFor } from "./rates";
 import { newGame } from "./state";
 import type { GameState } from "./types";
 
