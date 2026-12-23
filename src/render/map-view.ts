@@ -74,7 +74,7 @@ export function uncovered(visible: Rect, cover: ScreenCover, zoom: number): Rect
 export const SPOT_CLEARANCE = 40;
 
 /** 鉱脈の印が画面の端で切れないように、見えている範囲から内側へ寄せる幅（世界の px）。 */
-export const HINT_INSET = 40;
+const HINT_INSET = 40;
 
 /**
  * 見えている四角（世界座標）を、鉱脈の置き場所の目安に直す（純粋）。

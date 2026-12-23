@@ -118,7 +118,7 @@ export function lineMarks(top: number): {
 
 // ---- 流れるもの ----
 /** 1 本のベルトに載せる数：流量（個/秒）に比例、上限あり。 */
-export const ITEMS_PER_FLOW = 2;
+const ITEMS_PER_FLOW = 2;
 export const MAX_ITEMS = 14;
 export function itemCount(flow: number): number {
   if (!(flow > 0)) return 0;
@@ -276,7 +276,7 @@ export interface CatBrain {
   lastMood: number;
   eatUntil: number;
 }
-export const CAT_SLEEP_BELOW = 10;
+const CAT_SLEEP_BELOW = 10;
 export const CAT_EAT_MS = 2500;
 /** 機嫌が「はっきり上がった」とみなす差（時間で下がる分は負なので混ざらない）。 */
 const MOOD_JUMP = 5;

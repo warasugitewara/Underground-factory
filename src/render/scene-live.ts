@@ -4,7 +4,7 @@
 import { Container, Graphics, type Text } from "pixi.js";
 import { t } from "../content/strings";
 import type { LayerLive, PowerLive } from "../core/live";
-import type { LineStage } from "../core/rates";
+import { LINE_STAGES, type LineStage } from "../core/rates";
 import { label } from "./draw-helpers";
 import { layerEarnText, lineMarks, powerLiveText, stageLiveText } from "./scene-logic";
 import { ZONES, type LayerStage } from "./world";
@@ -22,16 +22,14 @@ const BAR_INSET: Record<LayerStage, number> = { mine: 40, transport: 40, smelt: 
 /** 棒の行の、区画の中心と印の文字の隙間。 */
 const FLAG_GAP = 3;
 
-export const LIVE_COLOR = 0xffd98a;
-export const LIVE_POWER = 0x8fe3dc;
+const LIVE_COLOR = 0xffd98a;
+const LIVE_POWER = 0x8fe3dc;
 /** 足りない・詰まっているときの色（HUD の --warn）。 */
-export const LIVE_WARN = 0xff8a65;
+const LIVE_WARN = 0xff8a65;
 const BAR_TRACK = 0x120e09;
 const BAR_FILL = 0xf2a33a;
 const BAR_POWER = 0x4cc9c0;
 const EARN_COLOR = 0xffd08a;
-
-const LINE: readonly LineStage[] = ["mine", "transport", "smelt"];
 
 interface Slot {
   text: Text;
@@ -115,7 +113,7 @@ export class LayerLiveView {
       const f = Math.round(w * Math.min(1, Math.max(0, util)));
       if (f > 0) g.rect(x, y, f, BAR_H).fill(color);
     };
-    for (const st of LINE) {
+    for (const st of LINE_STAGES) {
       const s = this.stages[st];
       const v = l.stages[st];
       s.text.visible = !!v;
