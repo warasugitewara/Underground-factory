@@ -2,7 +2,7 @@
 import { byId, t } from "../content";
 import type { Content } from "../content";
 import { ORE_LAB_ID } from "../content/process";
-import type { LineProcess } from "../core/process";
+import type { ProcessStageFlow } from "../core/process";
 import { ratesFor } from "../core/rates";
 import type { GameState } from "../core/types";
 import { nameOf } from "./text";
@@ -19,10 +19,10 @@ export interface ProcessLineView {
 /** 倍率を小数1桁に（切り捨て。×5.0 は全部処理したときだけ）。 */
 const mulOneDecimal = (m: number) => (Math.floor(m * 10 + 1e-9) / 10).toFixed(1);
 
-/** 鉱石処理の段で、材料が足りずに止まっている分の文（「洗浄機：水が足りず 50%」）。 */
-export function processShortTexts(c: Content, proc: LineProcess | undefined): string[] {
+/** 鉱石処理の段 stages で、材料が足りずに止まっている分の文（「洗浄機：水が足りず 50%」）。 */
+export function processShortTexts(c: Content, stages: readonly ProcessStageFlow[]): string[] {
   const out: string[] = [];
-  for (const st of proc?.stages ?? []) {
+  for (const st of stages) {
     if (!st.material || !(st.demand > 0) || st.supplied >= 1) continue;
     out.push(
       t("ui.process.short", {
@@ -46,6 +46,6 @@ export function processLineView(s: GameState, c: Content, layer: string): Proces
   return {
     layer,
     text: t("ui.process.line", { mul: mulOneDecimal(proc?.mul ?? 1) }),
-    short: processShortTexts(c, proc),
+    short: processShortTexts(c, proc?.stages ?? []),
   };
 }
