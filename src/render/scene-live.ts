@@ -5,8 +5,8 @@ import { Container, Graphics, type Text } from "pixi.js";
 import { t } from "../content/strings";
 import type { LayerLive, PowerLive } from "../core/live";
 import type { LineStage } from "../core/rates";
+import { label } from "./draw-helpers";
 import { layerEarnText, lineMarks, powerLiveText, stageLiveText } from "./scene-logic";
-import { label } from "./scene-terrain";
 import { ZONES, type LayerStage } from "./world";
 
 /**

@@ -1,7 +1,8 @@
 // 動くもの：鉱脈フィーバーの光る鉱脈と、地上を歩く猫。
+import { Container, Graphics, type Sprite } from "pixi.js";
 import { catSpriteName } from "../art/sprites/cat-look";
-import { Container, Graphics, Sprite } from "pixi.js";
 import type { GameState } from "../core/types";
+import { pixelSprite } from "./draw-helpers";
 import {
   CAT_HISS_S,
   CAT_PET_S,
@@ -28,9 +29,7 @@ export class FeverSpotView {
   private at: { x: number; y: number } | null = null;
 
   constructor(private tex: SpriteTextures) {
-    this.sprite = new Sprite(tex.first("fever-vein"));
-    this.sprite.anchor.set(0.5);
-    this.sprite.scale.set(PX);
+    this.sprite = pixelSprite(tex.first("fever-vein"), 0.5);
     this.view.addChild(this.glow, this.sprite);
     this.view.visible = false;
   }
@@ -96,20 +95,14 @@ export class CatView {
   still = false;
 
   constructor(private tex: SpriteTextures) {
-    this.sprite = new Sprite(tex.first("cat-walk"));
-    this.sprite.anchor.set(0.5, 1);
-    this.sprite.scale.set(PX);
+    this.sprite = pixelSprite(tex.first("cat-walk"), 0.5, 1);
     for (let i = 0; i < CAT_HEARTS; i++) {
-      const s = new Sprite(tex.first("cat-heart"));
-      s.anchor.set(0.5, 1);
-      s.scale.set(PX);
+      const s = pixelSprite(tex.first("cat-heart"), 0.5, 1);
       s.visible = false;
       this.hearts.addChild(s);
       this.heartSprites.push({ s, at: Number.NEGATIVE_INFINITY, x: 0, y: 0 });
     }
-    this.angry = new Sprite(tex.first("cat-angry"));
-    this.angry.anchor.set(0.5, 1);
-    this.angry.scale.set(PX);
+    this.angry = pixelSprite(tex.first("cat-angry"), 0.5, 1);
     this.angry.visible = false;
     this.hearts.addChild(this.angry);
   }

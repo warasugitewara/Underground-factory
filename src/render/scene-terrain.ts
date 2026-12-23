@@ -3,18 +3,28 @@ import {
   BufferImageSource,
   Container,
   Graphics,
-  Sprite,
-  Text,
+  type Sprite,
+  type Text,
   Texture,
-  TilingSprite,
+  type TilingSprite,
 } from "pixi.js";
 import { t } from "../content/strings";
 import type { Content } from "../content/types";
 import { skyAt } from "../core/daytime";
 import type { LiveView } from "../core/live";
+import {
+  drawArrow,
+  label,
+  pixelSprite,
+  pixelTiles,
+  place,
+  rectSprite,
+  shade,
+} from "./draw-helpers";
 import { LayerLiveView } from "./scene-live";
 import {
   PX,
+  SURFACE_BELT,
   beltFrame,
   layerGeometry,
   lineMarks,
@@ -32,7 +42,6 @@ import {
   NAME_Y,
   SHAFT_X,
   SURFACE_H,
-  SURFACE_SPOTS,
   WORLD_W,
   ZONES,
   type BeltReach,
@@ -40,7 +49,6 @@ import {
   type WorldLayout,
 } from "./world";
 
-export const FONT = '"DotGothic16", monospace';
 /**
  * 世界の四角の外も、景色を続けて描く幅（世界 px）。右は縮小したときやショップの下、上下は世界より
  * 背の高い画面で見える：空は空、地上は地面、地下はその深さの岩（暗がりもそのまま）が続く。
@@ -54,47 +62,9 @@ const STAR_TILE = { w: 256, h: 64 } as const;
 const STAR_BOTTOM = GROUND_Y - 40;
 const SHAFT_W = 64;
 const SHAFT_LEFT = SHAFT_X - SHAFT_W / 2;
-/** 地上ベルト：縦穴の脇から固定の出荷所まで。 */
-export const SURFACE_BELT = { x0: SHAFT_X + 32, x1: SURFACE_SPOTS.depot.x + 24 };
 /** 工程の見出しと矢印の色（流れの工程は琥珀、電力は青緑）。 */
 const LINE_COLOR = 0xffd98a;
 const POWER_COLOR = 0x8fe3dc;
-const OUTLINE = 0x120e09;
-
-/** 右向きの矢印のドット（中心からのドット単位の x, y, w, h）：軸と、7・5・3・1 段の先。 */
-const ARROW_RIGHT: ReadonlyArray<readonly [number, number, number, number]> = [
-  [-5, -1, 6, 2],
-  [1, -4, 1, 8],
-  [2, -3, 1, 6],
-  [3, -2, 1, 4],
-  [4, -1, 1, 2],
-];
-/** ドットの矢印（PX 倍、1 ドットの影付き）。(cx, cy) が中心。 */
-export function drawArrow(
-  g: Graphics,
-  cx: number,
-  cy: number,
-  dir: "right" | "up",
-  color: number,
-): void {
-  // 上向きは右向きを 90° 回す：(x, y) → (y, −x)
-  const cells = ARROW_RIGHT.map(([x, y, w, h]) =>
-    dir === "right" ? ([x, y, w, h] as const) : ([y, -(x + w), h, w] as const),
-  );
-  for (const [ox, fill] of [
-    [PX, OUTLINE],
-    [0, color],
-  ] as const) {
-    for (const [x, y, w, h] of cells) {
-      g.rect(cx + x * PX + ox, cy + y * PX + ox, w * PX, h * PX).fill(fill);
-    }
-  }
-}
-
-export function shade(rgb: number, f: number): number {
-  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
-  return (ch((rgb >> 16) & 255) << 16) | (ch((rgb >> 8) & 255) << 8) | ch(rgb & 255);
-}
 
 /**
  * まだ届いていない層の覆い。最前線より下の暗がり（0.65）に重ねても岩の模様が見える濃さにする
@@ -149,31 +119,6 @@ function setAlpha(g: Graphics, a: number): void {
   g.visible = a > 0.004;
 }
 
-function rectSprite(color: number, alpha = 1): Sprite {
-  const s = new Sprite(Texture.WHITE);
-  s.tint = color;
-  s.alpha = alpha;
-  return s;
-}
-function place(s: Sprite | TilingSprite, r: Rect): void {
-  s.position.set(r.x, r.y);
-  s.width = r.w;
-  s.height = r.h;
-}
-export function label(text: string, size: number, fill: number): Text {
-  const tx = new Text({
-    text,
-    style: {
-      fontFamily: FONT,
-      fontSize: size,
-      fill,
-      stroke: { color: 0x120e09, width: 4 },
-    },
-  });
-  tx.resolution = 2;
-  return tx;
-}
-
 interface LayerParts {
   ground: TilingSprite;
   belts: { inn: TilingSprite; out: TilingSprite; turn: TilingSprite | null } | null;
@@ -217,7 +162,6 @@ export class Terrain {
   still = false;
   private surfaceBelt: TilingSprite;
   private hover = false;
-  private starTile: Texture | null = null;
   /** 昼の空・朝焼けと夕焼けの空（buildSky で作る）。 */
   private daySky!: Graphics;
   private glowSky!: Graphics;
@@ -234,22 +178,15 @@ export class Terrain {
   ) {
     this.buildSky();
     // 掘削面は 96x48 の絵を 2 倍で1枚（並べて繰り返さない）
-    this.faceTiles = new TilingSprite({
-      texture: tex.first("dig-face"),
-      width: FACE_W,
-      height: FACE_H,
-      tileScale: { x: PX, y: PX },
-    });
-    this.pick = new Sprite(tex.first("dig-pick"));
-    this.pick.scale.set(PX);
+    this.faceTiles = pixelTiles(tex.first("dig-face"), { x: 0, y: 0, w: FACE_W, h: FACE_H });
+    this.pick = pixelSprite(tex.first("dig-pick"));
     this.face.addChild(this.faceTiles, this.faceGlow, this.pick);
-    this.surfaceBelt = new TilingSprite({
-      texture: tex.first("belt"),
-      width: SURFACE_BELT.x1 - SURFACE_BELT.x0,
-      height: 16 * PX,
-      tileScale: { x: PX, y: PX },
+    this.surfaceBelt = pixelTiles(tex.first("belt"), {
+      x: SURFACE_BELT.x0,
+      y: GROUND_Y - 16 * PX + 8,
+      w: SURFACE_BELT.x1 - SURFACE_BELT.x0,
+      h: 16 * PX,
     });
-    this.surfaceBelt.position.set(SURFACE_BELT.x0, GROUND_Y - 16 * PX + 8);
     this.life = new SurfaceLife(tex);
     this.people = this.life.people;
     this.buildSurface();
@@ -297,19 +234,11 @@ export class Terrain {
     g.rect(0, GROUND_Y, fullW, 2).fill(0x8a6a44);
     this.back.addChild(g);
     // 世界の外の星：右の外（星の出る高さ）と、上の外
-    this.starTile = starTexture();
-    const stars = (x: number, y: number, w: number, h: number) => {
-      const t = new TilingSprite({
-        texture: this.starTile!,
-        width: w,
-        height: h,
-        tileScale: { x: PX, y: PX },
-      });
-      t.position.set(x, y);
-      this.back.addChild(t);
-    };
-    stars(WORLD_W, -OUTSIDE_Y, OUTSIDE_X, OUTSIDE_Y + STAR_BOTTOM);
-    stars(0, -OUTSIDE_Y, WORLD_W, OUTSIDE_Y);
+    const stars = starTexture();
+    this.back.addChild(
+      pixelTiles(stars, { x: WORLD_W, y: -OUTSIDE_Y, w: OUTSIDE_X, h: OUTSIDE_Y + STAR_BOTTOM }),
+      pixelTiles(stars, { x: 0, y: -OUTSIDE_Y, w: WORLD_W, h: OUTSIDE_Y }),
+    );
     // 昼の空と、朝焼け・夕焼けの空。夜の空（と星）の上に重ねて、濃さ（alpha）だけを毎フレーム変える
     // （描き直さない）。世界の外の空も同じ広さで覆う
     this.daySky = skyBands(DAY_BANDS, fullW);
@@ -378,19 +307,14 @@ export class Terrain {
     layout.layers.forEach((l, i) => {
       const def = this.c.layers[i]!;
       // 地面は世界の右の外まで、いちばん下の層は世界の下の外まで続く
-      const ground = new TilingSprite({
-        texture: this.tex.groundOf(l.id),
-        width: l.rect.w + OUTSIDE_X,
-        height: l.rect.h + (i === layout.layers.length - 1 ? OUTSIDE_Y : 0),
-        tileScale: { x: PX, y: PX },
-      });
-      ground.position.set(l.rect.x, l.rect.y);
+      const area = outside(l.rect, i === layout.layers.length - 1);
+      const ground = pixelTiles(this.tex.groundOf(l.id), area);
       this.back.addChild(ground);
       const geo = layerGeometry(l.rect.y, l.reach);
 
       if (!l.unlocked) {
         const veil = rectSprite(0x060504, LOCKED_VEIL);
-        place(veil, outside(l.rect, i === layout.layers.length - 1));
+        place(veil, area);
         const tx = label(t("map.unknownLayer", { depth: def.startDepth }), 28, 0xb4a792);
         tx.anchor.set(0.5);
         const home = { x: WORLD_W / 2, y: l.rect.y + Math.min(l.rect.h, 384) / 2 };
@@ -422,17 +346,10 @@ export class Terrain {
   /** 層のベルト（行き・帰り、精錬の無い層は折り返しも）。流れの機械が無い層は無し。 */
   private buildBelts(geo: LayerGeometry): LayerParts["belts"] {
     if (geo.reach === "none") return null;
-    const belt = (x0: number, x1: number, y: number) => {
-      const b = new TilingSprite({
-        texture: this.tex.first("belt"),
-        width: Math.abs(x1 - x0),
-        height: 16 * PX,
-        tileScale: { x: PX, y: PX },
-      });
-      b.position.set(Math.min(x0, x1), y - 8 * PX);
-      this.belts.addChild(b);
-      return b;
-    };
+    const belt = (x0: number, x1: number, y: number) =>
+      this.belts.addChild(
+        pixelTiles(this.tex.first("belt"), { x: x0, y: y - 8 * PX, w: x1 - x0, h: 16 * PX }),
+      );
     let turn: TilingSprite | null = null;
     if (geo.turn) {
       // 下向きのベルト：横向きのベルトを 90° 回す（模様の右が下）。行きと帰りのベルトの帯を覆う長さ

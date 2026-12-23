@@ -1,7 +1,7 @@
 // 演出：クリックした場所から浮かぶ「+X G」と、飛び散る岩のかけら。フィーバーのコンボの光の輪。
 // 文字は画面座標の上層に描く（拡大率に関係なく読みやすい大きさにするため）。
 import { Container, Graphics, type Text } from "pixi.js";
-import { label } from "./scene-terrain";
+import { label } from "./draw-helpers";
 
 type Pt = { x: number; y: number };
 interface Floater {

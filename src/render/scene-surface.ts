@@ -2,8 +2,9 @@
 // 昼夜（core/daytime.ts）の太陽と月。
 // ゲームの数字には関わらない飾り。数は決まっていて（スプライト 30 個ほど）、機械の台数では増えない。
 // 地上が画面に見えていないときは何も更新しない。動きを減らす設定では、車輪（実際の流れの速さ）だけ動かす。
-import { Container, Graphics, Sprite, Texture } from "pixi.js";
+import { Container, Graphics, type Sprite } from "pixi.js";
 import { moonAt, sunAt, type Arc, type SkyLight } from "../core/daytime";
+import { pixelSprite, place, rectSprite } from "./draw-helpers";
 import { PX, beltFrame, type BeltClock } from "./scene-logic";
 import {
   WORKSHOP_CHIMNEY,
@@ -108,11 +109,13 @@ export class SurfaceLife {
     let seed = 777;
     const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
     for (let i = 0; i < TWINKLE; i++) {
-      const s = new Sprite(Texture.WHITE);
-      s.tint = 0xefe6d8;
-      s.width = 2;
-      s.height = 2;
-      s.position.set(Math.floor(rnd() * WORLD_W), Math.floor(rnd() * (GROUND_Y - 70)));
+      const s = rectSprite(0xefe6d8);
+      place(s, {
+        x: Math.floor(rnd() * WORLD_W),
+        y: Math.floor(rnd() * (GROUND_Y - 70)),
+        w: 2,
+        h: 2,
+      });
       const base = 0.3 + rnd() * 0.3;
       s.alpha = base;
       this.stars.push({ s, speed: 1.2 + rnd() * 2, phase: rnd() * 6.28, base });
@@ -120,17 +123,14 @@ export class SurfaceLife {
     }
 
     // 太陽と月（星より前、建物より後ろ）。setDaytime が動かす
-    this.sun = this.sprite("sun");
-    this.moon = this.sprite("moon");
-    for (const sp of [this.sun, this.moon]) {
-      sp.anchor.set(0.5);
-      sp.visible = false;
-    }
+    this.sun = pixelSprite(tex.first("sun"), 0.5);
+    this.moon = pixelSprite(tex.first("moon"), 0.5);
+    for (const sp of [this.sun, this.moon]) sp.visible = false;
     this.behind.addChild(this.moon, this.sun);
 
     // 工場都市の建物（星より前、やぐらの旗と本社の列より後ろ）。完成するまで出さない
     this.city = CITY_SPOTS.map((at, i) => {
-      const sp = this.sprite(`city-${i + 1}`);
+      const sp = pixelSprite(tex.first(`city-${i + 1}`));
       sp.position.set(at.x, GROUND_Y + 4 - sp.height);
       // 本社の列より奥に見えるよう、少しだけ暗く
       sp.tint = 0xd6cdbf;
@@ -140,20 +140,19 @@ export class SurfaceLife {
     this.behind.addChild(...this.city);
 
     // やぐらの巻き上げ車輪（地上へ上がる流れの速さで回る）と、横木の右端の旗
-    this.wheel = this.sprite("headframe-wheel");
-    this.wheel.anchor.set(0.5);
+    this.wheel = pixelSprite(tex.first("headframe-wheel"), 0.5);
     this.wheel.position.set(SHAFT_X, HEADFRAME_TOP - 6);
     const pole = new Graphics();
     const poleX = SHAFT_X + 44;
     pole.rect(poleX, HEADFRAME_TOP - 30, 2, 30).fill(0x5a3a1e);
     pole.rect(poleX - 1, HEADFRAME_TOP - 32, 4, 3).fill(0xffd98a);
-    this.flag = this.sprite("flag");
+    this.flag = pixelSprite(tex.first("flag"));
     this.flag.position.set(poleX + 2, HEADFRAME_TOP - 30);
     this.behind.addChild(pole, this.flag, this.wheel);
 
     // 固定の建物（ほかと同じ 2 倍）。工房は建てるまで出さない
     const building = (name: string, at: Rect) => {
-      const sp = this.sprite(name);
+      const sp = pixelSprite(tex.first(name));
       sp.position.set(at.x, at.y + at.h + 4 - sp.height);
       return sp;
     };
@@ -169,25 +168,14 @@ export class SurfaceLife {
     this.hqSmoke = this.smoke(SURFACE_SPOTS.hq.x + 26 * PX, top + 2 * PX, 0.6);
     this.shopSmoke = this.smoke(0, 0, 0);
 
-    this.workers = ROUTES.map(() => {
-      const w = this.sprite("worker");
-      w.anchor.set(0.5, 1);
-      return w;
-    });
+    this.workers = ROUTES.map(() => pixelSprite(tex.first("worker"), 0.5, 1));
     this.people.addChild(...this.workers);
-  }
-
-  private sprite(name: string): Sprite {
-    const s = new Sprite(this.tex.first(name));
-    s.scale.set(PX);
-    return s;
   }
 
   private smoke(x: number, y: number, amount: number): Smoke {
     const puffs: Sprite[] = [];
     for (let i = 0; i < PUFFS; i++) {
-      const p = this.sprite("smoke");
-      p.anchor.set(0.5);
+      const p = pixelSprite(this.tex.first("smoke"), 0.5);
       p.alpha = 0;
       puffs.push(p);
       this.front.addChild(p);

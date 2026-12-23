@@ -1,13 +1,13 @@
 // 機械：1 台ずつスプライトを持ち、コマ送りする。画面外は visible=false（カリング）。
-import { Container, Graphics, Sprite, type Text } from "pixi.js";
+import { Container, Graphics, type Sprite, type Text } from "pixi.js";
 import { slotSpriteName } from "../art/registry";
 import { t } from "../content/strings";
 import type { Content, MachineDef } from "../content/types";
 import { animKey, type LiveView } from "../core/live";
 import { tierOf } from "../core/tier";
 import type { GameState } from "../core/types";
+import { label, pixelSprite } from "./draw-helpers";
 import { intersects, PX } from "./scene-logic";
-import { label } from "./scene-terrain";
 import type { SpriteTextures } from "./textures";
 import type { Rect, WorldLayout } from "./world";
 
@@ -85,13 +85,11 @@ export class Machines {
       if (!e || e.name !== name) {
         e?.sprite.destroy();
         e?.badge?.destroy();
-        const sprite = new Sprite(this.tex.first(name));
-        sprite.scale.set(PX);
+        const sprite = pixelSprite(this.tex.first(name));
         const tier = tierOf(m);
         let badge: Sprite | null = null;
         if (tier > 1) {
-          badge = new Sprite(this.tex.first(`tier-${tier}`));
-          badge.scale.set(PX);
+          badge = pixelSprite(this.tex.first(`tier-${tier}`));
           this.badges.addChild(badge);
         }
         const phase = (m.id * 0.37) % 1;

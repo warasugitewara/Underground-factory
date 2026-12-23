@@ -1,8 +1,8 @@
 // はじめての一掘りの案内（「ここをクリック！」）。画面座標で、掘削面の上に付いていく。一度掘ると消える。
 import type { Text } from "pixi.js";
 import { t } from "../content/strings";
+import { label } from "./draw-helpers";
 import { digHint, digHintAlpha } from "./scene-logic";
-import { label } from "./scene-terrain";
 
 /** 掘削面と、画面の端からの余白（画面 px）。 */
 const MARGIN = 8;

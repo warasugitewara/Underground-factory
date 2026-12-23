@@ -1,19 +1,19 @@
 // 流れるもの：ベルト上の鉱石・インゴット（流量に比例、上限あり）、縦穴の昇降、地上の出荷ベルト、
 // ボトルネックの警告マークと、詰まった工程の手前に溜まる鉱石（見た目だけ）。
-import { Container, Sprite, type Texture } from "pixi.js";
+import { Container, type Sprite, type Texture } from "pixi.js";
 import type { LayerLine } from "../core/rates";
+import { pixelSprite } from "./draw-helpers";
 import {
   congestion,
   contains,
   itemCount,
   lanePositions,
   layerGeometry,
-  PX,
+  SURFACE_BELT,
   zoneX,
   type BeltClock,
   type JamStage,
 } from "./scene-logic";
-import { SURFACE_BELT } from "./scene-terrain";
 import type { SpriteTextures } from "./textures";
 import { GROUND_Y, SHAFT_X, SURFACE_SPOTS, type Rect, type WorldLayout } from "./world";
 
@@ -28,7 +28,6 @@ const DEPOT = SURFACE_SPOTS.depot;
 class Pool {
   readonly view = new Container();
   private used = 0;
-  constructor(private scale: number) {}
   begin(): void {
     this.used = 0;
   }
@@ -36,9 +35,7 @@ class Pool {
     if (!contains(view, { x, y })) return null;
     let sp = this.view.children[this.used] as Sprite | undefined;
     if (!sp) {
-      sp = new Sprite(tex);
-      sp.anchor.set(0.5);
-      sp.scale.set(this.scale);
+      sp = pixelSprite(tex, 0.5);
       this.view.addChild(sp);
     }
     sp.texture = tex;
@@ -54,8 +51,8 @@ class Pool {
 }
 
 export class Flow {
-  readonly items: Pool = new Pool(PX);
-  readonly marks: Pool = new Pool(PX);
+  readonly items = new Pool();
+  readonly marks = new Pool();
 
   constructor(private tex: SpriteTextures) {}
 

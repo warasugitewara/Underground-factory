@@ -26,7 +26,7 @@ vi.mock("pixi.js", () => {
   }
   return { Container, Graphics };
 });
-vi.mock("./scene-terrain", () => {
+vi.mock("./draw-helpers", () => {
   class FakeText {
     visible = true;
     x = 0;

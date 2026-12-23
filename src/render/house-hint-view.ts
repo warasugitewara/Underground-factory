@@ -1,11 +1,11 @@
 // 地上の猫小屋の上の目印：吹き出しと「押すと家に入れる」。まだ家に入ったことがない（家具が買えるように
 // なってからまだ入っていない）あいだだけ出す（core/house.ts の houseNews）。入ると消える。
-import { Container, Sprite } from "pixi.js";
+import { Container, type Sprite } from "pixi.js";
 import { t } from "../content/strings";
 import { houseNews } from "../core/house";
 import type { GameState } from "../core/types";
+import { label, pixelSprite } from "./draw-helpers";
 import { PX } from "./scene-logic";
-import { label } from "./scene-terrain";
 import type { SpriteTextures } from "./textures";
 import { SURFACE_SPOTS } from "./world";
 
@@ -19,9 +19,7 @@ export class HouseHintView {
 
   constructor(tex: SpriteTextures) {
     const h = SURFACE_SPOTS.catHouse;
-    this.bubble = new Sprite(tex.first("house-hint"));
-    this.bubble.anchor.set(0.5, 1);
-    this.bubble.scale.set(PX);
+    this.bubble = pixelSprite(tex.first("house-hint"), 0.5, 1);
     this.bubble.position.set(h.x + h.w / 2, h.y + 4);
     const text = label(t("ui.house.mapHint"), 13, 0xffd98a);
     text.anchor.set(0.5, 1);

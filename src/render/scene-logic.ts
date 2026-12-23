@@ -10,6 +10,7 @@ import {
   ROWS,
   SHAFT_X,
   SLOT,
+  SURFACE_SPOTS,
   ZONES,
   type BeltReach,
   type LayerStage,
@@ -70,6 +71,9 @@ export function layerGeometry(top: number, reach: BeltReach = "smelt"): LayerGeo
     warnY: laneInY - 44,
   };
 }
+
+/** 地上ベルト：縦穴の脇から固定の出荷所まで。 */
+export const SURFACE_BELT = { x0: SHAFT_X + 32, x1: SURFACE_SPOTS.depot.x + 24 };
 
 /** 流れの順の工程（この間に矢印を描く）。 */
 const FLOW_STAGES: readonly LayerStage[] = ["mine", "transport", "smelt"];

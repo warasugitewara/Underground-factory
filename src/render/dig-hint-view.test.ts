@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { t } from "../content";
 
 // 文字の絵は描かない：大きさの決まった代わりに差し替える
-vi.mock("./scene-terrain", () => ({
+vi.mock("./draw-helpers", () => ({
   label: (text: string) => ({
     text,
     visible: true,
