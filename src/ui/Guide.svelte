@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from "svelte";
   import { t } from "../content";
   import { faceOnScreen, guideShift, guideText } from "./guide-view";
   import type { HudModel } from "./hud.svelte";
@@ -32,8 +31,9 @@
       return;
     }
     const r = box.getBoundingClientRect();
-    // いまのずらしを引いた、もとの場所で測る
-    const now = untrack(() => shift);
+    // もとの場所で測る：画面でいま実際に掛かっているずらしを引く。shift を引くと、動いている途中
+    // （0.15 秒）の分だけ場所を読み違え、ずらすのと戻すのを繰り返して帯が揺れ続けることがある
+    const now = new DOMMatrixReadOnly(getComputedStyle(box).transform).m42;
     const natural = { x: r.left, y: r.top - now, w: r.width, h: r.height };
     const face = faceOnScreen(hud.game.state, hud.game.content, cam);
     // 掘削面と、その上に出る「ここをクリックして掘る」の行

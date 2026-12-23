@@ -192,3 +192,27 @@ test("the guide pill moves below the dig face instead of vanishing", async ({ pa
   await expect(guide).toBeVisible();
   await expect.poll(async () => overlap(await boxOf(guide), await digFaceBox(page))).toBe(false);
 });
+
+test("the guide pill comes to rest when the dig face only just touches it", async ({ page }) => {
+  await boot(page);
+  const guide = page.getByTestId("guide");
+  await expect(guide).toBeVisible();
+  const pill = await boxOf(guide);
+  // 掘削面の上の「ここをクリックして掘る」の行（40px）が、帯の下端に少しだけ重なるところへ地図を動かす。
+  // 帯は一度だけよけて止まる（以前は、ずらすのと戻すのを繰り返して揺れ続けることがあった）
+  for (const touch of [3, 8, 13]) {
+    const face = await digFaceBox(page);
+    await scrollMap(page, face, bottom(pill) + 40 - touch + center(face).y - face.y);
+    await page.waitForTimeout(400);
+    const moves = await guide.evaluate(async (el) => {
+      let n = 0;
+      const watch = new MutationObserver((list) => (n += list.length));
+      watch.observe(el, { attributes: true, attributeFilter: ["style"] });
+      await new Promise((ok) => setTimeout(ok, 600));
+      watch.disconnect();
+      return n;
+    });
+    expect(moves, `${touch}px 重なるとき、帯が動いた回数`).toBe(0);
+    expect(overlap(await boxOf(guide), await digFaceBox(page))).toBe(false);
+  }
+});
