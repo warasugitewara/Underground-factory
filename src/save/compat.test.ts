@@ -47,6 +47,20 @@ function played() {
   return g.state;
 }
 
+/** 中身の JSON を、版 v の正しい封筒に入れる。encode を通さないので、古い形や壊れた値のセーブも作れる。 */
+function envelopeOf(data: string, v = 1, savedAt = 1, tab?: string): string {
+  return JSON.stringify({ app: "underground-factory", v, savedAt, sum: checksum(data), data, tab });
+}
+/** envelopeOf に、値（GameState の形）のまま渡すもの。 */
+const envelope = (data: unknown, v?: number, savedAt?: number, tab?: string): string =>
+  envelopeOf(JSON.stringify(data), v, savedAt, tab);
+
+/** localStorage の代わり。 */
+function mem() {
+  const m = new Map<string, string>();
+  return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => void m.set(k, v) };
+}
+
 describe("save compatibility with the first published version (r3)", () => {
   it("writes save version 1", () => {
     expect(SAVE_VERSION).toBe(1);
@@ -108,16 +122,7 @@ describe("save compatibility with the first published version (r3)", () => {
 
   it("still loads a save written while the version was briefly 2 (same format)", () => {
     const s = played();
-    const data = JSON.stringify({ ...s, version: 2 });
-    const text = JSON.stringify({
-      app: "underground-factory",
-      v: 2,
-      savedAt: 9,
-      sum: checksum(data),
-      data,
-      tab: "t",
-    });
-    const r = decode(text);
+    const r = decode(envelope({ ...s, version: 2 }, 2, 9, "t"));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.state.money).toBe(s.money);
@@ -128,15 +133,7 @@ describe("save compatibility with the first published version (r3)", () => {
   it("defaults a missing or broken cat.nextFindAt instead of rejecting the save", () => {
     const s = newGame(50) as unknown as { cat: Record<string, unknown> };
     s.cat.nextFindAt = "soon";
-    const data = JSON.stringify(s);
-    const text = JSON.stringify({
-      app: "underground-factory",
-      v: 1,
-      savedAt: 50,
-      sum: checksum(data),
-      data,
-    });
-    const r = decode(text);
+    const r = decode(envelope(s, 1, 50));
     expect(r.ok && r.state.cat.nextFindAt).toBe(50 + BALANCE.catFindIntervalMs[0]);
   });
 
@@ -150,15 +147,7 @@ describe("save compatibility with the first published version (r3)", () => {
     // 版2を書いたのは調整後の版だけ
     const s = played() as unknown as Record<string, unknown>;
     delete s.balanceRev;
-    const data = JSON.stringify({ ...s, version: 2 });
-    const text = JSON.stringify({
-      app: "underground-factory",
-      v: 2,
-      savedAt: 9,
-      sum: checksum(data),
-      data,
-    });
-    const v2 = decode(text);
+    const v2 = decode(envelope({ ...s, version: 2 }, 2, 9));
     expect(v2.ok && v2.state.balanceRev).toBe(BALANCE_REV);
     // 印は古いページを通っても消えない
     const old = decodeV1(encode(newGame(1), 1));
@@ -173,15 +162,7 @@ describe("save compatibility with the first published version (r3)", () => {
     for (const broken of [undefined, null, "x", { step: -1, hidden: false }, { step: 1 }]) {
       const raw = newGame(20) as unknown as Record<string, unknown>;
       raw.guide = broken;
-      const data = JSON.stringify(raw);
-      const text = JSON.stringify({
-        app: "underground-factory",
-        v: 1,
-        savedAt: 20,
-        sum: checksum(data),
-        data,
-      });
-      const r = decode(text);
+      const r = decode(envelope(raw, 1, 20));
       expect(r.ok && r.state.guide).toEqual({ step: "dig", hidden: false, closeAt: 0 });
     }
   });
@@ -194,15 +175,7 @@ describe("save compatibility with the first published version (r3)", () => {
     raw.cat.lastFedAt = 20;
     raw.blueprints = { total: 4, unspent: 4, upgrades: [] };
     delete (raw as Record<string, unknown>).guide;
-    const data = JSON.stringify(raw);
-    const text = JSON.stringify({
-      app: "underground-factory",
-      v: 1,
-      savedAt: 30,
-      sum: checksum(data),
-      data,
-    });
-    const r = decode(text);
+    const r = decode(envelope(raw, 1, 30));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const g = new Game({ content: CONTENT, state: r.state, rng: seededRng(1) });
@@ -213,15 +186,7 @@ describe("save compatibility with the first published version (r3)", () => {
   it("converts the numeric step written before the guide used step ids", () => {
     const raw = newGame(40) as unknown as Record<string, unknown>;
     raw.guide = { step: 1, hidden: true, closeAt: 0 };
-    const data = JSON.stringify(raw);
-    const text = JSON.stringify({
-      app: "underground-factory",
-      v: 1,
-      savedAt: 40,
-      sum: checksum(data),
-      data,
-    });
-    const r = decode(text);
+    const r = decode(envelope(raw, 1, 40));
     expect(r.ok && r.state.guide).toEqual({ step: "drill", hidden: true, closeAt: 0 });
   });
 });
@@ -233,17 +198,6 @@ describe("stage specials in saves (no version bump)", () => {
     s.fever.active = [{ kind: "frenzy", endsAt: s.now + 40_000 }];
     s.fever.specials = [{ stage: "transport", mul: 2.3, endsAt: s.now + 20_000 }];
     return s;
-  }
-  /** data を書き換えた、版 v の封筒。 */
-  function envelope(data: unknown, v = 1): string {
-    const text = JSON.stringify(data);
-    return JSON.stringify({
-      app: "underground-factory",
-      v,
-      savedAt: 1,
-      sum: checksum(text),
-      data: text,
-    });
   }
 
   it("the OLD v1 decoder accepts a save written while a special is active, and keeps it", () => {
@@ -401,16 +355,6 @@ describe("layer settings in saves (no version bump, new top-level field)", () =>
     });
     return s;
   }
-  function envelope(data: unknown, v = 1): string {
-    const text = JSON.stringify(data);
-    return JSON.stringify({
-      app: "underground-factory",
-      v,
-      savedAt: 1,
-      sum: checksum(text),
-      data: text,
-    });
-  }
 
   it("the OLD v1 decoder accepts it, and writing its state back keeps the settings", () => {
     const s = withSettings();
@@ -532,16 +476,6 @@ describe("machine tiers in saves (no version bump, optional tier field)", () => 
     expect(s.machines.filter((m) => m.tier === 3)).toHaveLength(1);
     return s;
   }
-  function envelope(data: unknown, v = 1): string {
-    const text = JSON.stringify(data);
-    return JSON.stringify({
-      app: "underground-factory",
-      v,
-      savedAt: 1,
-      sum: checksum(text),
-      data: text,
-    });
-  }
 
   it("the OLD v1 decoder accepts it, and writing its state back keeps the tiers", () => {
     const s = withTiers();
@@ -626,14 +560,6 @@ describe("Ruling AP: a compact save with tiered machines is envelope version 4",
     expect(g.mergeMachines("belt", "topsoil", 2, 1)).toBe(1);
     return s;
   }
-  const mem = () => {
-    const m = new Map<string, string>();
-    return {
-      m,
-      get: (k: string) => m.get(k) ?? null,
-      set: (k: string, v: string) => void m.set(k, v),
-    };
-  };
 
   it("writes 4 for compact with tiers, 3 for compact without, 1 for plain (tiers kept in the field)", () => {
     expect(COMPACT_VERSION).toBe(3);
@@ -720,16 +646,6 @@ describe("ore processing in saves (I1: no version bump, new machine types and id
   }
   const newOnes = <M extends { type: string }>(s: { machines: M[] }): M[] =>
     s.machines.filter((m) => NEW_TYPES.includes(m.type));
-  function envelope(data: unknown, v = 1): string {
-    const text = JSON.stringify(data);
-    return JSON.stringify({
-      app: "underground-factory",
-      v,
-      savedAt: 1,
-      sum: checksum(text),
-      data: text,
-    });
-  }
 
   it("the OLD v1 decoder accepts it, and writing its state back keeps the machines and the ids", () => {
     const s = withProcess();
@@ -823,23 +739,6 @@ describe("play and away statistics in saves (Ruling BC: no version bump, new sta
     });
     return s;
   }
-  function envelope(data: unknown, v = 1): string {
-    const text = JSON.stringify(data);
-    return JSON.stringify({
-      app: "underground-factory",
-      v,
-      savedAt: 1,
-      sum: checksum(text),
-      data: text,
-    });
-  }
-  const mem = () => {
-    const m = new Map<string, string>();
-    return {
-      get: (k: string) => m.get(k) ?? null,
-      set: (k: string, v: string) => void m.set(k, v),
-    };
-  };
   const zeros = Object.fromEntries(NEW_KEYS.map((k) => [k, 0]));
 
   it("the OLD v1 decoder accepts a save written by this build, and writing it back keeps the stats", () => {
@@ -936,14 +835,7 @@ describe("play and away statistics in saves (Ruling BC: no version bump, new sta
         const raw = JSON.parse(JSON.stringify(base));
         raw.stats[k] = bad;
         const data = JSON.stringify(raw).replace('"BIG"', "1e400");
-        const text = JSON.stringify({
-          app: "underground-factory",
-          v: 1,
-          savedAt: 1,
-          sum: checksum(data),
-          data,
-        });
-        const r = decode(text);
+        const r = decode(envelopeOf(data));
         expect(r.ok, `${k}=${JSON.stringify(bad)}`).toBe(true);
         if (!r.ok) continue;
         expect(r.state.stats[k]).toBe(0);
