@@ -9,6 +9,14 @@
   let pasted = $state("");
   let error = $state("");
   let fileInput: HTMLInputElement | undefined = $state();
+  /**
+   * 選んだファイル。読んでいるあいだに「やめる」で閉じたか、別のファイルを選び直したら、読み終わっても
+   * 取り込まない（やめたのに、いまの工場が置き換わってしまわないように）。
+   */
+  let picked: File | undefined;
+  $effect(() => () => {
+    picked = undefined;
+  });
 
   function runImport(source: string) {
     const r = hud.importSave(source);
@@ -18,7 +26,9 @@
   async function pickFile(e: Event) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
     if (!file) return;
-    runImport(await file.text());
+    picked = file;
+    const source = await file.text();
+    if (picked === file) runImport(source);
   }
 </script>
 

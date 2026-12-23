@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
+import { newGame } from "../../src/core/state";
 import { WORLD_W } from "../../src/render/world";
+import { encode } from "../../src/save/serialize";
 import { MAIN_SAVE_KEY } from "../../src/save/storage";
 import {
   boot,
@@ -266,6 +268,38 @@ test("exported save can be imported", async ({ page, context }) => {
   await expect(page.getByText("セーブを読み込みました")).toBeVisible();
   expect(await money(page)).toBeCloseTo(saved, 6);
   expect(await clicks(page)).toBe(4);
+});
+
+test("a save file that is still being read when the player cancels is not imported", async ({
+  page,
+}) => {
+  await boot(page);
+  await digTimes(page, 4);
+  const before = await money(page);
+  // ゆっくりしか読めないファイル（クラウドの保存先など）の代わり：合図があるまで読み終わらない
+  await page.evaluate(() => {
+    Blob.prototype.text = function (this: Blob) {
+      return new Promise((ok) => {
+        addEventListener("finish-reading", () => ok(new Response(this).text()), { once: true });
+      });
+    };
+  });
+  const other = newGame(Date.now());
+  other.money = 123_456;
+  await page.getByRole("button", { name: "読み込む", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "セーブを読み込む" });
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "save.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(encode(other, other.now)),
+  });
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => dispatchEvent(new Event("finish-reading")));
+  await page.waitForTimeout(300);
+  expect(await clicks(page)).toBe(4);
+  expect(await money(page)).toBeCloseTo(before, 6);
+  await expect(page.getByText("セーブを読み込みました")).toHaveCount(0);
 });
 
 test("jump to frontier and minimap work without arrow buttons", async ({ page }) => {
