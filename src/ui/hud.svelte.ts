@@ -485,9 +485,3 @@ export function createHud(
 ): HudModel {
   return new Hud(game, map, saver, getSaveStatus);
 }
-
-/** ダイアログを開いたら、下部の最初のボタン（やめる・コピー）へフォーカスを移す。 */
-export function focusDialog(node: HTMLElement): void {
-  const buttons = node.querySelectorAll<HTMLButtonElement>(".buttons button");
-  (buttons[0] ?? node.querySelector("button"))?.focus();
-}
