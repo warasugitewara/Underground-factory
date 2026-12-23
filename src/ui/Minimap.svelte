@@ -1,5 +1,6 @@
 <script lang="ts">
   // 地図の操作の列のミニマップ：層の帯・採掘場・いま見えている範囲・鉱脈の印。押すとその深さへ動く。
+  import { toHex } from "../art/color";
   import { t } from "../content";
   import { LAYER_H, SURFACE_H, depthToY, worldFrame, yToDepth } from "../render/world";
   import type { HudModel } from "./hud.svelte";
@@ -24,7 +25,7 @@
         id: l.id,
         top: pct(top),
         height: pct(h),
-        color: unlocked.has(l.id) ? `#${l.color.toString(16).padStart(6, "0")}` : "#0e0c0a",
+        color: unlocked.has(l.id) ? toHex(l.color) : "#0e0c0a",
       };
     }),
   );
