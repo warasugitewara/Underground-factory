@@ -55,6 +55,12 @@ describe("content integrity", () => {
       expect(cur.hardness).toBeGreaterThan(prev.hardness);
     }
   });
+  it("a part needs only parts listed before it (core/craft follows sub down until there is none)", () => {
+    c.parts.forEach((p, i) => {
+      const before = c.parts.slice(0, i).map((x) => x.id);
+      if (p.sub) expect(before, p.id).toContain(p.sub.part);
+    });
+  });
   it("every nameKey/descKey/oreKey exists in ja", () => {
     const keys: string[] = [];
     for (const l of c.layers) keys.push(l.nameKey, l.oreKey);
