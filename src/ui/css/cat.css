@@ -1,0 +1,102 @@
+/* 左下：猫 */
+.hud-cat {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px 6px 8px;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 40px;
+}
+.hud-cat canvas {
+  width: 48px;
+  height: 48px;
+  image-rendering: pixelated;
+  display: block;
+}
+.hud-cat .face {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+}
+.hud-cat .care {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hud-cat .mood {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+  font-size: 12px;
+}
+.hud-cat .mood .meter {
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.hud-cat .mood .meter i {
+  display: block;
+  height: 100%;
+  background: var(--amber);
+}
+.hud-cat .mood.sad .meter i {
+  background: #8f8370;
+}
+.hud-cat .mood .meter.point {
+  height: 4px;
+}
+.hud-cat .mood .meter.point i {
+  background: var(--teal);
+}
+.hud-cat .mood .next {
+  color: var(--sub);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.hud-cat .feed,
+.hud-cat .house {
+  height: 44px;
+  padding: 0 14px;
+  background: var(--row);
+  border: 1px solid var(--amber);
+  border-radius: 22px;
+  font-size: 12px;
+}
+/* 家に入れることをまだ知らせているあいだの印（入ったら消える） */
+.hud-cat .house {
+  position: relative;
+}
+.hud-cat .house.news {
+  border-color: var(--amber-soft);
+  color: var(--amber-soft);
+}
+.hud-cat .dot,
+.hud-cat .face.news::after {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 0 2px var(--ground);
+}
+.hud-cat .face.news {
+  position: relative;
+}
+.hud-cat .face.news::after {
+  content: "";
+}
+.hud-cat .feed:disabled {
+  border-color: var(--line);
+  color: var(--sub);
+}

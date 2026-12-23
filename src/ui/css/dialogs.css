@@ -1,0 +1,55 @@
+/* ダイアログ */
+.hud-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #0008;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  z-index: 20;
+}
+.hud-dialog {
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  border-radius: 12px;
+  color: var(--text);
+}
+.hud-dialog h2 {
+  margin: 0;
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 18px;
+  color: var(--amber);
+}
+.hud-dialog p {
+  margin: 0;
+}
+.hud-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 88px;
+  background: var(--ground);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+  font: 11px/1.3 monospace;
+  resize: vertical;
+}
+.hud-dialog .buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.hud-dialog .error {
+  color: #ffb39c;
+}

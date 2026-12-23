@@ -1,0 +1,77 @@
+/* はじめての案内（「次にやること」）：チップの下に一行。止めない・覆わない */
+.hud-guide {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(100%, 520px);
+  box-sizing: border-box;
+  padding: 0 2px 0 14px;
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  border-radius: 22px;
+  box-shadow: 0 4px 14px #0007;
+}
+.hud-guide p {
+  margin: 0;
+  padding: 6px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.hud-guide .label {
+  font-family: var(--num);
+  font-size: 12px;
+  color: var(--amber);
+  white-space: nowrap;
+}
+.hud-guide .text {
+  font-size: 13px;
+}
+.hud-guide .close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 22px;
+  color: var(--sub);
+  font-size: 18px;
+}
+/* 案内の帯はポインタを通す（下の地上の建物や機械に触れる）。受けるのは×だけ */
+.hud .hud-topleft > .hud-guide {
+  pointer-events: none;
+}
+.hud .hud-guide .close {
+  pointer-events: auto;
+}
+/* 掘削面に重なるときは掘削面の下へずれる（Guide.svelte）。下にも入らないときだけ隠れる */
+.hud-guide {
+  transition: transform 0.15s ease-out;
+}
+.hud-guide.dodge {
+  visibility: hidden;
+}
+/* 案内が指しているもの：内側の枠をそっと明滅（クリックは妨げない） */
+.hud .guide-target {
+  animation: hud-guide-pulse 1.6s ease-in-out infinite;
+}
+@keyframes hud-guide-pulse {
+  0%,
+  100% {
+    box-shadow: inset 0 0 0 2px #f2a33a33;
+  }
+  50% {
+    box-shadow: inset 0 0 0 2px #f2a33aee;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-guide {
+    transition: none;
+  }
+  .hud .guide-target {
+    animation: none;
+    box-shadow: inset 0 0 0 2px #f2a33acc;
+  }
+}

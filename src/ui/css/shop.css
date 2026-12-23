@@ -1,0 +1,103 @@
+/* 右：ショップ */
+.hud-shop {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  bottom: 16px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  background: #17140fee;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.hud-save {
+  padding: 0 6px 0 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--sub);
+  border-bottom: 1px solid var(--line);
+}
+.hud-save .status {
+  /* 状態の文が読める幅を残す：足りなければ操作のボタンが次の行に回る */
+  flex: 1 1 6em;
+  min-width: 6em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hud-save .status.failed {
+  color: #ffd2c4;
+  font-weight: 700;
+  white-space: normal;
+}
+/* 保存の失敗は目立たせる（見落とすと進み具合を失う） */
+.hud-save:has(.status.failed) {
+  background: var(--warn-bg);
+}
+.hud-save .actions {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.hud-save.other-tab {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--warn-bg);
+  color: #ffd2c4;
+  font-size: 12px;
+}
+.hud-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.hud-tabs button {
+  flex: 1;
+  /* 2周目はタブが7つ（都市）。スマホの幅に収まるよう、字の幅より狭くなってもよい */
+  min-width: 0;
+  padding-inline: 2px;
+  height: 44px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--sub);
+}
+.hud-tabs button[aria-selected="true"] {
+  background: var(--row);
+  color: var(--amber);
+  border-bottom-color: var(--amber);
+  font-weight: 700;
+}
+.hud-tabs .sheet-close {
+  display: none;
+}
+.hud-shop-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hud-shop-body h3 {
+  margin: 6px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--sub);
+}
+.hud-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--sub);
+}

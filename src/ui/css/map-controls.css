@@ -1,0 +1,81 @@
+/* ショップ左隣：マップ操作 */
+.hud-mapctl {
+  position: absolute;
+  right: 332px;
+  top: 150px;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+}
+.hud-mapctl .ctl {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hud-mapctl .frontier {
+  background: var(--amber-bg);
+  border-color: var(--amber);
+}
+/* 地図の「数値」：押しているあいだ（出している）は琥珀の縁 */
+.hud-mapctl .numbers {
+  font-size: 12px;
+  color: var(--sub);
+}
+.hud-mapctl .numbers[aria-pressed="true"] {
+  color: var(--amber-soft);
+  border-color: var(--amber);
+}
+.hud-minimap {
+  position: relative;
+  width: 44px;
+  height: 200px;
+  margin: 4px 0;
+  padding: 0;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.hud-minimap .band {
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  pointer-events: none;
+}
+.hud-minimap .frame {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  border: 2px solid var(--amber);
+  border-radius: 3px;
+  pointer-events: none;
+}
+.hud-minimap .front {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--amber-soft);
+  pointer-events: none;
+}
+.hud-minimap .fever-mark {
+  position: absolute;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  background: #fff1c2;
+  transform: rotate(45deg);
+  box-shadow: 0 0 8px 3px var(--amber);
+  animation: hud-glow 1s ease-in-out infinite;
+  pointer-events: none;
+}

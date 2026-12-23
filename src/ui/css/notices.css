@@ -1,0 +1,41 @@
+/* 上中央：おかえり・お知らせ */
+.hud .hud-top-center {
+  align-self: stretch;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.hud .hud-top-center > * {
+  pointer-events: auto;
+}
+.hud-welcome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px 10px 16px;
+  background: var(--panel);
+  border: 1px solid var(--amber);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #0008;
+}
+.hud-welcome b {
+  font-family: var(--num);
+  font-weight: 400;
+  color: var(--amber-soft);
+  font-size: 16px;
+}
+.hud-welcome .extra {
+  font-size: 11px;
+  color: var(--sub);
+}
+.hud-toast {
+  padding: 6px 14px;
+  background: var(--ground-a);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  font-size: 12px;
+  color: var(--amber-soft);
+}

@@ -1,0 +1,101 @@
+/* マップの機械の説明（ホバー・タップ）。ポインタの近くに出し、ポインタは受けない */
+.hud .hud-machine-info {
+  position: absolute;
+  pointer-events: none;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(290px, calc(100vw - 16px));
+  padding: 10px 12px;
+  background: #17140fee;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px #0009;
+  font-size: 12px;
+  z-index: 5;
+}
+.hud-machine-info p,
+.hud-machine-info ul {
+  margin: 0;
+}
+.hud-machine-info .head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.hud-machine-info .name {
+  font-family: var(--num);
+  font-weight: 400;
+  font-size: 16px;
+  color: var(--amber);
+}
+/* まとめた機械：「改良型・10台分」（名前のすぐ下） */
+.hud-machine-info .tier {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border: 1px solid var(--amber);
+  border-radius: 4px;
+  color: var(--amber-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.hud-machine-info .place {
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--row);
+  color: var(--text);
+  white-space: nowrap;
+}
+.hud-machine-info .desc {
+  margin-top: 2px;
+  color: var(--sub);
+}
+.hud-machine-info .role {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--amber-soft);
+}
+.hud-machine-info .stage {
+  color: var(--text);
+  font-weight: 700;
+}
+.hud-machine-info ul {
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+}
+.hud-machine-info li.warn {
+  color: #ffb39c;
+}
+/* 倍率の内訳・合計・いま（Ruling AY） */
+.hud-machine-info .mul {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.hud-machine-info .mul .parts {
+  color: var(--sub);
+}
+.hud-machine-info .mul .sum {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  font-family: var(--num);
+}
+.hud-machine-info .mul .sum b {
+  font-weight: 400;
+  color: var(--amber-soft);
+}
+.hud-machine-info .mul .now {
+  color: var(--text);
+}
+.hud-machine-info .bottleneck {
+  margin-top: 8px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: #ffb39c;
+  font-weight: 700;
+}
