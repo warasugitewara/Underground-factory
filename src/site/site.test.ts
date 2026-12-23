@@ -187,6 +187,6 @@ describe("privacy policy matches the code", () => {
   });
   it("names the IndexedDB the snapshots use", () => {
     const storage = readFileSync(join(SRC, "save", "storage.ts"), "utf8");
-    expect(storage).toContain(`createIndexedDbSnapshots(dbName = "${SNAPSHOT_DB}"`);
+    expect(storage).toMatch(new RegExp(`createIndexedDbSnapshots\\(\\s*dbName = "${SNAPSHOT_DB}"`));
   });
 });

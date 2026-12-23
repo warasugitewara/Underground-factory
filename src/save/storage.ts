@@ -1,3 +1,4 @@
+import { BALANCE } from "../content/balance";
 import type { GameState } from "../core/types";
 import { decode, isNewerVersion } from "./serialize";
 
@@ -163,7 +164,10 @@ function txDone(tx: IDBTransaction): Promise<void> {
   });
 }
 
-export function createIndexedDbSnapshots(dbName = "ugf", keep = 10): SnapshotStore {
+export function createIndexedDbSnapshots(
+  dbName = "ugf",
+  keep: number = BALANCE.snapshotKeep,
+): SnapshotStore {
   let dbp: Promise<IDBDatabase> | null = null;
   const open = (): Promise<IDBDatabase> => {
     dbp ??= new Promise((res, rej) => {
