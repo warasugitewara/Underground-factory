@@ -16,12 +16,14 @@ import {
   test,
 } from "./helpers";
 import {
+  bottom,
   boxOf,
   center,
   digFaceBox,
   expectMapAt,
   machineBox,
   overlap,
+  right,
   scrollMap,
 } from "./map-helpers";
 
@@ -70,7 +72,7 @@ test("the guide pill lets the pointer through to the map; only its × catches it
   expect(p.x).toBeGreaterThan(pill.x);
   expect(p.x).toBeLessThan(close.x);
   expect(p.y).toBeGreaterThan(pill.y);
-  expect(p.y).toBeLessThan(pill.y + pill.height);
+  expect(p.y).toBeLessThan(bottom(pill));
   await expect(guide).toBeVisible();
   await expectMapAt(page, p);
   await page.mouse.move(p.x, p.y);
@@ -145,7 +147,7 @@ test.describe("on a phone", () => {
     await expect(guide).toContainText("掘削面をタップして掘ろう");
     const g = await boxOf(guide);
     expect(g.x).toBeGreaterThanOrEqual(0);
-    expect(g.x + g.width).toBeLessThanOrEqual(PHONE.viewport.width);
+    expect(right(g)).toBeLessThanOrEqual(PHONE.viewport.width);
     const face = await digFaceBox(page);
     expect(overlap(g, face)).toBe(false);
     const shop = page.getByRole("complementary", { name: "ショップ" });

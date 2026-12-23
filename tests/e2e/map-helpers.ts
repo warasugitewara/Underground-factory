@@ -15,10 +15,12 @@ export interface Box extends Pt {
 }
 
 export const center = (b: Box): Pt => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 });
+export const right = (b: Box): number => b.x + b.width;
+export const bottom = (b: Box): number => b.y + b.height;
 
 /** 2つの四角が重なるか。 */
 export const overlap = (a: Box, b: Box): boolean =>
-  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  a.x < right(b) && b.x < right(a) && a.y < bottom(b) && b.y < bottom(a);
 
 /** HUD の部品の四角（出ていなければ失敗）。 */
 export async function boxOf(l: Locator): Promise<Box> {

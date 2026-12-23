@@ -8,7 +8,7 @@ import { newGame } from "../../src/core/state";
 import type { GameState } from "../../src/core/types";
 import { encode } from "../../src/save/serialize";
 import { MAIN_SAVE_KEY } from "../../src/save/storage";
-import { boxOf } from "./map-helpers";
+import { boxOf, right } from "./map-helpers";
 
 export { expect };
 
@@ -166,6 +166,6 @@ export async function shownRate(l: Locator): Promise<number> {
 export async function expectTouchTarget(l: Locator, what?: string): Promise<void> {
   const b = await boxOf(l);
   expect(b.x, what).toBeGreaterThanOrEqual(0);
-  expect(b.x + b.width, what).toBeLessThanOrEqual(l.page().viewportSize()!.width);
+  expect(right(b), what).toBeLessThanOrEqual(l.page().viewportSize()!.width);
   expect(b.height, what).toBeGreaterThanOrEqual(44);
 }
