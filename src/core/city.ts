@@ -72,7 +72,7 @@ export function pourCity(s: GameState, c: Content, amount: number): PourResult |
  * 都市の完成を記録する：はじめての完成ならそのときの全体のプレイ時間を残し（true を返す）、
  * いちばん短い記録は短いほうを残す。2回目からは false（「完成！」は1度だけ出す）。
  */
-export function recordCityClear(s: GameState): boolean {
+function recordCityClear(s: GameState): boolean {
   const at = s.stats.playMs;
   const first = s.city.clearedAtPlayMs === null;
   if (first) s.city.clearedAtPlayMs = at;
