@@ -7,14 +7,16 @@
   let { hud, shareText, onclose }: { hud: HudModel; shareText: string; onclose: () => void } =
     $props();
 
-  let copied = $state(false);
+  /** 最後にコピーした文字。開いたまま「書き出し」を押し直すと shareText だけが新しくなる。 */
+  let copiedText: string | null = $state(null);
 
   async function copy() {
+    const text = shareText;
     try {
-      await navigator.clipboard.writeText(shareText);
-      copied = true;
+      await navigator.clipboard.writeText(text);
+      copiedText = text;
     } catch {
-      copied = false;
+      copiedText = null;
     }
   }
 </script>
@@ -27,7 +29,9 @@
   <p class="sub">{t("ui.export.text")}</p>
   <textarea readonly aria-label={t("ui.export.text")} value={shareText}></textarea>
   <div class="buttons">
-    <button class="btn" onclick={copy}>{copied ? t("ui.copied") : t("ui.copy")}</button>
+    <button class="btn" onclick={copy}
+      >{copiedText === shareText ? t("ui.copied") : t("ui.copy")}</button
+    >
     <button class="btn" onclick={onclose}>{t("ui.close")}</button>
   </div>
 </Dialog>
