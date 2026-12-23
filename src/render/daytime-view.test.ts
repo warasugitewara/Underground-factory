@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vite-plus/test";
 import { moonAt, sunAt } from "../core/daytime";
-import { arcPoint } from "./scene-surface";
+import { arcPoint } from "./surface-logic";
 import { GROUND_Y, WORLD_W } from "./world";
 
 describe("sun and moon on the map", () => {
