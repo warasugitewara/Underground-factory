@@ -1,4 +1,5 @@
 // プライバシーポリシー。端末に保存するものは、コードにある名前と食い違わないようテスト（site.test.ts）で確かめる。
+import { BALANCE } from "../content/balance";
 import { CONTACT_EMAIL, joinBase } from "./site";
 
 /** ゲームがこの端末の localStorage に置くもの。コードの "ugf.…" と一致させる。 */
@@ -29,7 +30,7 @@ export function privacyBody(base: string): string {
 <p>ゲームの進み具合と表示の好みは、お使いのブラウザの中（localStorage と IndexedDB）にだけ保存します。これらを当サイトや運営者のサーバーに送ることはありません。アカウントの登録もなく、ゲームの中で名前やメールアドレスをお聞きすることもありません。</p>
 <div class="table-wrap"><table>
   <thead><tr><th scope="col">保存する場所の名前</th><th scope="col">中身</th></tr></thead>
-  <tbody>${rows}<tr><td><code>${SNAPSHOT_DB}</code>（IndexedDB）</td><td>自動バックアップ（新しい順に最大10件）</td></tr></tbody>
+  <tbody>${rows}<tr><td><code>${SNAPSHOT_DB}</code>（IndexedDB）</td><td>自動バックアップ（新しい順に最大${BALANCE.snapshotKeep}件）</td></tr></tbody>
 </table></div>
 <p>これらはブラウザの設定から「サイトのデータ」を消すと削除できます。消すとゲームの進み具合も消えるので、残したいときは先にゲームの「セーブを書き出す」でファイルに保存してください。書き出したファイルは、お使いの端末にだけ保存されます。</p>
 
