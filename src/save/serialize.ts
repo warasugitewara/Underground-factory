@@ -12,6 +12,7 @@ import {
   type LayerSetting,
   type ModuleKind,
 } from "../core/types";
+import { isCount, isNum, isObj, isStr, type Obj } from "./checks";
 import { cityFromSave } from "./city";
 import { houseFromSave } from "./house";
 import { packMachines, unpackMachines } from "./compact";
@@ -112,11 +113,6 @@ const fail = (reason: "parse" | "app" | "checksum" | "version" | "shape"): Decod
   reason,
 });
 
-type Obj = Record<string, unknown>;
-const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
-const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
-const isIdx = (x: unknown): x is number => isNum(x) && Number.isInteger(x) && x >= 0;
-const isStr = (x: unknown): x is string => typeof x === "string";
 const strArr = (x: unknown): boolean => Array.isArray(x) && x.every(isStr);
 const NUMS = [
   "version",
@@ -171,10 +167,7 @@ export function layerSettingsFromSave(x: unknown): Record<string, LayerSetting> 
   for (const [layer, v] of Object.entries(x)) {
     // "__proto__" は普通のオブジェクトのキーにすると欄ではなく元の型を変えてしまうので読まない
     if (layer === "__proto__" || !isObj(v)) continue;
-    const slots =
-      isNum(v.slots) && Number.isInteger(v.slots) && v.slots >= 0 && v.slots <= MAX_SLOTS
-        ? v.slots
-        : 0;
+    const slots = isCount(v.slots) && v.slots <= MAX_SLOTS ? v.slots : 0;
     const modules = (Array.isArray(v.modules) ? v.modules : [])
       .filter((k): k is ModuleKind => (MODULE_KINDS as readonly unknown[]).includes(k))
       .slice(0, slots);
@@ -247,7 +240,7 @@ function isGameState(x: unknown): x is GameState {
   if (!hasNums(x, NUMS)) return false;
   if (!Array.isArray(x.machines)) return false;
   for (const m of x.machines) {
-    if (!isObj(m) || !isIdx(m.id) || !isStr(m.type) || !isStr(m.layer) || !isIdx(m.slot))
+    if (!isObj(m) || !isCount(m.id) || !isStr(m.type) || !isStr(m.layer) || !isCount(m.slot))
       return false;
   }
   if (!strArr(x.upgrades) || !strArr(x.achievements)) return false;

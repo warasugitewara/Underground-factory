@@ -5,10 +5,8 @@
 import { city as CITY } from "../content/city";
 import { newCity } from "../core/state";
 import type { CityState } from "../core/types";
+import { isNum, isObj } from "./checks";
 
-type Obj = Record<string, unknown>;
-const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
-const isNum = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const ms = (x: unknown): number | null => (isNum(x) && x >= 0 ? x : null);
 
 /**
