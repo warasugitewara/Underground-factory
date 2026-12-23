@@ -43,7 +43,7 @@ function progress(goal: NonNullable<AchievementDef["goal"]>, s: GameState): stri
  * 「実績」タブに出す実績：requires がそろったもの、または取ったもの（エンドコンテンツの実績は、
  * そこまで来るまで見せず、数にも入れない）。
  */
-export function listedAchievements(s: GameState, c: Content): AchievementDef[] {
+function listedAchievements(s: GameState, c: Content): AchievementDef[] {
   return c.achievements.filter(
     (a) => !a.requires || isUnlocked(a.requires, s) || s.achievements.includes(a.id),
   );

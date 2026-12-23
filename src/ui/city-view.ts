@@ -75,7 +75,7 @@ export function pourButtons(s: GameState, c: Content): PourButton[] | null {
     button("50", t("ui.city.pct", { pct: 50 }), have * 0.5),
     button("all", t("ui.city.all"), have),
   ];
-  if (left > 0 && left < have) out.push(button("rest", t("ui.city.rest"), left));
+  if (left < have) out.push(button("rest", t("ui.city.rest"), left));
   return out;
 }
 
