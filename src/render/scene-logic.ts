@@ -20,6 +20,24 @@ import {
 /** ドット絵 1 ドットをワールドで何 px にするか（マップ上はすべてこの 1 種類）。 */
 export const PX = 2;
 
+/**
+ * 世界の四角の外も、景色を続けて描く幅（世界 px）。右は縮小したときやショップの下、上下は世界より
+ * 背の高い画面で見える：空は空、地上は地面、地下はその深さの岩（暗がりもそのまま）が続く。
+ * 左は見えない（カメラは世界の左端を画面の左端より右へ出さない）。
+ */
+export const OUTSIDE_X = 8192;
+export const OUTSIDE_Y = 2048;
+
+/** 縦穴の幅と左端。 */
+export const SHAFT_W = 64;
+export const SHAFT_LEFT = SHAFT_X - SHAFT_W / 2;
+
+/** 星を散らすための乱数（0 以上 1 未満）。同じ seed なら、いつも同じ並び。 */
+export function fixedRandom(seed: number): () => number {
+  let s = seed;
+  return () => (s = (Math.imul(s, 1103515245) + 12345) >>> 0) / 4294967296;
+}
+
 // ---- 層の中の配置（world.ts の機械グリッドから求める） ----
 /** 工程ごとのグリッド範囲の x。 */
 export function zoneX(stage: LayerStage): { x0: number; x1: number } {

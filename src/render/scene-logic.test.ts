@@ -21,6 +21,7 @@ import {
   contains,
   digHint,
   digHintAlpha,
+  fixedRandom,
   intersects,
   itemCount,
   lanePositions,
@@ -44,6 +45,21 @@ const line = (p: Partial<LayerLine>): LayerLine => ({
   bottleneck: null,
   smeltShort: false,
   ...p,
+});
+
+describe("fixedRandom", () => {
+  it("gives the same numbers for the same seed, so the stars stay where they are", () => {
+    const rnd = fixedRandom(12345);
+    expect([rnd(), rnd(), rnd()]).toEqual([
+      0.8275770242325962, 0.6524071616586298, 0.8374803168699145,
+    ]);
+    const other = fixedRandom(777);
+    for (let i = 0; i < 1000; i++) {
+      const v = other();
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    }
+  });
 });
 
 describe("items on belts", () => {

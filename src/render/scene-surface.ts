@@ -5,7 +5,7 @@
 import { Container, Graphics, type Sprite } from "pixi.js";
 import { moonAt, sunAt, type Arc, type SkyLight } from "../core/daytime";
 import { pixelSprite, place, rectSprite } from "./draw-helpers";
-import { PX, beltFrame, type BeltClock } from "./scene-logic";
+import { PX, beltFrame, fixedRandom, type BeltClock } from "./scene-logic";
 import {
   WORKSHOP_CHIMNEY,
   cityBuildings,
@@ -106,8 +106,7 @@ export class SurfaceLife {
 
   constructor(private tex: SpriteTextures) {
     // 星：空の上のほうに、決まった位置で少しだけ
-    let seed = 777;
-    const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
+    const rnd = fixedRandom(777);
     for (let i = 0; i < TWINKLE; i++) {
       const s = rectSprite(0xefe6d8);
       place(s, {
