@@ -1,6 +1,7 @@
 // 開発用プレビュー（art-preview.html から読み込む）。本番ビルドには含まれない。
 import { CONTENT } from "../content";
 import { toRgba } from "./build";
+import { toHex } from "./color";
 import { allSprites, getSprite, tintOre } from "./registry";
 import type { SpriteDef } from "./types";
 
@@ -51,7 +52,7 @@ for (const g of groups) {
 }
 const tints = row();
 for (const l of CONTENT.layers) {
-  const hex = `#${l.color.toString(16).padStart(6, "0")}`;
+  const hex = toHex(l.color);
   tints.append(figure(tintOre(getSprite("ore"), hex), `ore ${l.id}`));
   tints.append(figure(tintOre(getSprite("ingot"), hex), `ingot ${l.id}`));
 }

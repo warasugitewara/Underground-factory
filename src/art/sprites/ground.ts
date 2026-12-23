@@ -1,17 +1,10 @@
-import type { SpriteDef } from "../types";
 import type { LayerDef } from "../../content/types";
+import { mapRgb, toHex } from "../color";
+import type { SpriteDef } from "../types";
+import { make, type Canvas } from "./draw";
 
-function shade(rgb: number, f: number): string {
-  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(v * f)));
-  const r = ch((rgb >> 16) & 255);
-  const g = ch((rgb >> 8) & 255);
-  const b = ch(rgb & 255);
-  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
-}
-
-function hex(rgb: number): string {
-  return `#${rgb.toString(16).padStart(6, "0")}`;
-}
+/** 明るさを f 倍にした色。 */
+const shade = (rgb: number, f: number): string => mapRgb(toHex(rgb), (v) => v * f);
 
 // 決定的な疑似乱数（層ごと・バリエーションごとに固定）
 function lcg(seed: number): () => number {
@@ -22,48 +15,43 @@ function lcg(seed: number): () => number {
   };
 }
 
+/** 地面のタイル1枚。色は「1」地・「2」まだら・「3」明るい・「4」暗い・「5」光る粒。 */
+function tile(c: Canvas, rnd: () => number): void {
+  const int = (n: number) => Math.floor(rnd() * n);
+  c.rect(0, 0, 16, 16, "1");
+  // 2 色目のまだら
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) if (rnd() < 0.28) c.px(x, y, "2");
+  }
+  // 小石（左上が明るく右下が暗い）
+  for (let n = 0; n < 4; n++) {
+    const x = 1 + int(13);
+    const y = 1 + int(13);
+    c.hline(x, y, 2, "3");
+    c.px(x, y + 1, "1").px(x + 1, y + 1, "4");
+  }
+  // 暗い割れ目
+  for (let n = 0; n < 3; n++) {
+    const x = int(14);
+    const y = int(15);
+    c.hline(x, y, 2, "4");
+  }
+  // 光る粒
+  const y = int(16);
+  c.px(int(16), y, "5");
+}
+
 /** 層の色から 16x16 の地面タイルを 2 バリエーション作る（frames[0], frames[1]）。 */
 export function groundSprite(layer: LayerDef, seed: number): SpriteDef {
-  const frames: string[][] = [];
-  for (let v = 0; v < 2; v++) {
-    const rnd = lcg(seed * 7919 + v * 104729 + 17);
-    const g = Array.from({ length: 16 }, () => Array<string>(16).fill("1"));
-    // 2 色目のまだら
-    for (let y = 0; y < 16; y++) {
-      for (let x = 0; x < 16; x++) if (rnd() < 0.28) g[y]![x] = "2";
-    }
-    // 小石（左上が明るく右下が暗い）
-    for (let n = 0; n < 4; n++) {
-      const x = 1 + Math.floor(rnd() * 13);
-      const y = 1 + Math.floor(rnd() * 13);
-      g[y]![x] = "3";
-      g[y]![x + 1] = "3";
-      g[y + 1]![x] = "1";
-      g[y + 1]![x + 1] = "4";
-    }
-    // 暗い割れ目
-    for (let n = 0; n < 3; n++) {
-      const x = Math.floor(rnd() * 14);
-      const y = Math.floor(rnd() * 15);
-      g[y]![x] = "4";
-      g[y]![x + 1] = "4";
-    }
-    // 光る粒
-    g[Math.floor(rnd() * 16)]![Math.floor(rnd() * 16)] = "5";
-    frames.push(g.map((r) => r.join("")));
-  }
+  const draw = (c: Canvas, v: number) => tile(c, lcg(seed * 7919 + v * 104729 + 17));
   return {
-    name: `ground-${layer.id}`,
-    w: 16,
-    h: 16,
+    ...make(`ground-${layer.id}`, 16, 16, 2, 0, draw, false),
     palette: {
-      "1": hex(layer.color),
-      "2": hex(layer.colorAlt),
+      "1": toHex(layer.color),
+      "2": toHex(layer.colorAlt),
       "3": shade(layer.color, 1.35),
       "4": shade(layer.colorAlt, 0.72),
       "5": shade(layer.color, 1.7),
     },
-    frames,
-    fps: 0,
   };
 }

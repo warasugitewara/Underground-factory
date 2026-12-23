@@ -1,4 +1,5 @@
 import { CONTENT } from "../content";
+import { mapRgb } from "./color";
 import { ORE_KEYS } from "./palette";
 import { buildingSprites } from "./sprites/buildings";
 import { CAT_POSES, catSprites, type CatPose } from "./sprites/cat";
@@ -61,17 +62,9 @@ export function slotSpriteName(name: string): string {
   return byName?.has(small) ? small : name;
 }
 
-function mix(hex: string, f: number): string {
-  const n = parseInt(hex.replace("#", ""), 16);
-  const ch = (v: number) => {
-    const o = f >= 1 ? v + (255 - v) * (f - 1) : v * f;
-    return Math.max(0, Math.min(255, Math.round(o)));
-  };
-  const r = ch((n >> 16) & 255);
-  const g = ch((n >> 8) & 255);
-  const b = ch(n & 255);
-  return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, "0")}`;
-}
+/** f が 1 より大きければ白へ、小さければ黒へ寄せた色。 */
+const mix = (hex: string, f: number): string =>
+  mapRgb(hex, (v) => (f >= 1 ? v + (255 - v) * (f - 1) : v * f));
 
 /** 鉱石・インゴットの 3 色（Y/y/z）を層の色に差し替えた複製。形は変えない。 */
 export function tintOre(base: SpriteDef, color: string): SpriteDef {
