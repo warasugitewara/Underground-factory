@@ -1,59 +1,44 @@
-/* ショップの「機械」タブの上のほう：まとめ買いの数と速さの単位、ボトルネック、置く層、鉱石処理 */
-.hud-amount {
+/* ショップの「機械」タブの上のほう：まとめ買いの数と速さの単位、置く層、ボトルネック、鉱石処理 */
+
+/* 見出しと、1 つを選ぶボタンの並び：まとめ買いの数・速さの単位（.hud-amount）と、置く層（.hud-layers） */
+.hud-amount,
+.hud-layers {
   display: flex;
   align-items: center;
   gap: 4px;
   font-size: 12px;
 }
-.hud-amount .label {
+.hud-amount .label,
+.hud-layers .label {
   color: var(--sub);
   margin-right: 2px;
+}
+.hud-amount button,
+.hud-layers button {
+  background: var(--row);
+  border: 1px solid var(--line);
+}
+.hud-amount button[aria-pressed="true"],
+.hud-layers button[aria-pressed="true"] {
+  border-color: var(--amber);
+  color: var(--amber-soft);
+  background: var(--amber-bg);
 }
 .hud-amount button {
   flex: 1;
   min-width: 0;
   padding: 0 4px;
-  background: var(--row);
-  border: 1px solid var(--line);
   border-radius: 6px;
   font-family: var(--num);
   font-size: 13px;
 }
-.hud-amount button[aria-pressed="true"] {
-  border-color: var(--amber);
-  color: var(--amber-soft);
-  background: var(--amber-bg);
-}
-.hud-bottleneck {
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--warn-bg);
-  color: #ffc9b8;
-  font-size: 12px;
-  font-weight: 700;
-}
 .hud-layers {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-}
-.hud-layers .label {
-  color: var(--sub);
-  margin-right: 2px;
 }
 .hud-layers button {
   padding: 0 10px;
-  background: var(--row);
-  border: 1px solid var(--line);
   border-radius: 22px;
   font-size: 12px;
-}
-.hud-layers button[aria-pressed="true"] {
-  border-color: var(--amber);
-  color: var(--amber-soft);
-  background: var(--amber-bg);
 }
 /* 層のいまの稼ぎ（地図の「数値」と一緒に隠す）：名前の下の小さな 2 行目 */
 .hud-layers button:has(.earn) {
@@ -67,6 +52,15 @@
   font-family: var(--num);
   font-size: 10px;
   color: var(--sub);
+}
+
+.hud-bottleneck {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-bg);
+  color: #ffc9b8;
+  font-size: 12px;
+  font-weight: 700;
 }
 /* 鉱石処理の一行（置く層の品物の値段の倍率と、材料が足りない段） */
 .hud-process {

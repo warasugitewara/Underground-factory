@@ -53,21 +53,6 @@
   font-size: 11px;
   color: var(--sub);
 }
-.hud-layer-set .effect {
-  display: block;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--sub);
-}
-.hud-layer-set .effect.up {
-  color: var(--amber-soft);
-}
-.hud-layer-set .effect.down {
-  color: var(--warn);
-}
-.hud-layer-set .effect.info {
-  color: var(--teal-soft);
-}
 .hud-layer-set .switch {
   display: flex;
   align-items: center;

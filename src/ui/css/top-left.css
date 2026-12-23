@@ -156,10 +156,9 @@
     top: 0;
     gap: 6px;
   }
-  /* 幅 390px では 1 行に収まらないので、値の途中で切らずに 2 行へ折り返す */
+  /* 幅 390px では 1 行に収まらず、2 行に折り返す（値の途中では切らない） */
   .hud-resources {
     width: 100%;
-    flex-wrap: wrap;
     column-gap: 12px;
     row-gap: 0;
     padding: 4px 10px;
